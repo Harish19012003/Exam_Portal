@@ -4,6 +4,10 @@
  */
 
 export * from './callingExpand.js';
+export * from './oprsummaryAggregate.js';
+export * from './dataDownloadAggregate.js';
+export * from './aadhaarFailedReasonAggregate.js';
+export * from './trainingSummary.js';
 
 /**
  * Pauses execution for a given number of milliseconds.

@@ -15,6 +15,7 @@ export const TABLE_IDS = Object.freeze({
   DEVICE_NON_AADHAAR_ENROLLMENTS: 'device_non_aadhaar_enrollments_v1',
   DEVICE_AADHAAR_ENROLLMENTS: 'device_aadhaar_enrollments_v1',
   DEVICE_CSR: 'device_csr_v1',
+  DEVICE_SCAN_BUT_NOT_ENROLL: 'device_scan_but_not_enroll_v1',
   DEVICE_MODALITY_REPORT: 'device_modality_report_v1',
   DEVICE_MODALITY_SUMMARY: 'device_modality_summary_v1',
   DEVICE_AADHAAR_FAILED_REASON: 'device_aadhaar_failed_reason_v1',

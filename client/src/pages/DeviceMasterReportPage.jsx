@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Settings } from 'lucide-react';
-import { deviceMasterTableId } from '@exam-view/shared';
+import {
+  deviceMasterTableId,
+  DATA_DOWNLOAD_SUMMARY_FIELDS,
+  AADHAAR_FAILED_REASON_SUMMARY_FIELDS,
+} from '@exam-view/shared';
 import { apiClient } from '../api/client';
 import { IconButton } from '../components/Button';
 import { PageHeading, PageShell } from '../components/PageHeading';
@@ -30,9 +34,18 @@ const LAYOUT_ID_BY_VIEW = {
   'non-aadhaar-enrollments': TABLE_IDS.DEVICE_NON_AADHAAR_ENROLLMENTS,
   'aadhaar-enrollments': TABLE_IDS.DEVICE_AADHAAR_ENROLLMENTS,
   csr: TABLE_IDS.DEVICE_CSR,
+  'scan-but-not-enroll': TABLE_IDS.DEVICE_SCAN_BUT_NOT_ENROLL,
   'modality-report': TABLE_IDS.DEVICE_MODALITY_REPORT,
   'modality-summary': TABLE_IDS.DEVICE_MODALITY_SUMMARY,
   'aadhaar-failed-reason': TABLE_IDS.DEVICE_AADHAAR_FAILED_REASON,
+};
+
+/** Tabs that show aggregated report rows instead of raw TrustView lines. */
+const AGGREGATED_SUMMARY_VIEWS = new Set(['oprsummary', 'data-download', 'aadhaar-failed-reason']);
+const AGGREGATED_COUNT_KEYS = {
+  oprsummary: new Set(['inv_id', 'phone', 'device', 'enrollment_count']),
+  'data-download': new Set(['device']),
+  'aadhaar-failed-reason': new Set(['count', 'fingerprint', 'face', 'iris']),
 };
 
 /**
@@ -87,14 +100,26 @@ export const DeviceMasterReportPage = ({ view }) => {
 
   const { access, can } = useAccess();
   const canConfigure = can('devices', 'configure') || can(accessTableId, 'configure');
+  const isAggregatedSummary = AGGREGATED_SUMMARY_VIEWS.has(viewKey);
   const tablePerms = useMemo(() => {
     const base = tablePermissions(access, accessTableId) || {};
+    // Aggregated summary rows use synthetic ids — delete is not supported.
+    if (isAggregatedSummary) {
+      return {
+        ...base,
+        create: false,
+        edit: false,
+        import: false,
+        delete: false,
+        export: base.export !== false,
+      };
+    }
     // Fetch operators with Param configure can delete rows they imported.
     if (can('devices', 'configure') && !base.delete) {
       return { ...base, delete: true, export: base.export !== false };
     }
     return Object.keys(base).length ? base : null;
-  }, [access, accessTableId, can]);
+  }, [access, accessTableId, can, isAggregatedSummary]);
 
   useEffect(() => {
     const sync = () => {
@@ -128,11 +153,33 @@ export const DeviceMasterReportPage = ({ view }) => {
     }
   }, [listQuery.isError, listQuery.error, setErrorMsg, view?.label]);
 
-  const columns = useMemo(
-    () => applyColumnAccess(buildFieldColumns(fields), accessTableId, access),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fields, access, accessTableId, configVersion],
-  );
+  const columns = useMemo(() => {
+    // Data Download matches Harry_DD sheet: Center Code | Device Count | Avg Battery | Avg Download Time.
+    if (viewKey === 'data-download') {
+      return applyColumnAccess(
+        buildFieldColumns(DATA_DOWNLOAD_SUMMARY_FIELDS).map((col) => ({ ...col, editable: false })),
+        accessTableId,
+        access,
+      );
+    }
+    // Aadhaar Failed Reason matrix: Reasons | Count | FINGERPRINT | FACE | IRIS.
+    if (viewKey === 'aadhaar-failed-reason') {
+      return applyColumnAccess(
+        buildFieldColumns(AADHAAR_FAILED_REASON_SUMMARY_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+        })),
+        accessTableId,
+        access,
+      );
+    }
+    const built = applyColumnAccess(buildFieldColumns(fields), accessTableId, access);
+    if (!isAggregatedSummary) return built;
+    const countKeys = AGGREGATED_COUNT_KEYS[viewKey] || new Set();
+    return built.map((col) =>
+      countKeys.has(col.key) ? { ...col, dataType: 'number', editable: false } : { ...col, editable: false },
+    );
+  }, [fields, access, accessTableId, configVersion, viewKey, isAggregatedSummary]);
 
   const refreshRows = useCallback(async () => {
     await Promise.all([refetchList(), invalidateFields()]);
@@ -140,6 +187,9 @@ export const DeviceMasterReportPage = ({ view }) => {
 
   const handleRowDelete = useCallback(
     async (ids) => {
+      if (AGGREGATED_SUMMARY_VIEWS.has(viewKey)) {
+        throw new Error('This tab shows aggregated counts — clear via Replace fetch, not row delete.');
+      }
       const list = Array.isArray(ids) ? ids.map(String) : [String(ids)];
       await apiClient.post(`/devices/tabs/${encodeURIComponent(viewKey)}/delete`, { ids: list });
       setList((prev) => (prev || []).filter((r) => !list.includes(String(r.rowId))));
@@ -182,7 +232,7 @@ export const DeviceMasterReportPage = ({ view }) => {
           </div>
         ) : (
           <DynamicTable
-            key={`dm_report_${viewKey}_${layoutEpoch}_${configVersion}_${fields.map((f) => f.key).join(',')}`}
+            key={`dm_report_${viewKey}_${layoutEpoch}_${configVersion}_${columns.map((c) => c.key).join(',')}`}
             tableId={layoutTableId}
             shareState={false}
             initialColumns={columns}
@@ -213,13 +263,19 @@ export const DeviceMasterReportPage = ({ view }) => {
                   }
                 : undefined
             }
-            onRowDelete={handleRowDelete}
+            onRowDelete={isAggregatedSummary ? undefined : handleRowDelete}
             onRefresh={refreshRows}
             showAddRow={false}
             permissions={
               tablePerms
                 ? { ...tablePerms, create: false, edit: false, import: false }
-                : { create: false, edit: false, import: false, delete: canConfigure, export: true }
+                : {
+                    create: false,
+                    edit: false,
+                    import: false,
+                    delete: isAggregatedSummary ? false : canConfigure,
+                    export: true,
+                  }
             }
             isDarkMode={isDarkMode}
           />

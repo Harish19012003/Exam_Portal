@@ -3,7 +3,16 @@ import https from 'node:https';
 import dns from 'node:dns';
 import net from 'node:net';
 import { AppError } from '../../../core/errors.js';
-import { ERROR_CODES, isDeviceMasterViewKey } from '@exam-view/shared';
+import {
+  ERROR_CODES,
+  isDeviceMasterViewKey,
+  isEnrollmentRawTab,
+  isEnrollmentSourceTab,
+  resolveEnrollmentSourceKey,
+  enrollmentSourceByKey,
+  resolveTrainingReportType,
+  summarizeTrainingRows,
+} from '@exam-view/shared';
 import { getCustomFields } from './device-fields.service.js';
 import * as repo from './device-fields.repository.js';
 import * as devicePresetRepo from '../device-presets/device-preset.repository.js';
@@ -253,17 +262,17 @@ const restoreMasked = (list, stored, key) => {
 const mask = (config) =>
   config
     ? {
-        ...config,
-        headers: (config.headers || []).map((h) => ({ ...h, value: h.value ? SECRET_MASK : '' })),
-        properties: (config.properties || []).map((p) => (SECRET_NAME.test(p.name) && p.value ? { ...p, value: SECRET_MASK } : p)),
-        auth: config.auth
-          ? {
-              ...config.auth,
-              password: config.auth.password ? SECRET_MASK : '',
-              headers: (config.auth.headers || []).map((h) => ({ ...h, value: h.value ? SECRET_MASK : '' })),
-            }
-          : config.auth,
-      }
+      ...config,
+      headers: (config.headers || []).map((h) => ({ ...h, value: h.value ? SECRET_MASK : '' })),
+      properties: (config.properties || []).map((p) => (SECRET_NAME.test(p.name) && p.value ? { ...p, value: SECRET_MASK } : p)),
+      auth: config.auth
+        ? {
+          ...config.auth,
+          password: config.auth.password ? SECRET_MASK : '',
+          headers: (config.auth.headers || []).map((h) => ({ ...h, value: h.value ? SECRET_MASK : '' })),
+        }
+        : config.auth,
+    }
     : null;
 
 const withRestored = (body, stored) => {
@@ -713,6 +722,8 @@ const CURRENT_SHIFT_ALL_VALUE = 'bank';
  */
 const ES_PARAM_ROW_KEY = 'ES';
 const ES_REPORT_TYPES = new Set(['centre', 'pending_sync_status']);
+/** Harry_DD sheet: blank/bank currentshift → first ES shift only (not every Param shift). */
+const FIRST_ES_ONLY_REPORT_TYPES = new Set(['datadownload']);
 
 const propValueByNames = (properties, names) => {
   const want = new Set(names.map((n) => String(n).toLowerCase()));
@@ -887,8 +898,12 @@ const callApi = async (config, { examId = '' } = {}) => {
 
     let shifts = paramShifts;
     // Sheet Sync Pending ignores currentshift; Stats Center uses blank/bank = all.
+    // Data Download (Harry_DD): blank/bank = first ES shift only.
     // Portal: blank/bank = all ES (or all shifts); a filled id still filters.
-    if (!isCurrentShiftAll(currentShiftFilter)) {
+    if (FIRST_ES_ONLY_REPORT_TYPES.has(reportType) && isCurrentShiftAll(currentShiftFilter)) {
+      const esShifts = await savedParamShifts(examId, { rowKey: ES_PARAM_ROW_KEY });
+      shifts = (esShifts.length ? esShifts : paramShifts).slice(0, 1);
+    } else if (!isCurrentShiftAll(currentShiftFilter)) {
       shifts = paramShifts.filter((s) => s.code === currentShiftFilter);
       if (!shifts.length) {
         throw new AppError(
@@ -1013,6 +1028,80 @@ export const getFieldsForView = async (view = 'devices') => {
   return extras;
 };
 
+/**
+ * When syncing a shared enrollment source, map columns from every sibling tab’s
+ * preset so one fetch stores fields needed by Training / Enrollments / Failed Reason.
+ */
+const getFieldsForEnrollmentSync = async (sourceKey) => {
+  const source = enrollmentSourceByKey(sourceKey);
+  if (!source) return [];
+  const views = Array.isArray(source.siblingViews) ? source.siblingViews : [source.canonicalView];
+  const lists = await Promise.all(views.map((view) => devicePresetRepo.findLatestFieldsByView(view)));
+  const byKey = new Map();
+  for (const list of lists) {
+    for (const field of Array.isArray(list) ? list : []) {
+      if (field?.key && !byKey.has(field.key)) byKey.set(field.key, field);
+    }
+  }
+  return withHardcodedDeviceReportFields(stripDeviceReportFixedFields([...byKey.values()]));
+};
+
+/** Force TrustView `type` to the shared enrollment source for this tab. */
+const withEnrollmentSourceType = (config, viewKey) => {
+  if (!isEnrollmentSourceTab(viewKey)) return config;
+  const sourceKey = resolveEnrollmentSourceKey(viewKey);
+  const source = enrollmentSourceByKey(sourceKey);
+  if (!source) return config;
+
+  const properties = (Array.isArray(config.properties) ? config.properties : []).filter(
+    (p) => String(p?.name || '').trim().toLowerCase() !== 'type',
+  );
+  properties.push({ name: 'type', value: source.defaultType });
+  return { ...config, properties };
+};
+
+/** Training: TrustView `type` from Param exam mode + Training aadhaarTypes map. */
+const withTrainingReportType = (config) => {
+  const reportType = resolveTrainingReportType({
+    examAadhaar: config?.examAadhaar,
+    aadhaarTypes: config?.aadhaarTypes,
+  });
+  const properties = (Array.isArray(config.properties) ? config.properties : []).filter(
+    (p) => String(p?.name || '').trim().toLowerCase() !== 'type',
+  );
+  properties.push({ name: 'type', value: reportType });
+  return { ...config, properties };
+};
+
+/**
+ * Raw enrollment tabs (Aadhaar / Non Aadhaar / Failed Reason):
+ * require a filled currentshift (or explicit shift) and always replace.
+ */
+const enforceEnrollmentRawFetchRules = (config, viewKey) => {
+  if (!isEnrollmentRawTab(viewKey)) return config;
+  const currentShift = propValueByNames(config.properties, ['currentshift', 'current_shift']);
+  const explicitShift = propValueByNames(config.properties, [
+    'shift',
+    'shiftid',
+    'shift_id',
+    'shift_code',
+  ]);
+  if (isCurrentShiftAll(currentShift) && !explicitShift) {
+    throw validationError(
+      'Set currentshift to a Param shift id before fetching. Blank or bank pulls every shift and is too large for raw enrollment storage — use Training for multi-shift summaries.',
+    );
+  }
+  return { ...config, mode: 'replace' };
+};
+
+const fieldsForSyncOrTest = async (viewKey, config) => {
+  if (!isEnrollmentSourceTab(viewKey)) return getFieldsForView(viewKey);
+  const sourceKey = resolveEnrollmentSourceKey(viewKey);
+  const fields = await getFieldsForEnrollmentSync(sourceKey);
+  if (fields.length) return fields;
+  return getFieldsForView(viewKey);
+};
+
 const norm = (v) => (v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : String(v).trim());
 /** Identity of a record across all device fields, used to recognise rows that are already stored. */
 const signature = (fields, row) => JSON.stringify(fields.map((f) => norm(row[f.key])));
@@ -1040,38 +1129,133 @@ const resolveConfig = async (body, view = 'devices') => {
 /** Dry run with the form's current values (saved or not); nothing is written. */
 export const testApiConfig = async (body, view = 'devices', examId = '') => {
   const viewKey = normalizeView(view);
-  const config = await resolveConfig(body, viewKey);
+  let resolved = await resolveConfig(body, viewKey);
+  if (viewKey === 'training') resolved = withTrainingReportType(resolved);
+  else resolved = withEnrollmentSourceType(resolved, viewKey);
   const [{ status, json, skippedShifts }, fields] = await Promise.all([
-    callApi(config, { examId }),
-    getFieldsForView(viewKey),
+    callApi(resolved, { examId }),
+    fieldsForSyncOrTest(viewKey, resolved),
   ]);
-  const items = pickItems(json, config.dataPath);
+  const items = pickItems(json, resolved.dataPath);
   const { rows, matched, unmatched } = mapItems(items, fields);
+  const sourceKey = isEnrollmentSourceTab(viewKey) ? resolveEnrollmentSourceKey(viewKey) : null;
+  let summaryPreview;
+  if (viewKey === 'training' && rows.length) {
+    const groups = new Map();
+    for (const row of rows) {
+      const gkey = `${String(row.date ?? '').trim()}\0${String(row.shift ?? '').trim()}`;
+      if (!groups.has(gkey)) groups.set(gkey, []);
+      groups.get(gkey).push(row);
+    }
+    const summary = [];
+    for (const [gkey, groupRows] of groups) {
+      const [date, shift] = gkey.split('\0');
+      summary.push(...summarizeTrainingRows(groupRows, { date, shift }));
+    }
+    summaryPreview = {
+      rawRows: rows.length,
+      summaryRows: summary.length,
+      sample: summary.slice(0, SAMPLE_ROWS),
+    };
+  }
   return {
     status,
     itemCount: items.length,
-    importableRows: rows.length,
+    importableRows: viewKey === 'training' ? summaryPreview?.summaryRows ?? 0 : rows.length,
     responseKeys: [...new Set(items.slice(0, 50).flatMap((i) => Object.keys(i)))],
     matchedKeys: matched,
     unmatchedKeys: unmatched,
     fieldCount: fields.length,
     sample: items.slice(0, SAMPLE_ROWS),
     skippedShifts: skippedShifts || [],
+    enrollmentSource: sourceKey || undefined,
+    enrollmentCollection: enrollmentSourceByKey(sourceKey)?.collection || undefined,
+    trainingSummary: summaryPreview,
+  };
+};
+
+/**
+ * Training: fetch TrustView for each Param shift, summarize per centre, store only
+ * unique device / bio-device counts in device_training (never raw enrollment lines).
+ */
+const runTrainingSummarySync = async (config, confirmReplace, scopedExamId) => {
+  if (!confirmReplace) {
+    throw new AppError(
+      'Training replace removes existing summary rows. Confirm to continue.',
+      409,
+      ERROR_CODES.CONFLICT,
+    );
+  }
+  const syncConfig = withTrainingReportType({ ...config, mode: 'replace' });
+  const [apiResult, fields] = await Promise.all([
+    callApi(syncConfig, { examId: scopedExamId }),
+    getFieldsForView('training'),
+  ]);
+  if (!fields.length) {
+    throw validationError(
+      'Add fields on the Training device preset (Centre Code, Device ID, Bio Device ID), then fetch again.',
+    );
+  }
+
+  const items = pickItems(apiResult.json, syncConfig.dataPath);
+  const { rows } = mapItems(items, fields);
+  if (!rows.length) {
+    throw validationError(
+      'No rows matched Training fields. Set API headers to Centre Code, Device ID, and Bio Device ID.',
+    );
+  }
+
+  const groups = new Map();
+  for (const row of rows) {
+    const gkey = `${String(row.date ?? '').trim()}\0${String(row.shift ?? '').trim()}`;
+    if (!groups.has(gkey)) groups.set(gkey, []);
+    groups.get(gkey).push(row);
+  }
+
+  const summary = [];
+  for (const [gkey, groupRows] of groups) {
+    const [date, shift] = gkey.split('\0');
+    summary.push(...summarizeTrainingRows(groupRows, { date, shift }));
+  }
+  if (!summary.length) {
+    throw validationError('No Training summary rows (need Centre Code on the download).');
+  }
+
+  const { count, removed, collection } = await importDeviceTabRows('training', summary, scopedExamId, {
+    replace: true,
+  });
+  return {
+    success: true,
+    imported: count,
+    skipped: 0,
+    removed,
+    view: 'training',
+    enrollmentCollection: collection || 'device_training',
+    trainingRawRows: rows.length,
+    trainingShifts: groups.size,
   };
 };
 
 /** Pull from the saved API and store the rows. "replace" only removes the old rows after the new ones are saved. */
 const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
-  if (config.mode === 'replace' && !confirmReplace) {
-    throw new AppError('Replacing removes every existing row. Confirm to continue.', 409, ERROR_CODES.CONFLICT);
-  }
   const scopedExamId = String(examId || '').trim();
   if (!scopedExamId) throw validationError('examId is required');
   const key = normalizeView(viewKey);
 
+  if (key === 'training') {
+    return runTrainingSummarySync(config, confirmReplace, scopedExamId);
+  }
+
+  let syncConfig = enforceEnrollmentRawFetchRules(config, key);
+  if (syncConfig.mode === 'replace' && !confirmReplace) {
+    throw new AppError('Replacing removes every existing row. Confirm to continue.', 409, ERROR_CODES.CONFLICT);
+  }
+  syncConfig = withEnrollmentSourceType(syncConfig, key);
+  const sourceKey = isEnrollmentSourceTab(key) ? resolveEnrollmentSourceKey(key) : null;
+
   const [apiResult, fields] = await Promise.all([
-    callApi(config, { examId: scopedExamId }),
-    getFieldsForView(key),
+    callApi(syncConfig, { examId: scopedExamId }),
+    fieldsForSyncOrTest(key, syncConfig),
   ]);
   if (!fields.length) {
     throw validationError(
@@ -1082,7 +1266,7 @@ const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
   }
 
   const { json } = apiResult;
-  const items = pickItems(json, config.dataPath);
+  const items = pickItems(json, syncConfig.dataPath);
   const { rows } = mapItems(items, fields);
   if (!rows.length) {
     throw validationError(
@@ -1103,7 +1287,7 @@ const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
     );
   }
 
-  const replace = config.mode === 'replace';
+  const replace = syncConfig.mode === 'replace';
   const existing =
     key === 'devices'
       ? await deviceRepository.findByExamId(scopedExamId)
@@ -1146,20 +1330,39 @@ const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
     );
   }
 
-  const { count, removed } = toImport.length
+  const { count, removed, collection } = toImport.length
     ? await importDeviceTabRows(key, toImport, scopedExamId, { replace })
-    : { count: 0, removed: 0 };
-  return { success: true, imported: count, skipped, removed, view: key };
+    : { count: 0, removed: 0, collection: enrollmentSourceByKey(sourceKey)?.collection || '' };
+  return {
+    success: true,
+    imported: count,
+    skipped,
+    removed,
+    view: key,
+    enrollmentSource: sourceKey || undefined,
+    enrollmentCollection: collection || enrollmentSourceByKey(sourceKey)?.collection || undefined,
+  };
 };
 
 let syncing = false;
 
 /** Runs one fetch and records its outcome (shown in the dialog, used to time the next scheduled run). */
-export const syncFromApi = async (confirmReplace = false, trigger = 'manual', examId = '', view = 'devices') => {
+export const syncFromApi = async (
+  confirmReplace = false,
+  trigger = 'manual',
+  examId = '',
+  view = 'devices',
+  modeOverride = '',
+) => {
   if (syncing) throw new AppError('A fetch is already running. Try again in a moment.', 409, ERROR_CODES.CONFLICT);
   syncing = true;
   const viewKey = normalizeView(view);
-  const config = await resolveConfig(null, viewKey);
+  const stored = await resolveConfig(null, viewKey);
+  let mode =
+    modeOverride === 'replace' || modeOverride === 'append' ? modeOverride : stored.mode;
+  // Raw enrollment + Training always replace (one shift of raw / rewritten summaries).
+  if (isEnrollmentRawTab(viewKey) || viewKey === 'training') mode = 'replace';
+  const config = { ...stored, mode };
   const record = (status, message) =>
     repo.saveSyncState({
       last_run_at: new Date().toISOString(),
@@ -1183,7 +1386,7 @@ export const syncFromApi = async (confirmReplace = false, trigger = 'manual', ex
     );
     return result;
   } catch (error) {
-    await record('error', String(error.message || 'Fetch failed').slice(0, 300)).catch(() => {});
+    await record('error', String(error.message || 'Fetch failed').slice(0, 300)).catch(() => { });
     throw error;
   } finally {
     syncing = false;
