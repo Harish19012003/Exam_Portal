@@ -495,12 +495,15 @@ export const CenterCsrMatchingPage = () => {
       byHeader.set(String(f.label).toLowerCase(), f.key);
     });
 
+    const lookupKeys = new Set(
+      (customFields || []).filter((f) => f?.dataType === 'lookup' && f.key).map((f) => f.key),
+    );
     const importRows = (Array.isArray(csvRows) ? csvRows : [])
       .map((row) => {
         const v = {};
         Object.entries(row || {}).forEach(([header, raw]) => {
           const key = byHeader.get(String(header).trim().toLowerCase());
-          if (key) v[key] = raw;
+          if (key && !lookupKeys.has(key)) v[key] = raw;
         });
         return v;
       })
@@ -755,6 +758,14 @@ export const CenterCsrMatchingPage = () => {
           labelPlaceholder: 'e.g. CSR Name',
           keyPlaceholder: 'csr_name',
         }}
+        onLoadPreset={
+          canConfigure && matchedPreset
+            ? pageExtras.length > 0
+              ? handleReloadFromPreset
+              : handleLoadPreset
+            : null
+        }
+        loadPresetBusy={presetBusy}
       />
     </PageShell>
   );

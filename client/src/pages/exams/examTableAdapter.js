@@ -21,7 +21,9 @@ const toTableDataType = (field) => {
   const t = getEffectiveDataType(field);
   if (t === 'code' || t === 'mono') return 'text';
   if (t === 'dot') return 'boolean';
-  if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary') return 'text';
+  if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary' || t === 'lookup') {
+    return 'text';
+  }
   return t || 'text';
 };
 
@@ -117,6 +119,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         dataType !== 'composite' &&
         field.dataType !== 'linked' &&
         field.dataType !== 'fromExam' &&
+        field.dataType !== 'lookup' &&
         !isCombinedField(field) &&
         !isSummaryField(field) &&
         !isSharedImportedField(field) &&
@@ -128,6 +131,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         isSharedImportedField(field) || isCombinedField(field)
           ? field.sharedFromLabel || undefined
           : undefined,
+      lookupFrom: field.dataType === 'lookup' && field.lookupFrom ? field.lookupFrom : undefined,
       combined: isCombinedField(field) ? field.combine : undefined,
       lookup: isTableSourceField(field)
         ? {

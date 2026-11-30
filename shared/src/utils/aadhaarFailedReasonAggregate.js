@@ -2,15 +2,10 @@
  * Aadhaar Failed Reason matrix from transaction rows
  * (Roll No, Response, Reason, Modality):
  *
- *   - Ignore SUCCESS rows
- *   - For FAILED (non-success) rows, collect modalities per (roll, reason)
- *   - Count each roll once per reason (unique Roll No), even if they later succeeded
- *
- * Earlier “never succeeded” filtering hid all rows when every failure was
- * followed by a SUCCESS in the same shift — operators still need the reason matrix.
+ *   1. Top row — unique SUCCESS Roll Nos by modality (blank Reasons, like the sheet)
+ *   2. Failed reason rows — unique Roll Nos per reason × modality
  *
  * KYC modalities merge into FINGERPRINT / FACE / IRIS.
- * Output: Reasons | Count | FINGERPRINT | FACE | IRIS
  */
 
 const trim = (value) => String(value ?? '').trim();
@@ -52,114 +47,92 @@ export const AADHAAR_FAILED_REASON_SUMMARY_FIELDS = [
   { id: 'afr_iris', key: 'iris', label: 'IRIS', dataType: 'number', order: 5 },
 ];
 
-/**
- * Unique failed Roll Nos per reason × modality for one date+shift slice.
- * @param {object[]} rows
- * @returns {Map<string, { total: number, fingerprint: number, face: number, iris: number }>}
- */
-const reasonCountsForPartition = (rows) => {
-  /** @type {Map<string, Map<string, Set<string>>>} */
-  const failedRollNumbers = new Map();
+const modalityCountsFromRollMap = (rollMap) => {
+  let fingerprint = 0;
+  let face = 0;
+  let iris = 0;
+  for (const modalities of rollMap.values()) {
+    if (modalities.has('FINGERPRINT')) fingerprint += 1;
+    if (modalities.has('FACE')) face += 1;
+    if (modalities.has('IRIS')) iris += 1;
+  }
+  return { total: rollMap.size, fingerprint, face, iris };
+};
 
-  for (const raw of rows) {
+const addModality = (rollMap, rollNo, modality) => {
+  let mods = rollMap.get(rollNo);
+  if (!mods) {
+    mods = new Set();
+    rollMap.set(rollNo, mods);
+  }
+  if (modality) mods.add(modality);
+};
+
+/**
+ * @param {object[]} rows Flat transaction rows (or DynamicTable rows with `.values`).
+ * @returns {object[]} Success row + reason rows (no Total).
+ */
+export const aggregateAadhaarFailedReasonRows = (rows = []) => {
+  /** @type {Map<string, Set<string>>} success roll → modalities */
+  const successByRoll = new Map();
+  /** @type {Map<string, Map<string, Set<string>>>} reason → roll → modalities */
+  const failedByReason = new Map();
+
+  for (const raw of Array.isArray(rows) ? rows : []) {
     const r = bag(raw);
     const rollNo = cleanText(r.roll_no ?? r.rollNo ?? r['Roll No']);
     if (!rollNo) continue;
 
     const response = r.response ?? r.Response ?? r.status;
-    if (isSuccess(response)) continue;
-
-    const reason = cleanText(r.reason ?? r.Reason);
     const modality = normalizeModality(r.modality ?? r.Modality);
 
-    let byReason = failedRollNumbers.get(rollNo);
-    if (!byReason) {
-      byReason = new Map();
-      failedRollNumbers.set(rollNo, byReason);
+    if (isSuccess(response)) {
+      addModality(successByRoll, rollNo, modality);
+      continue;
     }
-    let modalities = byReason.get(reason);
-    if (!modalities) {
-      modalities = new Set();
-      byReason.set(reason, modalities);
+
+    const reason = cleanText(r.reason ?? r.Reason);
+    let byRoll = failedByReason.get(reason);
+    if (!byRoll) {
+      byRoll = new Map();
+      failedByReason.set(reason, byRoll);
     }
-    if (modality) modalities.add(modality);
+    addModality(byRoll, rollNo, modality);
   }
 
-  /** @type {Map<string, { total: number, fingerprint: number, face: number, iris: number }>} */
-  const reasonCounts = new Map();
+  const out = [];
 
-  for (const byReason of failedRollNumbers.values()) {
-    for (const [reason, modalities] of byReason.entries()) {
-      let counts = reasonCounts.get(reason);
-      if (!counts) {
-        counts = { total: 0, fingerprint: 0, face: 0, iris: 0 };
-        reasonCounts.set(reason, counts);
-      }
-      counts.total += 1;
-      if (modalities.has('FINGERPRINT')) counts.fingerprint += 1;
-      if (modalities.has('FACE')) counts.face += 1;
-      if (modalities.has('IRIS')) counts.iris += 1;
-    }
+  if (successByRoll.size) {
+    const success = modalityCountsFromRollMap(successByRoll);
+    out.push({
+      id: 'aadhaar_failed_success',
+      // Blank Reasons cell — matches the sheet’s top Success summary row.
+      reason: '',
+      count: success.total,
+      fingerprint: success.fingerprint,
+      face: success.face,
+      iris: success.iris,
+    });
   }
 
-  return reasonCounts;
-};
-
-/**
- * @param {object[]} rows Flat transaction rows (or DynamicTable rows with `.values`).
- * @returns {object[]} Matrix rows (one per reason).
- */
-export const aggregateAadhaarFailedReasonRows = (rows = []) => {
-  /** @type {Map<string, object[]>} */
-  const partitions = new Map();
-
-  for (const raw of Array.isArray(rows) ? rows : []) {
-    const r = bag(raw);
-    const date = cleanText(r.date);
-    const shift = cleanText(r.shift);
-    const key = `${date}\0${shift}`;
-    let list = partitions.get(key);
-    if (!list) {
-      list = [];
-      partitions.set(key, list);
-    }
-    list.push(r);
-  }
-
-  /** @type {Map<string, { total: number, fingerprint: number, face: number, iris: number }>} */
-  const merged = new Map();
-
-  for (const partRows of partitions.values()) {
-    const partCounts = reasonCountsForPartition(partRows);
-    for (const [reason, counts] of partCounts.entries()) {
-      let acc = merged.get(reason);
-      if (!acc) {
-        acc = { total: 0, fingerprint: 0, face: 0, iris: 0 };
-        merged.set(reason, acc);
-      }
-      acc.total += counts.total;
-      acc.fingerprint += counts.fingerprint;
-      acc.face += counts.face;
-      acc.iris += counts.iris;
-    }
-  }
-
-  const sortedReasons = [...merged.keys()].sort((a, b) => {
+  const sortedReasons = [...failedByReason.keys()].sort((a, b) => {
     if (!a && b) return 1;
     if (a && !b) return -1;
     return String(a).localeCompare(String(b));
   });
 
-  return sortedReasons.map((reason, index) => {
-    const counts = merged.get(reason);
+  sortedReasons.forEach((reason, index) => {
+    const counts = modalityCountsFromRollMap(failedByReason.get(reason));
     const id = `aadhaar_failed_${index}_${reason || 'blank'}`.replace(/[^\w.-]+/g, '_');
-    return {
+    out.push({
       id,
       reason: reason || '',
       count: counts.total,
       fingerprint: counts.fingerprint,
       face: counts.face,
       iris: counts.iris,
-    };
+    });
   });
+
+  return out;
 };

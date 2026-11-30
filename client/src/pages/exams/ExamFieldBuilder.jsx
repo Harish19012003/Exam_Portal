@@ -31,6 +31,7 @@ import {
   BadgeCheck,
   SquareCheck,
   ListPlus,
+  Download,
   Search,
   Copy,
   LayoutGrid,
@@ -110,6 +111,7 @@ const TYPE_ICONS = {
   summary: Rows3,
   linked: Link2,
   fromExam: Copy,
+  lookup: Database,
 };
 
 /** Icons for the page-mode rail groups (see fieldGroups.js `kind`). */
@@ -230,6 +232,9 @@ export const ExamFieldBuilder = ({
   detailsAlert = false,
   /** Page mode: extra rail block after Preset details (e.g. Op/Guard Calling rules). */
   railExtra = null,
+  /** Replace this list with a saved preset (Center-CSR field drawer). */
+  onLoadPreset = null,
+  loadPresetBusy = false,
 }) => {
   const isPage = variant === 'page';
   const formId = useId();
@@ -512,6 +517,9 @@ export const ExamFieldBuilder = ({
     }
     if (isLinkedField(field)) parts.push(`from ${field.linkedFrom.fieldKey}.${field.linkedFrom.column}`);
     if (field.dataType === 'fromExam' && field.examFieldKey) parts.push(`exam.${field.examFieldKey}`);
+    if (field.dataType === 'lookup' && field.lookupFrom) {
+      parts.push(`lookup · ${field.lookupFrom.view}.${field.lookupFrom.column}`);
+    }
     if (isSharedImportedField(field)) {
       parts.push(
         `Shared from ${importedSourceLabel(field, { presets: presetSources, preferredService: currentServiceValue })}`,
@@ -1929,6 +1937,18 @@ export const ExamFieldBuilder = ({
                       </span>
                       {isPage && searchBox}
                       <span className="exams-field-section-actions">
+                        {onLoadPreset ? (
+                          <button
+                            type="button"
+                            className="exams-text-add-btn"
+                            onClick={onLoadPreset}
+                            disabled={loadPresetBusy}
+                            title="Replace these fields with the saved preset"
+                          >
+                            <Download size={13} />
+                            {loadPresetBusy ? 'Loading…' : 'Load preset'}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="exams-text-add-btn"
@@ -2201,10 +2221,24 @@ export const ExamFieldBuilder = ({
                     <div className="exams-field-section-bar">
                       <span>{fields.length === 0 ? 'Choose a field type' : 'Add field type'}</span>
                       {fields.length === 0 && (
-                        <button type="button" className="exams-text-add-btn" onClick={openBulk}>
-                          <ListPlus size={13} />
-                          Bulk add
-                        </button>
+                        <span className="exams-field-section-actions">
+                          {onLoadPreset ? (
+                            <button
+                              type="button"
+                              className="exams-text-add-btn"
+                              onClick={onLoadPreset}
+                              disabled={loadPresetBusy}
+                              title="Load fields from the saved preset"
+                            >
+                              <Download size={13} />
+                              {loadPresetBusy ? 'Loading…' : 'Load preset'}
+                            </button>
+                          ) : null}
+                          <button type="button" className="exams-text-add-btn" onClick={openBulk}>
+                            <ListPlus size={13} />
+                            Bulk add
+                          </button>
+                        </span>
                       )}
                     </div>
                     <div className="exams-type-grid">
@@ -2212,6 +2246,8 @@ export const ExamFieldBuilder = ({
                         if (t.value === 'fromExam' && !enableFromExam) return false;
                         // Combined and summary columns are created from Bulk add.
                         if (t.value === 'combined' || t.value === 'summary') return false;
+                        // Lookup is Center-CSR Bulk Fields (business-key join).
+                        if (t.value === 'lookup') return false;
                         return true;
                       }).map((t) => {
                         const Icon = TYPE_ICONS[t.value] || Type;

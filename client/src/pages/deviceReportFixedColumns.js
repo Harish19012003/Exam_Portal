@@ -25,7 +25,8 @@ export const DEVICE_REPORT_FIXED_KEY_SET = new Set(DEVICE_REPORT_FIXED_KEYS);
 /** Tabs that get Param date + shift indicate as fixed columns. */
 export const isDeviceReportFixedView = (view) => {
   const key = String(view || '').trim();
-  return Boolean(key) && key !== 'devices' && key !== 'center-csr-matching';
+  // Training is Centre-wise only (no Date / Shift columns).
+  return Boolean(key) && key !== 'devices' && key !== 'center-csr-matching' && key !== 'training';
 };
 
 export const DEVICE_REPORT_RESERVED_KEYS = [

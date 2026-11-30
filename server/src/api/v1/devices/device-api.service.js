@@ -302,17 +302,32 @@ const normalizeView = (view) => {
  * Report tabs share Param’s connection: url, headers, auth/login, and token.
  * The tab only overrides report variables (type, shift, …) and import/schedule prefs.
  * Report `type` is whatever you set in Variables — not mapped from the tab name.
+ *
+ * `currentshift` inheritance:
+ *   - Param Variables `currentshift` is the default for report fetches.
+ *   - A report overrides only when its own saved Variables include `currentshift`
+ *     (add it on that tab’s API settings for a manual one-off shift / all-ES).
+ *   - `forUi: true` hides Param’s inherited currentshift so the report form only
+ *     shows an override the user explicitly added.
  */
-const mergeSharedConnection = (shared, viewConfig, viewKey) => {
+const mergeSharedConnection = (shared, viewConfig, viewKey, { forUi = false } = {}) => {
   if (!shared) return viewConfig || null;
   if (!viewConfig || viewKey === 'devices') return shared;
+
+  const ownProps = Array.isArray(viewConfig.properties) ? viewConfig.properties : [];
+  const ownHasCurrentShift = hasOwnCurrentShiftProperty(ownProps);
 
   const byName = new Map();
   for (const p of Array.isArray(shared.properties) ? shared.properties : []) {
     const name = String(p?.name || '').trim();
-    if (name) byName.set(name, { ...p, name });
+    if (!name) continue;
+    // UI: do not surface Param’s currentshift as if it belonged to this report.
+    if (forUi && isCurrentShiftFilterName(name)) continue;
+    // Fetch: Param currentshift is the default until the report owns an override.
+    if (!forUi && isCurrentShiftFilterName(name) && ownHasCurrentShift) continue;
+    byName.set(name, { ...p, name });
   }
-  for (const p of Array.isArray(viewConfig.properties) ? viewConfig.properties : []) {
+  for (const p of ownProps) {
     const name = String(p?.name || '').trim();
     if (!name) continue;
     const lower = name.toLowerCase();
@@ -341,16 +356,19 @@ const mergeSharedConnection = (shared, viewConfig, viewKey) => {
 };
 
 /** Load saved config for a tab, always layered on Param’s shared connection for report tabs. */
-const loadStoredConfig = async (viewKey) => {
+const loadStoredConfig = async (viewKey, { forUi = false } = {}) => {
   const key = normalizeView(viewKey);
   if (key === 'devices') return repo.getApiConfig();
   const [shared, own] = await Promise.all([repo.getApiConfig(), repo.getApiConfigForView(key)]);
-  return mergeSharedConnection(shared, own, key);
+  return mergeSharedConnection(shared, own, key, { forUi });
 };
 
 export const getApiConfig = async (view = 'devices') => {
   const key = normalizeView(view);
-  const stored = await loadStoredConfig(key);
+  // Report UI: hide Param’s currentshift unless this tab added its own override.
+  let stored = await loadStoredConfig(key, { forUi: key !== 'devices' });
+  // Training type is always derived from Param exam Aadhaar / Non Aadhaar — never a stale saved value.
+  if (key === 'training' && stored) stored = withTrainingReportType(stored);
   return withState(stored || null);
 };
 
@@ -418,7 +436,10 @@ export const saveApiConfig = async (body = {}, userId, view = 'devices') => {
   // Drop token/password so old copies on this tab cannot override Param later.
   const reportProperties = (restored.properties || []).filter((p) => {
     const lower = String(p?.name || '').trim().toLowerCase();
-    return lower !== 'token' && lower !== 'password';
+    if (lower === 'token' || lower === 'password') return false;
+    // Training `type` is derived at fetch time from Param examAadhaar — do not persist a stale value.
+    if (key === 'training' && lower === 'type') return false;
+    return true;
   });
   const toSave = {
     url: shared?.url || restored.url,
@@ -433,7 +454,10 @@ export const saveApiConfig = async (body = {}, userId, view = 'devices') => {
     aadhaarTypes: cleanAadhaarTypes(restored.aadhaarTypes),
   };
   await repo.saveApiConfigForView(key, toSave, userId);
-  return withState(mergeSharedConnection(shared, toSave, key));
+  // Return UI-shaped merge (Param currentshift stays inherited, not shown as this tab’s).
+  let merged = mergeSharedConnection(shared, toSave, key, { forUi: true });
+  if (key === 'training' && merged) merged = withTrainingReportType(merged);
+  return withState(merged);
 };
 
 /**
@@ -721,7 +745,13 @@ const CURRENT_SHIFT_ALL_VALUE = 'bank';
  * (Stats Center `centre`, Sync Pending `pending_sync_status`, …).
  */
 const ES_PARAM_ROW_KEY = 'ES';
-const ES_REPORT_TYPES = new Set(['centre', 'pending_sync_status']);
+/** Training sheet: only Param rows whose Shift type is TS. */
+const TS_PARAM_ROW_KEY = 'TS';
+/**
+ * TrustView types that compile Param ES shift rows when currentshift is blank/bank.
+ * Stats Center, Sync Pending, CSR, Oprsummary (+ related reports).
+ */
+const ES_REPORT_TYPES = new Set(['centre', 'pending_sync_status', 'csr', 'operator_details']);
 /** Harry_DD sheet: blank/bank currentshift → first ES shift only (not every Param shift). */
 const FIRST_ES_ONLY_REPORT_TYPES = new Set(['datadownload']);
 
@@ -733,6 +763,10 @@ const propValueByNames = (properties, names) => {
   }
   return '';
 };
+
+/** True when the tab’s own Variables list includes currentshift / current_shift. */
+const hasOwnCurrentShiftProperty = (properties) =>
+  (Array.isArray(properties) ? properties : []).some((p) => isCurrentShiftFilterName(p?.name));
 
 const isCurrentShiftAll = (value) => {
   const v = String(value || '').trim();
@@ -852,24 +886,31 @@ const mapPool = async (items, limit, fn) => {
  *   GET …/exceldownload?shift=<id>&type=centre&format=csv  + header token
  *
  * `currentshift` (Variables) is a filter only — never a query param:
- *   - blank or "bank" → every Param ES row (for type=centre) / every shift otherwise
+ *   - blank or "bank" → every Param ES row (centre / pending_sync_status / csr / operator_details)
+ *     or every matching Param shift for other types
  *   - a shift id → only Param rows whose shift_code matches
+ * Param’s currentshift is the default; a report tab overrides when it owns the variable.
  * An explicit filled `shift` variable is a single download.
+ *
+ * @param {{ examId?: string, paramRowKey?: string }} [opts]
+ *   `paramRowKey` — limit to Param Shift type (e.g. "ES", "TS"). Training uses "TS".
  */
-const callApi = async (config, { examId = '' } = {}) => {
+const callApi = async (config, { examId = '', paramRowKey = '' } = {}) => {
   const authed = await applyAuth(config);
   if (String(authed.method || 'GET').toUpperCase() === 'GET' && isTrustViewExcelDownload(authed.url)) {
     const reportType = propValueByNames(authed.properties, ['type']).toLowerCase();
     const usesEsRows = ES_REPORT_TYPES.has(reportType);
+    const shiftTypeKey = String(paramRowKey || '').trim().toUpperCase() || (usesEsRows ? ES_PARAM_ROW_KEY : '');
     const currentShiftFilter = propValueByNames(authed.properties, ['currentshift', 'current_shift']);
     const explicitShift = propValueByNames(authed.properties, ['shift', 'shiftid', 'shift_id', 'shift_code']);
     const base = withoutCurrentShiftFilter(authed);
     const preview = applyProperties(base, { appendQuery: true });
 
     const paramShifts = await savedParamShifts(examId, {
-      rowKey: usesEsRows ? ES_PARAM_ROW_KEY : '',
+      rowKey: shiftTypeKey,
     });
     const metaByCode = new Map(paramShifts.map((s) => [s.code, s]));
+    const shiftTypeLabel = shiftTypeKey || '';
 
     // Manual `shift=…` already on the URL or in variables → one call.
     if (explicitShift || urlHasFilledShiftQuery(preview.url)) {
@@ -897,9 +938,8 @@ const callApi = async (config, { examId = '' } = {}) => {
     }
 
     let shifts = paramShifts;
-    // Sheet Sync Pending ignores currentshift; Stats Center uses blank/bank = all.
     // Data Download (Harry_DD): blank/bank = first ES shift only.
-    // Portal: blank/bank = all ES (or all shifts); a filled id still filters.
+    // Stats Center / Sync Pending / CSR / Oprsummary: blank/bank = all ES; filled id = that shift.
     if (FIRST_ES_ONLY_REPORT_TYPES.has(reportType) && isCurrentShiftAll(currentShiftFilter)) {
       const esShifts = await savedParamShifts(examId, { rowKey: ES_PARAM_ROW_KEY });
       shifts = (esShifts.length ? esShifts : paramShifts).slice(0, 1);
@@ -907,7 +947,7 @@ const callApi = async (config, { examId = '' } = {}) => {
       shifts = paramShifts.filter((s) => s.code === currentShiftFilter);
       if (!shifts.length) {
         throw new AppError(
-          `currentshift is "${currentShiftFilter}" but no${usesEsRows ? ' ES' : ''} Param row has that shift id. Nothing to fetch.`,
+          `currentshift is "${currentShiftFilter}" but no${shiftTypeLabel ? ` ${shiftTypeLabel}` : ''} Param row has that shift id. Nothing to fetch.`,
           502,
           ERROR_CODES.VALIDATION_ERROR,
         );
@@ -915,8 +955,8 @@ const callApi = async (config, { examId = '' } = {}) => {
     }
     if (!shifts.length) {
       throw new AppError(
-        usesEsRows
-          ? 'No ES rows with a Shift code in Param for this exam. Add Param rows (Shift type ES) first, or set currentshift / shift.'
+        shiftTypeLabel
+          ? `No ${shiftTypeLabel} rows with a Shift code in Param for this exam. Add Param rows (Shift type ${shiftTypeLabel}) first, or set currentshift / shift.`
           : 'There is no shift on the request and no Shift code in Param for this exam. Add Param rows first, or fill shift.',
         502,
         ERROR_CODES.VALIDATION_ERROR,
@@ -1133,27 +1173,21 @@ export const testApiConfig = async (body, view = 'devices', examId = '') => {
   if (viewKey === 'training') resolved = withTrainingReportType(resolved);
   else resolved = withEnrollmentSourceType(resolved, viewKey);
   const [{ status, json, skippedShifts }, fields] = await Promise.all([
-    callApi(resolved, { examId }),
+    callApi(resolved, {
+      examId,
+      paramRowKey: viewKey === 'training' ? TS_PARAM_ROW_KEY : '',
+    }),
     fieldsForSyncOrTest(viewKey, resolved),
   ]);
   const items = pickItems(json, resolved.dataPath);
   const { rows, matched, unmatched } = mapItems(items, fields);
   const sourceKey = isEnrollmentSourceTab(viewKey) ? resolveEnrollmentSourceKey(viewKey) : null;
   let summaryPreview;
-  if (viewKey === 'training' && rows.length) {
-    const groups = new Map();
-    for (const row of rows) {
-      const gkey = `${String(row.date ?? '').trim()}\0${String(row.shift ?? '').trim()}`;
-      if (!groups.has(gkey)) groups.set(gkey, []);
-      groups.get(gkey).push(row);
-    }
-    const summary = [];
-    for (const [gkey, groupRows] of groups) {
-      const [date, shift] = gkey.split('\0');
-      summary.push(...summarizeTrainingRows(groupRows, { date, shift }));
-    }
+  if (viewKey === 'training' && items.length) {
+    // Prefer raw TrustView items (Device / Device ID / BioDevice headers) over mapped rows.
+    const summary = summarizeTrainingRows(items);
     summaryPreview = {
-      rawRows: rows.length,
+      rawRows: items.length,
       summaryRows: summary.length,
       sample: summary.slice(0, SAMPLE_ROWS),
     };
@@ -1175,8 +1209,8 @@ export const testApiConfig = async (body, view = 'devices', examId = '') => {
 };
 
 /**
- * Training: fetch TrustView for each Param shift, summarize per centre, store only
- * unique device / bio-device counts in device_training (never raw enrollment lines).
+ * Training: fetch TrustView for each Param TS shift only, summarize by Centre Code,
+ * store unique Device / BioDevice counts and ID lists in device_training (never raw lines).
  */
 const runTrainingSummarySync = async (config, confirmReplace, scopedExamId) => {
   if (!confirmReplace) {
@@ -1187,36 +1221,18 @@ const runTrainingSummarySync = async (config, confirmReplace, scopedExamId) => {
     );
   }
   const syncConfig = withTrainingReportType({ ...config, mode: 'replace' });
-  const [apiResult, fields] = await Promise.all([
-    callApi(syncConfig, { examId: scopedExamId }),
-    getFieldsForView('training'),
-  ]);
-  if (!fields.length) {
-    throw validationError(
-      'Add fields on the Training device preset (Centre Code, Device ID, Bio Device ID), then fetch again.',
-    );
-  }
-
+  const apiResult = await callApi(syncConfig, {
+    examId: scopedExamId,
+    paramRowKey: TS_PARAM_ROW_KEY,
+  });
   const items = pickItems(apiResult.json, syncConfig.dataPath);
-  const { rows } = mapItems(items, fields);
-  if (!rows.length) {
-    throw validationError(
-      'No rows matched Training fields. Set API headers to Centre Code, Device ID, and Bio Device ID.',
-    );
+  if (!items.length) {
+    throw validationError('No rows returned from TrustView for Training.');
   }
 
-  const groups = new Map();
-  for (const row of rows) {
-    const gkey = `${String(row.date ?? '').trim()}\0${String(row.shift ?? '').trim()}`;
-    if (!groups.has(gkey)) groups.set(gkey, []);
-    groups.get(gkey).push(row);
-  }
-
-  const summary = [];
-  for (const [gkey, groupRows] of groups) {
-    const [date, shift] = gkey.split('\0');
-    summary.push(...summarizeTrainingRows(groupRows, { date, shift }));
-  }
+  // Summarize from raw TrustView columns (Device ID / Device / BioDevice / …).
+  // callApi already stamps Param date + shift on each item.
+  const summary = summarizeTrainingRows(items);
   if (!summary.length) {
     throw validationError('No Training summary rows (need Centre Code on the download).');
   }
@@ -1231,8 +1247,8 @@ const runTrainingSummarySync = async (config, confirmReplace, scopedExamId) => {
     removed,
     view: 'training',
     enrollmentCollection: collection || 'device_training',
-    trainingRawRows: rows.length,
-    trainingShifts: groups.size,
+    trainingRawRows: items.length,
+    trainingSummaryRows: summary.length,
   };
 };
 

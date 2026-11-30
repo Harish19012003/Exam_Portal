@@ -17,7 +17,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DEVICE_BULK_FETCH_TARGETS, isEnrollmentRawTab } from '@exam-view/shared';
+import {
+  DEVICE_BULK_FETCH_TARGETS,
+  deviceBulkFetchTitle,
+  deviceBulkFetchSubtitle,
+  isEnrollmentRawTab,
+} from '@exam-view/shared';
 import { Button } from '../components/Button';
 import { DynamicDropdown } from '../components/DynamicData';
 import { apiClient } from '../api/client';
@@ -659,7 +664,7 @@ export const DeviceApiModal = ({
               ? 'Replace current-shift enrollment data?'
               : 'Replace all rows?',
           message: showTrainingTypeVars
-            ? 'Training fetches each Param shift, stores centre unique-device / bio-device counts only, and replaces previous summaries.'
+            ? 'Training fetches each Param TS shift only, stores centre unique Device / BioDevice counts and ID lists, and replaces previous summaries.'
             : isEnrollmentRawTab(viewKey)
               ? 'Requires a filled currentshift. Replaces the previous shift’s raw rows in the shared enrollment store (Aadhaar / Failed Reason / Non Aadhaar share the same source).'
               : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
@@ -700,7 +705,7 @@ export const DeviceApiModal = ({
 
       const forcedReplace = targets.some((t) => t.forceReplace);
       if (bulkMode === 'replace' || forcedReplace) {
-        const names = targets.map((t) => t.label).join(', ');
+        const names = targets.map((t) => deviceBulkFetchTitle(t)).join(', ');
         const ok = await confirm({
           title: 'Replace selected reports?',
           message: `Clears existing rows for: ${names}. Transactions / Biometric need a filled currentshift and always replace. Training stores summaries only (also replace).`,
@@ -713,7 +718,8 @@ export const DeviceApiModal = ({
       const results = [];
       for (let i = 0; i < targets.length; i += 1) {
         const target = targets[i];
-        setBulkProgress(`Fetching ${target.label} (${i + 1}/${targets.length})…`);
+        const title = deviceBulkFetchTitle(target);
+        setBulkProgress(`Fetching ${title} (${i + 1}/${targets.length})…`);
         const targetMode = target.forceReplace ? 'replace' : bulkMode;
         try {
           const res = unwrap(
@@ -726,7 +732,7 @@ export const DeviceApiModal = ({
           );
           results.push({
             id: target.id,
-            label: target.label,
+            label: title,
             ok: true,
             imported: res.imported || 0,
             skipped: res.skipped || 0,
@@ -736,7 +742,7 @@ export const DeviceApiModal = ({
         } catch (err) {
           results.push({
             id: target.id,
-            label: target.label,
+            label: title,
             ok: false,
             message: errorText(err, 'Fetch failed.'),
           });
@@ -1053,13 +1059,13 @@ export const DeviceApiModal = ({
                       </h3>
                       <span className="sv-api-muted">
                         {showTrainingTypeVars
-                          ? 'Set TrustView type values below. Fetch uses the one matching Param’s exam Aadhaar / Non Aadhaar. Leave currentshift blank (or bank) for every Param shift — only centre unique-device / bio-device summaries are stored.'
+                          ? 'Param exam Aadhaar → transactions; Non Aadhaar → biometric_enrollments (override strings below if needed). Only Param TS shifts are fetched.'
                           : isEnrollmentRawTab(viewKey)
                             ? 'Set currentshift to a Param shift id (blank/bank not allowed). Fetch always replaces the previous shift’s raw rows in the shared enrollment store.'
                             : reportOnly
-                              ? 'Set type yourself for this report. Leave currentshift blank (or bank) for every Param shift (ES when type is centre / pending_sync_status); set a shift id for one. Each call uses shift=… on the URL.'
+                              ? 'Inherits Param’s currentshift by default (blank/bank on Param = all ES shifts; a shift id = that shift only). Add currentshift here to override for this report’s manual fetch — blank/bank = all ES, or a shift id for one. Remove it to inherit Param again.'
                               : trustViewDownload
-                                ? 'token is sent as the token header. Mark this exam as Aadhaar or Non Aadhaar below. Leave currentshift blank or bank to use every matching Param shift.'
+                                ? 'token is sent as the token header. currentshift filters Stats Center / Oprsummary / Sync Pending / CSR (and similar): blank or bank = every Param ES shift; a shift id = that shift only. Report tabs inherit this unless they add their own currentshift.'
                                 : form.method === 'GET'
                                   ? 'Filled values are sent as query parameters, or use {{name}} anywhere.'
                                   : 'Use {{name}} in the URL, body or headers.'}
@@ -1088,7 +1094,9 @@ export const DeviceApiModal = ({
                       <div className="dv-api-aadhaar-types">
                         <span className="sv-api-label">Fetch type variables</span>
                         <span className="sv-api-muted">
-                          Param exam is {AADHAAR_LABEL_BY_KEY[examAadhaarKey]} → type={trainingTypeValue}
+                          Param exam is {AADHAAR_LABEL_BY_KEY[examAadhaarKey]} → fetch type=
+                          {trainingTypeValue}
+                          {examAadhaarKey === 'aadhaar' ? ' (transactions)' : ' (biometric enrollments)'}
                         </span>
                         {[
                           { key: 'aadhaar', label: 'Aadhaar type', placeholder: FALLBACK_AADHAAR_TYPES.aadhaar },
@@ -1298,7 +1306,7 @@ export const DeviceApiModal = ({
                             />
                             <small className="sv-api-muted">
                               {showTrainingTypeVars
-                                ? 'Training always replaces summary rows after fetching each Param shift.'
+                                ? 'Training always replaces summary rows after fetching each Param TS shift.'
                                 : 'Enrollment / Failed Reason always replace the previous current-shift raw data.'}
                             </small>
                           </>
@@ -1330,10 +1338,11 @@ export const DeviceApiModal = ({
                     hint="Run TrustView fetches for multiple Device Master stores from Param — no need to open each tab."
                     tip={
                       <>
-                        Uses this Param connection (Login / Request). Each selected item syncs its own report type into
-                        its Mongo collection. Transactions / Biometric need a filled currentshift and always replace.
-                        Training stores per-shift centre summaries only. Other targets use Append or Replace for this
-                        bulk run only.
+                        Listed by TrustView fetch type (e.g. centre, transactions). Each item syncs into its Device Master
+                        store. Stats Center / Oprsummary / Sync Pending / CSR follow Param’s currentshift (blank/bank =
+                        all ES; shift id = that shift only) unless that report added its own currentshift. Transactions /
+                        Biometric need a filled currentshift and always replace. Training uses Param Aadhaar / Non
+                        Aadhaar to pick type (TS shifts only).
                       </>
                     }
                     action={
@@ -1366,17 +1375,19 @@ export const DeviceApiModal = ({
                     <div className="dv-bulk-list" role="group" aria-label="Reports to fetch">
                       {DEVICE_BULK_FETCH_TARGETS.map((target) => {
                         const checked = Boolean(bulkSelected[target.id]);
+                        const title = deviceBulkFetchTitle(target);
+                        const subtitle = deviceBulkFetchSubtitle(target);
                         return (
                           <label key={target.id} className={`dv-bulk-row ${checked ? 'is-checked' : ''}`}>
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleBulkTarget(target.id)}
-                              aria-label={target.label}
+                              aria-label={title}
                             />
                             <span className="dv-bulk-row-text">
-                              <strong>{target.label}</strong>
-                              <small className="sv-api-muted">{target.hint}</small>
+                              <strong>{title}</strong>
+                              {subtitle ? <small className="sv-api-muted">{subtitle}</small> : null}
                               <small className="sv-api-muted">{target.collection}</small>
                             </span>
                           </label>

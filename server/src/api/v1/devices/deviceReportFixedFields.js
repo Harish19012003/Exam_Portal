@@ -23,7 +23,8 @@ export const DEVICE_REPORT_FIXED_KEY_SET = new Set(DEVICE_REPORT_FIXED_KEYS);
 
 export const isDeviceReportFixedView = (view) => {
   const key = String(view || '').trim();
-  return Boolean(key) && key !== 'devices' && key !== 'center-csr-matching';
+  // Training is Centre-wise only (no Date / Shift columns).
+  return Boolean(key) && key !== 'devices' && key !== 'center-csr-matching' && key !== 'training';
 };
 
 export const hardcodedDeviceReportFields = () => DEVICE_REPORT_FIXED_FIELDS.map((f) => ({ ...f }));

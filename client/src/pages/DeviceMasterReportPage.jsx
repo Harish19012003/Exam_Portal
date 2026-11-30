@@ -4,6 +4,10 @@ import {
   deviceMasterTableId,
   DATA_DOWNLOAD_SUMMARY_FIELDS,
   AADHAAR_FAILED_REASON_SUMMARY_FIELDS,
+  NON_AADHAAR_ENROLLMENT_SUMMARY_FIELDS,
+  TRAINING_SUMMARY_FIELDS,
+  SYNC_PENDING_SUMMARY_FIELDS,
+  CSR_SUMMARY_FIELDS,
 } from '@exam-view/shared';
 import { apiClient } from '../api/client';
 import { IconButton } from '../components/Button';
@@ -41,11 +45,29 @@ const LAYOUT_ID_BY_VIEW = {
 };
 
 /** Tabs that show aggregated report rows instead of raw TrustView lines. */
-const AGGREGATED_SUMMARY_VIEWS = new Set(['oprsummary', 'data-download', 'aadhaar-failed-reason']);
+const AGGREGATED_SUMMARY_VIEWS = new Set([
+  'oprsummary',
+  'data-download',
+  'aadhaar-failed-reason',
+  'non-aadhaar-enrollments',
+  'sync-pending',
+  'csr',
+]);
 const AGGREGATED_COUNT_KEYS = {
   oprsummary: new Set(['inv_id', 'phone', 'device', 'enrollment_count']),
   'data-download': new Set(['device']),
   'aadhaar-failed-reason': new Set(['count', 'fingerprint', 'face', 'iris']),
+  'non-aadhaar-enrollments': new Set([
+    'unique_device_count',
+    'unique_bio_device_count',
+    'biodevice',
+    'photo_matched_yes',
+    'photo_matched_no',
+    'scanned_yes',
+    'scanned_no',
+  ]),
+  'sync-pending': new Set(['sync_pending_count']),
+  csr: new Set(['count']),
 };
 
 /**
@@ -166,6 +188,50 @@ export const DeviceMasterReportPage = ({ view }) => {
     if (viewKey === 'aadhaar-failed-reason') {
       return applyColumnAccess(
         buildFieldColumns(AADHAAR_FAILED_REASON_SUMMARY_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+        })),
+        accessTableId,
+        access,
+      );
+    }
+    // Non Aadhaar: Date + Shift + Centre + unique devices + Photo/Scanned Yes|No.
+    if (viewKey === 'non-aadhaar-enrollments') {
+      return applyColumnAccess(
+        buildFieldColumns(NON_AADHAAR_ENROLLMENT_SUMMARY_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+        })),
+        accessTableId,
+        access,
+      );
+    }
+    // Training: Centre-wise unique Device / BioDevice counts and ID lists.
+    if (viewKey === 'training') {
+      return applyColumnAccess(
+        buildFieldColumns(TRAINING_SUMMARY_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+        })),
+        accessTableId,
+        access,
+      );
+    }
+    // Sync Pending: Date + Shift + Centre + pending count.
+    if (viewKey === 'sync-pending') {
+      return applyColumnAccess(
+        buildFieldColumns(SYNC_PENDING_SUMMARY_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+        })),
+        accessTableId,
+        access,
+      );
+    }
+    // CSR: Date + Shift + Center + Count + Verified only.
+    if (viewKey === 'csr') {
+      return applyColumnAccess(
+        buildFieldColumns(CSR_SUMMARY_FIELDS).map((col) => ({
           ...col,
           editable: false,
         })),
