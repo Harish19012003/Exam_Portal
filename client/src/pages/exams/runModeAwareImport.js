@@ -158,7 +158,8 @@ export const importMatchKeysFromFields = (fields = []) =>
         f.dataType !== 'formula' &&
         f.dataType !== 'composite' &&
         f.dataType !== 'linked' &&
-        f.dataType !== 'fromExam',
+        f.dataType !== 'fromExam' &&
+        f.dataType !== 'lookup',
     )
     .map((f) => ({ key: f.key, label: f.label || f.key }));
 

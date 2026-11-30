@@ -9,6 +9,9 @@ import {
   aggregateOprsummaryRows,
   aggregateDataDownloadRows,
   aggregateAadhaarFailedReasonRows,
+  aggregateNonAadhaarEnrollmentRows,
+  aggregateSyncPendingRows,
+  aggregateCsrRows,
   isEnrollmentSourceTab,
   resolveEnrollmentStorageCollection,
   deviceMasterCollection,
@@ -17,7 +20,14 @@ import { ObjectId } from '@mikro-orm/mongodb';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
-const AGGREGATED_REPORT_TABS = new Set(['oprsummary', 'data-download', 'aadhaar-failed-reason']);
+const AGGREGATED_REPORT_TABS = new Set([
+  'oprsummary',
+  'data-download',
+  'aadhaar-failed-reason',
+  'non-aadhaar-enrollments',
+  'sync-pending',
+  'csr',
+]);
 
 /**
  * Mongo collection used for a Device Master tab’s rows.
@@ -128,6 +138,27 @@ export const listDeviceTabRows = async (viewKey, examId) => {
       exam_id: scopedExamId,
     }));
   }
+  if (key === 'non-aadhaar-enrollments') {
+    return aggregateNonAadhaarEnrollmentRows(mapped).map((row) => ({
+      ...row,
+      version: 1,
+      exam_id: scopedExamId,
+    }));
+  }
+  if (key === 'sync-pending') {
+    return aggregateSyncPendingRows(mapped).map((row) => ({
+      ...row,
+      version: 1,
+      exam_id: scopedExamId,
+    }));
+  }
+  if (key === 'csr') {
+    return aggregateCsrRows(mapped).map((row) => ({
+      ...row,
+      version: 1,
+      exam_id: scopedExamId,
+    }));
+  }
   return mapped;
 };
 
@@ -139,9 +170,15 @@ export const deleteDeviceTabRows = async (viewKey, ids) => {
         ? 'Data Download'
         : key === 'aadhaar-failed-reason'
           ? 'Aadhaar Failed Reason'
-          : 'Oprsummary';
+          : key === 'non-aadhaar-enrollments'
+            ? 'Non Aadhaar Enrollments'
+            : key === 'sync-pending'
+              ? 'Sync Pending'
+              : key === 'csr'
+                ? 'CSR'
+                : 'Oprsummary';
     throw validationError(
-      `${label} shows an aggregated report. Use Replace fetch on the shared source to refresh raw rows.`,
+      `${label} shows an aggregated report. Use Replace fetch to refresh raw rows.`,
     );
   }
   const { entity } = await entityForView(key);

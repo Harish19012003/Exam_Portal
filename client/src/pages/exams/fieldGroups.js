@@ -1,7 +1,8 @@
-import { importedSourceLabel, isSharedImportedField, primarySourceName } from '@exam-view/shared';
+import { importedSourceLabel, isLookupField, isSharedImportedField, primarySourceName } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import { isLinkedField, isTableSourceField } from './tableLookupApi';
+import { lookupChipText } from './centerCsrLookupUi';
 
 /**
  * Groups a field list for the full-page field builder rail (Settings → Field presets → Edit):
@@ -60,6 +61,7 @@ const hasDependency = (f, usedBy) =>
   isLinkedField(f) ||
   isTableSourceField(f) ||
   isPhoneMatchField(f) ||
+  isLookupField(f) ||
   f.dataType === 'formula' ||
   Boolean(f.sameAsFieldKey) ||
   isCombinedField(f) ||
@@ -171,6 +173,18 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       kind: 'exam',
       ids: idsOf((f) => f.dataType === 'fromExam'),
       hint: 'Mirrors a value from the parent exam',
+    },
+    {
+      id: 'dep:lookup',
+      label: 'Tab lookups',
+      kind: 'table',
+      ids: idsOf(isLookupField),
+      hint: list
+        .filter(isLookupField)
+        .map((f) => lookupChipText(f.lookupFrom))
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(' · ') || 'Live values from other Device Master tabs',
     },
     {
       id: 'dep:formula',

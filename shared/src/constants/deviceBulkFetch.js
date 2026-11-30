@@ -1,53 +1,64 @@
 /**
  * Central “Fetch reports” catalog for Param’s API modal.
- * Each target is one TrustView sync (`view`) writing into one Mongo store.
- * Enrollment raw tabs that share a source appear once (not per UI tab).
+ * Primary label = TrustView `type` (fetch type); tab/collection explain where it lands.
  *
  * Transactions / Biometric: require filled `currentshift` and always replace.
- * Training: multi-shift OK; stores per-centre summaries only (device_training).
+ * Training: Param TS only; type from Param exam Aadhaar / Non Aadhaar.
  */
 
 export const DEVICE_BULK_FETCH_TARGETS = [
   {
     id: 'devices',
     view: 'devices',
+    fetchType: '',
+    tabLabel: 'Param',
     label: 'Param',
-    hint: 'Shift / Param rows',
+    hint: 'Shift / Param rows (not a TrustView exceldownload type)',
     collection: 'device_param',
   },
   {
     id: 'stats-center',
     view: 'stats-center',
-    label: 'Stats Center',
-    hint: 'TrustView type centre',
+    fetchType: 'centre',
+    tabLabel: 'Stats Center',
+    label: 'centre',
+    hint: 'ES Param shifts · Stats Center',
     collection: 'device_stats_center',
   },
   {
     id: 'oprsummary',
     view: 'oprsummary',
-    label: 'Oprsummary',
-    hint: 'Operator summary (aggregated on read)',
+    fetchType: 'operator_details',
+    tabLabel: 'Oprsummary',
+    label: 'operator_details',
+    hint: 'Oprsummary (aggregated on read)',
     collection: 'device_oprsummary',
   },
   {
     id: 'sync-pending',
     view: 'sync-pending',
-    label: 'Sync Pending',
-    hint: 'Pending sync status',
+    fetchType: 'pending_sync_status',
+    tabLabel: 'Sync Pending',
+    label: 'pending_sync_status',
+    hint: 'ES · Date + Shift + Centre Sync Pending Count',
     collection: 'device_sync_pending',
   },
   {
     id: 'data-download',
     view: 'data-download',
-    label: 'Data Download',
-    hint: 'Download history (aggregated on read)',
+    fetchType: 'datadownload',
+    tabLabel: 'Data Download',
+    label: 'datadownload',
+    hint: 'Data Download (aggregated on read)',
     collection: 'device_data_download',
   },
   {
     id: 'transactions',
     view: 'aadhaar-enrollments',
-    label: 'Transactions',
-    hint: 'Raw current-shift only (replace). Used by Aadhaar Enrollments + Failed Reason',
+    fetchType: 'transactions',
+    tabLabel: 'Aadhaar Enrollments / Failed Reason',
+    label: 'transactions',
+    hint: 'Current-shift only (replace) → device_transactions',
     collection: 'device_transactions',
     requireCurrentShift: true,
     forceReplace: true,
@@ -55,8 +66,10 @@ export const DEVICE_BULK_FETCH_TARGETS = [
   {
     id: 'biometric_enrollments',
     view: 'non-aadhaar-enrollments',
-    label: 'Biometric enrollments',
-    hint: 'Raw current-shift only (replace). Used by Non Aadhaar Enrollments',
+    fetchType: 'biometric_enrollments',
+    tabLabel: 'Non Aadhaar Enrollments',
+    label: 'biometric_enrollments',
+    hint: 'Current-shift only (replace) → device_biometric_enrollments',
     collection: 'device_biometric_enrollments',
     requireCurrentShift: true,
     forceReplace: true,
@@ -64,40 +77,65 @@ export const DEVICE_BULK_FETCH_TARGETS = [
   {
     id: 'training',
     view: 'training',
-    label: 'Training',
-    hint: 'Per Param shift → centre unique device/bio counts (summary only, replace)',
+    fetchType: 'transactions | biometric_enrollments',
+    tabLabel: 'Training',
+    label: 'training',
+    hint: 'TS only · type from Param Aadhaar / Non Aadhaar (replace)',
     collection: 'device_training',
     forceReplace: true,
   },
   {
     id: 'csr',
     view: 'csr',
-    label: 'CSR',
-    hint: 'CSR report rows',
+    fetchType: 'csr',
+    tabLabel: 'CSR',
+    label: 'csr',
+    hint: 'Date + Shift + Center Count and Verified',
     collection: 'device_csr',
   },
   {
     id: 'scan-but-not-enroll',
     view: 'scan-but-not-enroll',
+    fetchType: '',
+    tabLabel: 'Scan but not Enroll',
     label: 'Scan but not Enroll',
-    hint: 'Scan but not enroll report rows',
+    hint: 'Set TrustView type on the tab if needed',
     collection: 'device_scan_but_not_enroll',
   },
   {
     id: 'modality-report',
     view: 'modality-report',
+    fetchType: '',
+    tabLabel: 'Modality Report',
     label: 'Modality Report',
-    hint: 'Modality report rows',
+    hint: 'Set TrustView type on the tab if needed',
     collection: 'device_modality_report',
   },
   {
     id: 'modality-summary',
     view: 'modality-summary',
+    fetchType: '',
+    tabLabel: 'Modality Summary',
     label: 'Modality Summary',
-    hint: 'Modality summary rows',
+    hint: 'Set TrustView type on the tab if needed',
     collection: 'device_modality_summary',
   },
 ];
+
+/** Primary line in Fetch reports: TrustView type, else tab name. */
+export const deviceBulkFetchTitle = (target) => {
+  const type = String(target?.fetchType || '').trim();
+  if (type) return type;
+  return String(target?.tabLabel || target?.label || target?.id || '').trim() || 'Report';
+};
+
+/** Secondary line: tab destination (+ short hint). */
+export const deviceBulkFetchSubtitle = (target) => {
+  const tab = String(target?.tabLabel || '').trim();
+  const hint = String(target?.hint || '').trim();
+  if (tab && hint) return `${tab} — ${hint}`;
+  return tab || hint || '';
+};
 
 export const deviceBulkFetchTargetById = (id) =>
   DEVICE_BULK_FETCH_TARGETS.find((t) => t.id === String(id || '').trim()) || null;

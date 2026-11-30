@@ -967,6 +967,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px 8px;
   font-size: 11px;
@@ -1002,6 +1003,18 @@
 
 .exams-text-add-btn:hover {
   background: rgba(92, 67, 250, 0.08);
+}
+
+.exams-text-add-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .exams-text-add-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
 }
 
 .exams-type-picker {

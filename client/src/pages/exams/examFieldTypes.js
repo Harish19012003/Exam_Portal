@@ -36,6 +36,8 @@ export const EXAM_FIELD_TYPES = [
   { value: 'summary', label: 'Summary' },
   { value: 'linked', label: 'Linked value' },
   { value: 'fromExam', label: 'From exam' },
+  /** Live value from another Device Master tab (Center-CSR business-key join). */
+  { value: 'lookup', label: 'Lookup' },
 ];
 
 export const AUTO_FILL_OPTIONS = [
@@ -361,6 +363,10 @@ export const emptyFieldForm = () => ({
   linkedColumn: '',
   /** Parent exam.values key to mirror on every center row (dataType fromExam). */
   examFieldKey: '',
+  /** Center-CSR Lookup: Device Master tab + column (+ match overrides). */
+  lookupFromView: '',
+  lookupFromColumn: '',
+  lookupFromMatch: null,
   /** Date chips on Exam management: 'start' | 'end' | '' (user-mapped, not inferred). */
   scheduleRole: '',
   allowMultiple: false,

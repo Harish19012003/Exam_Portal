@@ -7,6 +7,10 @@ export * from './callingExpand.js';
 export * from './oprsummaryAggregate.js';
 export * from './dataDownloadAggregate.js';
 export * from './aadhaarFailedReasonAggregate.js';
+export * from './nonAadhaarEnrollmentAggregate.js';
+export * from './syncPendingAggregate.js';
+export * from './csrAggregate.js';
+export * from './centerCsrLookup.js';
 export * from './trainingSummary.js';
 
 /**

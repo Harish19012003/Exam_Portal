@@ -184,6 +184,15 @@ export const toFieldDefinition = (item, order) => {
       rowSeparator: item.summary.rowSeparator == null ? '\n' : String(item.summary.rowSeparator),
     };
   }
+  if (item.dataType === 'lookup' && item.lookupFrom?.view && item.lookupFrom?.column) {
+    def.lookupFrom = {
+      view: String(item.lookupFrom.view).trim(),
+      column: String(item.lookupFrom.column).trim(),
+      ...(item.lookupFrom.match && typeof item.lookupFrom.match === 'object'
+        ? { match: item.lookupFrom.match }
+        : {}),
+    };
+  }
   if (item.focusDateColumn === 'totalCenter' || item.focusDateColumn === 'maxAllDay') {
     def.focusDateColumn = item.focusDateColumn;
   }

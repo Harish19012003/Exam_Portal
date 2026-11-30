@@ -3,12 +3,20 @@ import { createPortal } from 'react-dom';
 import ExamDayImportChecklist from './ExamDayImportChecklist.jsx';
 import { AlertCircle, CheckCircle2, Check, ChevronDown, Copy, CornerDownRight, CalendarDays, Download, GripVertical, Info, Link2, ListPlus, Network, Pin, PinOff, Plus, Rows3, Search, Sparkles, Trash2, X } from 'lucide-react';
 import {
+  CENTER_CSR_LOOKUP_DEFAULT_MATCH,
   DEFAULT_EXAM_VIEW,
   EXAM_DAY_VIEW,
   examViewLabel,
   importedSourceLabel,
+  normalizeLookupFrom,
   sourceNameInitials,
 } from '@exam-view/shared';
+import {
+  LOOKUP_LOCAL_MATCH_OPTIONS,
+  buildLookupMatchFromUi,
+  lookupChipText,
+  lookupSourceViewLabel,
+} from './centerCsrLookupUi';
 import {
   buildMissingExamDayImportFields,
   getExamDayImportFieldPlan,
@@ -40,6 +48,7 @@ import { TagPickCellButton } from './TagMultiPicker';
 import { listAssignableTags } from './assigneeApi';
 import { ImportFieldsFromTabModal } from './ImportFieldsFromTabModal';
 import { SummaryColumnModal } from './SummaryColumnModal';
+import { LookupColumnModal } from './LookupColumnModal';
 import { normalizeSummaryConfig, summaryChipText } from './examSummaryFields';
 import {
   focusDateTargetsFromAggregates,
@@ -161,13 +170,35 @@ const OPTIONS_SOURCES = [
   { value: 'userTags', label: 'User tags' },
 ];
 
-const BULK_TYPES = EXAM_FIELD_TYPES.filter(
+const BULK_TYPES_BASE = EXAM_FIELD_TYPES.filter(
   (t) =>
     t.value !== 'composite' &&
     t.value !== 'linked' &&
     t.value !== 'combined' &&
-    t.value !== 'summary',
+    t.value !== 'summary' &&
+    t.value !== 'lookup',
 );
+
+const LOOKUP_TYPE = EXAM_FIELD_TYPES.find((t) => t.value === 'lookup');
+
+/** Lookup is Center-CSR-Matching only (business-key join into other Device Master tabs). */
+const bulkTypesForView = (currentView) => {
+  if (String(currentView || '').trim() === 'center-csr-matching' && LOOKUP_TYPE) {
+    return [...BULK_TYPES_BASE, LOOKUP_TYPE];
+  }
+  return BULK_TYPES_BASE;
+};
+
+/** Paste / type-word matching includes Lookup even when the view dropdown omits it. */
+const BULK_TYPES = LOOKUP_TYPE ? [...BULK_TYPES_BASE, LOOKUP_TYPE] : BULK_TYPES_BASE;
+
+const isBulkableField = (f, types = BULK_TYPES) =>
+  f?.dataType === 'linked' ||
+  f?.dataType === 'combined' ||
+  f?.dataType === 'summary' ||
+  f?.dataType === 'lookup' ||
+  types.some((t) => t.value === f?.dataType);
+
 const INITIAL_ROWS = 5;
 const MAX_ROWS = 100;
 const RESERVED_KEYS = new Set(['id']);
@@ -206,6 +237,9 @@ const newRow = (dataType = 'text') => ({
   formula: '',
   examDayShiftId: '',
   examDayImportRole: '',
+  lookupFromView: '',
+  lookupFromColumn: '',
+  lookupFromMatch: null,
   existingId: null,
   orig: null,
   lockOptions: false,
@@ -258,6 +292,9 @@ const rowFromField = (f) => {
     combineKeys: Array.isArray(f.combine?.keys) ? f.combine.keys.map(String) : [],
     combineSeparator: f.combine?.separator == null ? ', ' : String(f.combine.separator),
     summary: normalizeSummaryConfig(f.summary),
+    lookupFromView: f.lookupFrom?.view || '',
+    lookupFromColumn: f.lookupFrom?.column || '',
+    lookupFromMatch: f.lookupFrom?.match || null,
     focusDateColumn: focusKind,
     dateShift: f.dateShift && typeof f.dateShift === 'object' ? f.dateShift : undefined,
     formula: f.dataType === 'formula' ? String(f.formula || '') : '',
@@ -321,7 +358,13 @@ const rowToItem = (r, allowUnique = false, { seedApiHeader = false } = {}) => {
     key: r.key.trim(),
     ...(apiHeader ? { apiHeader: apiHeader.slice(0, 200) } : {}),
     dataType: r.dataType,
-    required: r.dataType !== 'linked' && r.dataType !== 'fromExam' && r.dataType !== 'summary' && r.autoFill === 'none' && r.required,
+    required:
+      r.dataType !== 'linked' &&
+      r.dataType !== 'fromExam' &&
+      r.dataType !== 'summary' &&
+      r.dataType !== 'lookup' &&
+      r.autoFill === 'none' &&
+      r.required,
     unique: allowUnique && r.unique && UNIQUE_FIELD_TYPES.has(r.dataType),
     ...optionsPart(r),
     ...phoneLookupPart(r),
@@ -340,6 +383,33 @@ const rowToItem = (r, allowUnique = false, { seedApiHeader = false } = {}) => {
       ? { combine: { keys: r.combineKeys.map(String), separator: r.combineSeparator ?? ', ' } }
       : {}),
     ...(r.dataType === 'summary' && r.summary ? { summary: r.summary } : {}),
+    ...(r.dataType === 'lookup' && r.lookupFromView && r.lookupFromColumn
+      ? {
+          lookupFrom: {
+            view: String(r.lookupFromView).trim(),
+            column: String(r.lookupFromColumn).trim(),
+            match: buildLookupMatchFromUi({
+              previous: r.lookupFromMatch,
+              localKey: (() => {
+                const m = r.lookupFromMatch;
+                if (m && typeof m === 'object') {
+                  const hit = LOOKUP_LOCAL_MATCH_OPTIONS.find((o) => m[o.value]);
+                  if (hit) return hit.value;
+                }
+                return 'center_code';
+              })(),
+              sourceKey: (() => {
+                const m = r.lookupFromMatch;
+                if (m && typeof m === 'object') {
+                  const hit = LOOKUP_LOCAL_MATCH_OPTIONS.find((o) => m[o.value]);
+                  if (hit) return m[hit.value];
+                }
+                return CENTER_CSR_LOOKUP_DEFAULT_MATCH.center_code;
+              })(),
+            }),
+          },
+        }
+      : {}),
     ...(r.focusDateColumn === 'totalCenter' || r.focusDateColumn === 'maxAllDay'
       ? { focusDateColumn: r.focusDateColumn }
       : {}),
@@ -399,6 +469,9 @@ const changedField = (r, allowUnique = false, opts = {}) => {
     ...(item.dataType === 'summary' && item.summary
       ? { summary: item.summary }
       : { summary: undefined }),
+    ...(item.dataType === 'lookup' && item.lookupFrom
+      ? { lookupFrom: item.lookupFrom }
+      : { lookupFrom: undefined }),
     ...(item.sharedFromView ? { sharedFromView: item.sharedFromView } : {}),
     ...(item.sharedFromLabel ? { sharedFromLabel: item.sharedFromLabel } : {}),
     ...(item.focusDateColumn === 'totalCenter' || item.focusDateColumn === 'maxAllDay'
@@ -434,6 +507,7 @@ const changedField = (r, allowUnique = false, opts = {}) => {
       f.phoneValidation || null,
       f.combine || null,
       f.summary || null,
+      f.lookupFrom || null,
       f.sharedFromView || '',
       f.sharedFromLabel || '',
       f.focusDateColumn || '',
@@ -533,6 +607,16 @@ const validateRows = (rows, existingFields, extraReserved, removedIds = []) => {
 
     if (row.dataType === 'summary' && !normalizeSummaryConfig(row.summary)) {
       errors.optionsText = 'Pick match columns and value columns';
+    }
+
+    if (row.dataType === 'lookup') {
+      if (!String(row.lookupFromView || '').trim()) {
+        errors.optionsText = 'Pick a source tab';
+      } else if (!String(row.lookupFromColumn || '').trim()) {
+        errors.optionsText = 'Pick a value column';
+      } else if (!normalizeLookupFrom({ view: row.lookupFromView, column: row.lookupFromColumn, match: row.lookupFromMatch })) {
+        errors.optionsText = 'Pick match key and value column';
+      }
     }
 
     // Max-all-day sum source is resolved from date-shifts; empty formula text is OK.
@@ -732,19 +816,14 @@ export const BulkFieldsModal = ({
   const examFieldOptions = (examSourceFields || [])
     .filter((f) => f?.key)
     .map((f) => ({ value: f.key, label: f.label || f.key }));
+  const viewBulkTypes = useMemo(() => bulkTypesForView(currentView), [currentView]);
   const sourceLabelOpts = {
     presets: Array.isArray(presetSources) ? presetSources : [],
     preferredService: currentServiceValue,
   };
   const initialRows = () => {
     let existing = fields
-      .filter(
-        (f) =>
-          f.dataType === 'linked' ||
-          f.dataType === 'combined' ||
-          f.dataType === 'summary' ||
-          BULK_TYPES.some((t) => t.value === f.dataType),
-      )
+      .filter((f) => isBulkableField(f, viewBulkTypes))
       .map((f) => {
         const row = rowFromField(f);
         // Backfill preset name for older imports that only stored the view key.
@@ -956,6 +1035,8 @@ export const BulkFieldsModal = ({
   const [importOpen, setImportOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryEditRid, setSummaryEditRid] = useState(null);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupEditRid, setLookupEditRid] = useState(null);
   /** Open Import modal scrolled to Unique import (edit existing unique key / count / sum). */
   const [importFocusUnique, setImportFocusUnique] = useState(false);
   /** Composite unique row keys / aggregates from “Unique import” — applied on Save via meta. */
@@ -1205,18 +1286,13 @@ export const BulkFieldsModal = ({
   const uniqueImportDirty = uniqueKeysDirty || uniqueAggregatesDirty;
   // Drag reorder alone must unlock Save — content signatures do not change.
   const orderDirty = useMemo(() => {
-    const bulkable = (f) =>
-      f.dataType === 'linked' ||
-      f.dataType === 'combined' ||
-      f.dataType === 'summary' ||
-      BULK_TYPES.some((t) => t.value === f.dataType);
-    const original = (fields || []).filter(bulkable).map((f) => `id:${f.id}`).join('\0');
+    const original = (fields || []).filter((f) => isBulkableField(f, viewBulkTypes)).map((f) => `id:${f.id}`).join('\0');
     const current = rows
       .filter((r, i) => r.existingId || !validation[i].blank)
       .map((r) => (r.existingId ? `id:${r.existingId}` : `key:${String(r.key || '').trim()}`))
       .join('\0');
     return Boolean(original || current) && original !== current;
-  }, [fields, rows, validation]);
+  }, [fields, rows, validation, viewBulkTypes]);
   const pending =
     fieldPending + (dateShiftsDirty ? 1 : 0) + (uniqueImportDirty ? 1 : 0) + (orderDirty ? 1 : 0);
 
@@ -1642,6 +1718,24 @@ export const BulkFieldsModal = ({
     setSummaryOpen(true);
   };
 
+  const openLookupModal = (rid = null) => {
+    setLookupEditRid(rid);
+    setLookupOpen(true);
+  };
+
+  const handleLookupSave = (cfg) => {
+    if (!cfg || !lookupEditRid) return;
+    update(lookupEditRid, {
+      dataType: 'lookup',
+      lookupFromView: cfg.view,
+      lookupFromColumn: cfg.column,
+      lookupFromMatch: cfg.match,
+      autoFill: 'none',
+      required: false,
+    });
+    setNotice('Lookup updated. Save to keep it.');
+  };
+
   const handleSummarySave = (built) => {
     const summary = normalizeSummaryConfig(built?.summary);
     if (!summary) return;
@@ -2060,7 +2154,15 @@ export const BulkFieldsModal = ({
   const eligibleLinkTargets = (source, currentLinked) =>
     rows.filter((r) => {
       if (!r || r.rid === source.rid) return false;
-      if (r.dataType === 'fromExam' || r.dataType === 'combined' || r.dataType === 'summary' || r.dataType === 'formula') return false;
+      if (
+        r.dataType === 'fromExam' ||
+        r.dataType === 'combined' ||
+        r.dataType === 'summary' ||
+        r.dataType === 'lookup' ||
+        r.dataType === 'formula'
+      ) {
+        return false;
+      }
       if (r.dataType === 'phone') return false;
       if (r.dataType === 'linked' && r.rid !== currentLinked?.rid) return false;
       // Same-table row pickers (e.g. SeqrView Name) can be reused as phone-match targets.
@@ -2224,6 +2326,18 @@ export const BulkFieldsModal = ({
     .filter((r) => r.rid !== summaryEditRid)
     .map((r) => String(r.key || '').trim())
     .filter(Boolean);
+  const lookupInitial = useMemo(() => {
+    if (!lookupEditRid) return null;
+    const row = rows.find((r) => r.rid === lookupEditRid);
+    if (!row) return null;
+    return {
+      lookupFrom: {
+        view: row.lookupFromView,
+        column: row.lookupFromColumn,
+        match: row.lookupFromMatch,
+      },
+    };
+  }, [lookupEditRid, rows]);
 
   return createPortal(
     <div className="exams-bulk-overlay" onClick={requestClose}>
@@ -3351,6 +3465,28 @@ export const BulkFieldsModal = ({
                         ) : (
                           <CheckCircle2 size={15} className="is-ok" aria-label="Row is valid" />
                         )}
+                        {row.dataType === 'lookup' && row.lookupFromView ? (
+                          <span
+                            className="exams-bulk-imported-badge"
+                            title={`Lookup · ${lookupChipText({
+                              view: row.lookupFromView,
+                              column: row.lookupFromColumn,
+                              match: row.lookupFromMatch,
+                            })}`}
+                            aria-label={`Lookup from ${lookupSourceViewLabel(row.lookupFromView)}`}
+                          >
+                            <Link2 size={11} strokeWidth={2.25} aria-hidden="true" />
+                            {sourceNameInitials(lookupSourceViewLabel(row.lookupFromView)) ? (
+                              <span className="exams-bulk-imported-abbr" aria-hidden="true">
+                                {sourceNameInitials(lookupSourceViewLabel(row.lookupFromView))}
+                              </span>
+                            ) : (
+                              <span className="exams-bulk-imported-abbr" aria-hidden="true">
+                                LK
+                              </span>
+                            )}
+                          </span>
+                        ) : null}
                         {row.sharedFromView || row.sharedFromLabel ? (
                           <button
                             type="button"
@@ -3474,10 +3610,10 @@ export const BulkFieldsModal = ({
                         className="exams-bulk-select"
                         portal
                         value={row.dataType}
-                        options={BULK_TYPES}
+                        options={viewBulkTypes}
                         searchPlaceholder="Search field types…"
                         ariaLabel={`Row ${i + 1} type`}
-                        onChange={(next) =>
+                        onChange={(next) => {
                           update(row.rid, {
                             dataType: next,
                             ...(CHOICE_FIELD_TYPES.has(next) ? {} : { optionsSource: 'manual' }),
@@ -3490,8 +3626,17 @@ export const BulkFieldsModal = ({
                                 }
                               : {}),
                             ...(next !== 'formula' ? { formula: '' } : {}),
-                          })
-                        }
+                            ...(next !== 'lookup'
+                              ? { lookupFromView: '', lookupFromColumn: '', lookupFromMatch: null }
+                              : {
+                                  lookupFromMatch: buildLookupMatchFromUi({
+                                    localKey: 'center_code',
+                                    sourceKey: 'center_code',
+                                  }),
+                                }),
+                          });
+                          if (next === 'lookup') openLookupModal(row.rid);
+                        }}
                       />
                       )}
                     </td>
@@ -3597,6 +3742,27 @@ export const BulkFieldsModal = ({
                           title={summaryChipText(row.summary)}
                         >
                           {summaryChipText(row.summary)}
+                        </button>
+                      ) : row.dataType === 'lookup' ? (
+                        <button
+                          type="button"
+                          className="exams-bulk-static-chip"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openLookupModal(row.rid);
+                          }}
+                          title={lookupChipText({
+                            view: row.lookupFromView,
+                            column: row.lookupFromColumn,
+                            match: row.lookupFromMatch,
+                          })}
+                        >
+                          {lookupChipText({
+                            view: row.lookupFromView,
+                            column: row.lookupFromColumn,
+                            match: row.lookupFromMatch,
+                          })}
                         </button>
                       ) : row.dataType === 'formula' ? (
                         <span className="exams-bulk-static-chip" title="Expression goes in the Options column">
@@ -3984,6 +4150,15 @@ export const BulkFieldsModal = ({
           setSummaryEditRid(null);
         }}
         onSave={handleSummarySave}
+      />
+      <LookupColumnModal
+        open={lookupOpen}
+        initial={lookupInitial}
+        onClose={() => {
+          setLookupOpen(false);
+          setLookupEditRid(null);
+        }}
+        onSave={handleLookupSave}
       />
     </div>,
     document.body

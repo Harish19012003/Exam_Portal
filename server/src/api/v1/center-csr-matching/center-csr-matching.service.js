@@ -3,6 +3,7 @@ import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.j
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeRow, getCustomFields, pickCustomValues } from './center-csr-matching-fields.service.js';
+import { enrichRowsWithLookups, stripLookupValues } from './center-csr-lookup.service.js';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
@@ -23,15 +24,18 @@ const toExamId = (value) => {
 
 const isBlank = (v) => v === undefined || v === null || v === '';
 
+const writableFields = (fields) =>
+  (Array.isArray(fields) ? fields : []).filter((f) => f?.dataType !== 'lookup');
+
 const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
   let values;
   try {
-    values = pickCustomValues(fields, input);
+    values = stripLookupValues(fields, pickCustomValues(writableFields(fields), input));
   } catch (error) {
     throw error instanceof AppError ? validationError(`${prefix}${error.message}`) : error;
   }
   if (!partial) {
-    const missing = fields.find((f) => f.required && isBlank(values[f.key]));
+    const missing = writableFields(fields).find((f) => f.required && isBlank(values[f.key]));
     if (missing) throw validationError(`${prefix}${missing.label} is required`);
   }
   return values;
@@ -49,13 +53,18 @@ export async function getAllRows(examId) {
     centerCsrMatchingRepository.findByExamId(id),
     getCustomFields(),
   ]);
-  return rows.map((row) => decodeRow(row, fields));
+  const decoded = rows.map((row) => decodeRow(row, fields));
+  return enrichRowsWithLookups(decoded, fields, id);
 }
 
 export async function getRowById(id) {
   const row = await centerCsrMatchingRepository.findById(toId(id));
   if (!row) throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
-  return decodeRow(row, await getCustomFields());
+  const fields = await getCustomFields();
+  const decoded = decodeRow(row, fields);
+  const examId = String(decoded?.exam_id || '').trim();
+  const [enriched] = await enrichRowsWithLookups([decoded], fields, examId);
+  return enriched || decoded;
 }
 
 export async function createRow(input, examId) {

@@ -44,7 +44,7 @@ export const DEVICE_MASTER_VIEWS = [
     label: 'Sync Pending',
     icon: RefreshCw,
     title: 'Sync Pending',
-    subtitle: 'Pending sync rows for the selected bio exam.',
+    subtitle: 'Date, Shift, Centre Code — Sync Pending Count (from pending_sync_status).',
   },
   {
     tab: 'data-download',
@@ -60,7 +60,7 @@ export const DEVICE_MASTER_VIEWS = [
     icon: GraduationCap,
     title: 'Training',
     subtitle:
-      'Per Param shift: unique Device / Bio Device counts by Centre (summary only in device_training).',
+      'Param TS only · Aadhaar→transactions / Non Aadhaar→biometric — Centre unique Device / BioDevice counts + IDs.',
   },
   {
     tab: 'non-aadhaar-enrollments',
@@ -68,7 +68,7 @@ export const DEVICE_MASTER_VIEWS = [
     icon: UserPlus,
     title: 'Non Aadhaar Enrollments',
     subtitle:
-      'Current-shift raw biometric enrollments (device_biometric_enrollments) — replace only.',
+      'Date, Shift, Centre — unique Device / BioDevice counts and Photo Matched / Scanned Yes|No (current-shift replace).',
   },
   {
     tab: 'aadhaar-enrollments',
@@ -82,7 +82,7 @@ export const DEVICE_MASTER_VIEWS = [
     label: 'CSR',
     icon: Users,
     title: 'CSR',
-    subtitle: 'CSR rows for the selected bio exam.',
+    subtitle: 'Date, Shift, Center Code — Count and Verified only.',
   },
   {
     tab: 'scan-but-not-enroll',
