@@ -11,11 +11,13 @@ import {
   Globe,
   Info,
   KeyRound,
+  Layers,
   Plus,
   Settings,
   Trash2,
   X,
 } from 'lucide-react';
+import { DEVICE_BULK_FETCH_TARGETS, isEnrollmentRawTab } from '@exam-view/shared';
 import { Button } from '../components/Button';
 import { DynamicDropdown } from '../components/DynamicData';
 import { apiClient } from '../api/client';
@@ -43,10 +45,15 @@ const guessLoginUrl = (dataUrl) => {
   }
 };
 const EMPTY_AADHAAR_TYPES = { aadhaar: '', non_aadhaar: '' };
-/** Fallback TrustView types if Training has not set them yet. */
+/**
+ * Fallback TrustView types if Training has not set them yet.
+ * These map to the two shared Mongo sources:
+ *   aadhaar     → device_transactions
+ *   non_aadhaar → device_biometric_enrollments
+ */
 const FALLBACK_AADHAAR_TYPES = {
-  aadhaar: 'biometric_enrollments',
-  non_aadhaar: 'non_aadhaar_enrollments',
+  aadhaar: 'transactions',
+  non_aadhaar: 'biometric_enrollments',
 };
 const EMPTY = {
   url: '',
@@ -234,11 +241,15 @@ const ALL_TABS = [
   { id: 'login', label: 'Login', icon: KeyRound },
   { id: 'request', label: 'Request', icon: Globe },
   { id: 'import', label: 'Import', icon: Database },
+  { id: 'reports', label: 'Fetch reports', icon: Layers },
   { id: 'schedule', label: 'Schedule', icon: CalendarClock },
 ];
 
 /** Report tabs share Param’s token/endpoint — only Request / Import / Schedule. */
-const REPORT_TABS = ALL_TABS.filter((t) => t.id !== 'login');
+const REPORT_TABS = ALL_TABS.filter((t) => t.id !== 'login' && t.id !== 'reports');
+
+const defaultBulkSelection = () =>
+  Object.fromEntries(DEVICE_BULK_FETCH_TARGETS.map((t) => [t.id, t.id === 'devices']));
 
 /** One titled card of the form; `action` sits at the right of the header (e.g. an on/off switch). */
 const Section = ({ icon: Icon, title, hint, tip, action, children }) => (
@@ -308,6 +319,10 @@ export const DeviceApiModal = ({
   const [urlTouched, setUrlTouched] = useState(false);
   const [sharedOpen, setSharedOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [bulkSelected, setBulkSelected] = useState(defaultBulkSelection);
+  const [bulkMode, setBulkMode] = useState('append');
+  const [bulkResults, setBulkResults] = useState([]);
+  const [bulkProgress, setBulkProgress] = useState('');
 
   useEffect(() => {
     if (!open) {
@@ -322,6 +337,9 @@ export const DeviceApiModal = ({
     setRevealingSecret('');
     setLoginUrlTouched(false);
     setUrlTouched(false);
+    setBulkSelected(defaultBulkSelection());
+    setBulkResults([]);
+    setBulkProgress('');
     setLoading(true);
     setIsDarkMode(readDarkMode());
     setTab('request');
@@ -350,6 +368,7 @@ export const DeviceApiModal = ({
           next.properties = withTrainingTypeFromExam(next.properties, next.examAadhaar, next.aadhaarTypes);
         }
         setForm(next);
+        setBulkMode(next.mode === 'replace' ? 'replace' : 'append');
         setWasScheduled(next.schedule.enabled);
         setUnit(splitInterval(next.schedule.intervalMinutes).unit);
         setCustom(!PRESETS.some((pr) => pr.minutes === next.schedule.intervalMinutes));
@@ -382,6 +401,8 @@ export const DeviceApiModal = ({
   const addProperty = () => change({ properties: [...form.properties, { name: '', value: '' }] });
   const showParamExamAadhaar = !reportOnly;
   const showTrainingTypeVars = viewKey === 'training';
+  /** Raw enrollment tabs + Training always replace on fetch. */
+  const forceReplaceOnFetch = isEnrollmentRawTab(viewKey) || showTrainingTypeVars;
   const examAadhaarKey = resolveExamAadhaar(form.examAadhaar);
   const trainingTypeMap = resolveAadhaarTypes(form.aadhaarTypes);
   const trainingTypeValue = trainingTypeMap[examAadhaarKey];
@@ -519,6 +540,7 @@ export const DeviceApiModal = ({
   })();
   const loginError =
     !reportOnly && auth.enabled && (!auth.url ? 'Login URL missing' : loginBodyError ? 'Login body is not valid JSON' : '');
+  const selectedBulkTargets = DEVICE_BULK_FETCH_TARGETS.filter((t) => bulkSelected[t.id]);
   const tabInfo = {
     login: { badge: auth.enabled ? 'On' : 'Off', on: auth.enabled, error: loginError },
     request: {
@@ -529,6 +551,10 @@ export const DeviceApiModal = ({
           : '',
     },
     import: { badge: form.mode === 'replace' ? 'Replace' : null },
+    reports: {
+      badge: selectedBulkTargets.length ? String(selectedBulkTargets.length) : null,
+      on: selectedBulkTargets.length > 0,
+    },
     schedule: { badge: form.schedule.enabled ? 'On' : 'Off', on: form.schedule.enabled, error: intervalError },
   };
   const hintTab = !reportOnly && !form.url
@@ -624,10 +650,19 @@ export const DeviceApiModal = ({
   const fetchNow = () =>
     run('fetch', async () => {
       if (dirty) throw new Error('Save your changes before fetching.');
-      if (form.mode === 'replace') {
+      const willReplace = forceReplaceOnFetch || form.mode === 'replace';
+      if (willReplace) {
         const ok = await confirm({
-          title: 'Replace all rows?',
-          message: 'Replace mode deletes every existing Device Master row once the new rows are saved.',
+          title: showTrainingTypeVars
+            ? 'Replace Training summaries?'
+            : isEnrollmentRawTab(viewKey)
+              ? 'Replace current-shift enrollment data?'
+              : 'Replace all rows?',
+          message: showTrainingTypeVars
+            ? 'Training fetches each Param shift, stores centre unique-device / bio-device counts only, and replaces previous summaries.'
+            : isEnrollmentRawTab(viewKey)
+              ? 'Requires a filled currentshift. Replaces the previous shift’s raw rows in the shared enrollment store (Aadhaar / Failed Reason / Non Aadhaar share the same source).'
+              : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
           confirmLabel: 'Fetch and replace',
           destructive: true,
         });
@@ -635,7 +670,8 @@ export const DeviceApiModal = ({
       }
       const res = unwrap(
         await apiClient.post('/devices/sync', {
-          confirmReplace: form.mode === 'replace',
+          confirmReplace: willReplace,
+          mode: forceReplaceOnFetch ? 'replace' : undefined,
           examId: String(examId || ''),
           view: viewKey,
         }),
@@ -643,6 +679,80 @@ export const DeviceApiModal = ({
       onNotify?.(`Imported ${res.imported} row${res.imported === 1 ? '' : 's'}${res.skipped ? `, skipped ${res.skipped} already there` : ''}${res.removed ? `, removed ${res.removed} old` : ''}.`);
       await onFetched?.();
       onClose();
+    });
+
+  const toggleBulkTarget = (id) => {
+    setBulkSelected((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const setAllBulkTargets = (on) => {
+    setBulkSelected(Object.fromEntries(DEVICE_BULK_FETCH_TARGETS.map((t) => [t.id, on])));
+  };
+
+  const fetchBulkReports = () =>
+    run('bulk', async () => {
+      if (dirty) throw new Error('Save your changes before fetching.');
+      if (!String(examId || '').trim()) {
+        throw new Error('Select a bio exam in the header before fetching reports.');
+      }
+      const targets = DEVICE_BULK_FETCH_TARGETS.filter((t) => bulkSelected[t.id]);
+      if (!targets.length) throw new Error('Select at least one report to fetch.');
+
+      const forcedReplace = targets.some((t) => t.forceReplace);
+      if (bulkMode === 'replace' || forcedReplace) {
+        const names = targets.map((t) => t.label).join(', ');
+        const ok = await confirm({
+          title: 'Replace selected reports?',
+          message: `Clears existing rows for: ${names}. Transactions / Biometric need a filled currentshift and always replace. Training stores summaries only (also replace).`,
+          confirmLabel: 'Fetch and replace',
+          destructive: true,
+        });
+        if (!ok) return;
+      }
+
+      const results = [];
+      for (let i = 0; i < targets.length; i += 1) {
+        const target = targets[i];
+        setBulkProgress(`Fetching ${target.label} (${i + 1}/${targets.length})…`);
+        const targetMode = target.forceReplace ? 'replace' : bulkMode;
+        try {
+          const res = unwrap(
+            await apiClient.post('/devices/sync', {
+              confirmReplace: targetMode === 'replace',
+              mode: targetMode,
+              examId: String(examId || ''),
+              view: target.view,
+            }),
+          );
+          results.push({
+            id: target.id,
+            label: target.label,
+            ok: true,
+            imported: res.imported || 0,
+            skipped: res.skipped || 0,
+            removed: res.removed || 0,
+            collection: res.enrollmentCollection || target.collection,
+          });
+        } catch (err) {
+          results.push({
+            id: target.id,
+            label: target.label,
+            ok: false,
+            message: errorText(err, 'Fetch failed.'),
+          });
+        }
+      }
+
+      setBulkProgress('');
+      setBulkResults(results);
+      const okCount = results.filter((r) => r.ok).length;
+      const failCount = results.length - okCount;
+      onNotify?.(
+        failCount
+          ? `Fetched ${okCount} report${okCount === 1 ? '' : 's'}; ${failCount} failed.`
+          : `Fetched ${okCount} report${okCount === 1 ? '' : 's'} from Param.`,
+      );
+      if (okCount) await onFetched?.();
     });
 
   return (
@@ -943,14 +1053,16 @@ export const DeviceApiModal = ({
                       </h3>
                       <span className="sv-api-muted">
                         {showTrainingTypeVars
-                          ? 'Set TrustView type values below. Fetch uses the one matching Param’s exam Aadhaar / Non Aadhaar. Leave currentshift blank (or bank) for every Param shift.'
-                          : reportOnly
-                            ? 'Set type yourself for this report. Leave currentshift blank (or bank) for every Param shift (ES when type is centre / pending_sync_status); set a shift id for one. Each call uses shift=… on the URL.'
-                            : trustViewDownload
-                              ? 'token is sent as the token header. Mark this exam as Aadhaar or Non Aadhaar below. Leave currentshift blank or bank to use every matching Param shift.'
-                              : form.method === 'GET'
-                                ? 'Filled values are sent as query parameters, or use {{name}} anywhere.'
-                                : 'Use {{name}} in the URL, body or headers.'}
+                          ? 'Set TrustView type values below. Fetch uses the one matching Param’s exam Aadhaar / Non Aadhaar. Leave currentshift blank (or bank) for every Param shift — only centre unique-device / bio-device summaries are stored.'
+                          : isEnrollmentRawTab(viewKey)
+                            ? 'Set currentshift to a Param shift id (blank/bank not allowed). Fetch always replaces the previous shift’s raw rows in the shared enrollment store.'
+                            : reportOnly
+                              ? 'Set type yourself for this report. Leave currentshift blank (or bank) for every Param shift (ES when type is centre / pending_sync_status); set a shift id for one. Each call uses shift=… on the URL.'
+                              : trustViewDownload
+                                ? 'token is sent as the token header. Mark this exam as Aadhaar or Non Aadhaar below. Leave currentshift blank or bank to use every matching Param shift.'
+                                : form.method === 'GET'
+                                  ? 'Filled values are sent as query parameters, or use {{name}} anywhere.'
+                                  : 'Use {{name}} in the URL, body or headers.'}
                       </span>
                       <button type="button" className="dv-api-addbtn" onClick={addProperty}>
                         <Plus size={14} /> Add
@@ -1177,20 +1289,126 @@ export const DeviceApiModal = ({
                       </label>
                       <div className="sv-api-field sv-api-grow">
                         <span>When fetching</span>
-                        <DynamicDropdown
-                          variant="form"
-                          required
-                          isDarkMode={isDarkMode}
-                          options={FETCH_MODE_LABELS}
-                          value={FETCH_MODE_OPTIONS.find((o) => o.value === form.mode)?.label || FETCH_MODE_LABELS[0]}
-                          onChange={(label) => {
-                            const next = FETCH_MODE_OPTIONS.find((o) => o.label === label);
-                            if (next) change({ mode: next.value });
-                          }}
-                          minMenuWidth={280}
-                        />
+                        {forceReplaceOnFetch ? (
+                          <>
+                            <input
+                              readOnly
+                              value="Replace all existing rows"
+                              aria-label="When fetching"
+                            />
+                            <small className="sv-api-muted">
+                              {showTrainingTypeVars
+                                ? 'Training always replaces summary rows after fetching each Param shift.'
+                                : 'Enrollment / Failed Reason always replace the previous current-shift raw data.'}
+                            </small>
+                          </>
+                        ) : (
+                          <DynamicDropdown
+                            variant="form"
+                            required
+                            isDarkMode={isDarkMode}
+                            options={FETCH_MODE_LABELS}
+                            value={FETCH_MODE_OPTIONS.find((o) => o.value === form.mode)?.label || FETCH_MODE_LABELS[0]}
+                            onChange={(label) => {
+                              const next = FETCH_MODE_OPTIONS.find((o) => o.label === label);
+                              if (next) change({ mode: next.value });
+                            }}
+                            minMenuWidth={280}
+                          />
+                        )}
                       </div>
                     </div>
+                  </Section>
+                </div>
+              )}
+
+              {tab === 'reports' && !reportOnly && (
+                <div role="tabpanel" id="dv-api-panel-reports" aria-labelledby="dv-api-tab-reports">
+                  <Section
+                    icon={Layers}
+                    title="Fetch reports"
+                    hint="Run TrustView fetches for multiple Device Master stores from Param — no need to open each tab."
+                    tip={
+                      <>
+                        Uses this Param connection (Login / Request). Each selected item syncs its own report type into
+                        its Mongo collection. Transactions / Biometric need a filled currentshift and always replace.
+                        Training stores per-shift centre summaries only. Other targets use Append or Replace for this
+                        bulk run only.
+                      </>
+                    }
+                    action={
+                      <div className="dv-bulk-select-actions">
+                        <button type="button" className="sv-api-chip" onClick={() => setAllBulkTargets(true)}>
+                          Select all
+                        </button>
+                        <button type="button" className="sv-api-chip" onClick={() => setAllBulkTargets(false)}>
+                          Clear
+                        </button>
+                      </div>
+                    }
+                  >
+                    <div className="sv-api-field" style={{ marginBottom: 12, maxWidth: 320 }}>
+                      <span>When fetching selected</span>
+                      <DynamicDropdown
+                        variant="form"
+                        required
+                        isDarkMode={isDarkMode}
+                        options={FETCH_MODE_LABELS}
+                        value={FETCH_MODE_OPTIONS.find((o) => o.value === bulkMode)?.label || FETCH_MODE_LABELS[0]}
+                        onChange={(label) => {
+                          const next = FETCH_MODE_OPTIONS.find((o) => o.label === label);
+                          if (next) setBulkMode(next.value);
+                        }}
+                        minMenuWidth={280}
+                      />
+                    </div>
+
+                    <div className="dv-bulk-list" role="group" aria-label="Reports to fetch">
+                      {DEVICE_BULK_FETCH_TARGETS.map((target) => {
+                        const checked = Boolean(bulkSelected[target.id]);
+                        return (
+                          <label key={target.id} className={`dv-bulk-row ${checked ? 'is-checked' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleBulkTarget(target.id)}
+                              aria-label={target.label}
+                            />
+                            <span className="dv-bulk-row-text">
+                              <strong>{target.label}</strong>
+                              <small className="sv-api-muted">{target.hint}</small>
+                              <small className="sv-api-muted">{target.collection}</small>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    {bulkProgress ? (
+                      <small className="sv-api-muted" role="status">
+                        {bulkProgress}
+                      </small>
+                    ) : null}
+
+                    {bulkResults.length > 0 && (
+                      <div className="dv-bulk-results" role="status">
+                        {bulkResults.map((r) => (
+                          <div key={r.id} className={`dv-bulk-result ${r.ok ? 'is-ok' : 'is-fail'}`}>
+                            <strong>{r.label}</strong>
+                            {r.ok ? (
+                              <span>
+                                imported {r.imported}
+                                {r.skipped ? `, skipped ${r.skipped}` : ''}
+                                {r.removed ? `, removed ${r.removed}` : ''}
+                                {r.collection ? ` → ${r.collection}` : ''}
+                              </span>
+                            ) : (
+                              <span>{r.message}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </Section>
                 </div>
               )}
@@ -1367,15 +1585,30 @@ export const DeviceApiModal = ({
                 {footerHint}
               </span>
             ))}
-          <Button icon={<FlaskConical size={16} />} onClick={() => test()} disabled={loading || !!busy || !!blocker}>
-            {busy === 'test' ? 'Testing…' : 'Test request'}
-          </Button>
+          {tab !== 'reports' && (
+            <Button icon={<FlaskConical size={16} />} onClick={() => test()} disabled={loading || !!busy || !!blocker}>
+              {busy === 'test' ? 'Testing…' : 'Test request'}
+            </Button>
+          )}
           <Button onClick={save} disabled={loading || !!busy || !!blocker || !!intervalError || !dirty}>
             {busy === 'save' ? 'Saving…' : 'Save'}
           </Button>
-          <Button variant="primary" icon={<CloudDownload size={16} />} onClick={fetchNow} disabled={loading || !!busy || !!blocker || dirty}>
-            {busy === 'fetch' ? 'Fetching…' : 'Fetch data'}
-          </Button>
+          {tab === 'reports' && !reportOnly ? (
+            <Button
+              variant="primary"
+              icon={<CloudDownload size={16} />}
+              onClick={fetchBulkReports}
+              disabled={loading || !!busy || !!blocker || dirty || selectedBulkTargets.length === 0}
+            >
+              {busy === 'bulk'
+                ? bulkProgress || 'Fetching…'
+                : `Fetch selected (${selectedBulkTargets.length})`}
+            </Button>
+          ) : (
+            <Button variant="primary" icon={<CloudDownload size={16} />} onClick={fetchNow} disabled={loading || !!busy || !!blocker || dirty}>
+              {busy === 'fetch' ? 'Fetching…' : 'Fetch data'}
+            </Button>
+          )}
         </div>
       </div>
     </div>,

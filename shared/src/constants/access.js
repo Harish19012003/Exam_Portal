@@ -43,6 +43,7 @@ export const ACCESS_TABLES = Object.freeze([
   { id: 'device_non_aadhaar_enrollments', label: 'Non Aadhaar Enrollments', page: 'device_master' },
   { id: 'device_aadhaar_enrollments', label: 'Aadhaar Enrollments', page: 'device_master' },
   { id: 'device_csr', label: 'CSR', page: 'device_master' },
+  { id: 'device_scan_but_not_enroll', label: 'Scan but not Enroll', page: 'device_master' },
   { id: 'center_csr_matching', label: 'Center-CSR-Matching', page: 'device_master' },
   { id: 'device_modality_report', label: 'Modality Report', page: 'device_master' },
   { id: 'device_modality_summary', label: 'Modality Summary', page: 'device_master' },

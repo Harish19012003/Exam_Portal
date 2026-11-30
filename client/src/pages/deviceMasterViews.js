@@ -8,6 +8,7 @@ import {
   Link2,
   PieChart,
   RefreshCw,
+  ScanLine,
   Smartphone,
   UserPlus,
   UserRoundCheck,
@@ -35,7 +36,8 @@ export const DEVICE_MASTER_VIEWS = [
     label: 'Oprsummary',
     icon: ClipboardList,
     title: 'Oprsummary',
-    subtitle: 'Operator summary data for the selected bio exam.',
+    subtitle:
+      'Unique INV ID, Phone, and Device counts by Date, Shift, and Center (devices with enrollment > 0).',
   },
   {
     tab: 'sync-pending',
@@ -49,28 +51,31 @@ export const DEVICE_MASTER_VIEWS = [
     label: 'Data Download',
     icon: CloudDownload,
     title: 'Data Download',
-    subtitle: 'Data download rows for the selected bio exam.',
+    subtitle:
+      'Date from Download Time, Param Shift, Center Code — unique Device Count, Avg Battery, Avg Download Time.',
   },
   {
     tab: 'training',
     label: 'Training',
     icon: GraduationCap,
     title: 'Training',
-    subtitle: 'Training rows for the selected bio exam.',
+    subtitle:
+      'Per Param shift: unique Device / Bio Device counts by Centre (summary only in device_training).',
   },
   {
     tab: 'non-aadhaar-enrollments',
     label: 'Non Aadhaar Enrollments',
     icon: UserPlus,
     title: 'Non Aadhaar Enrollments',
-    subtitle: 'Non-Aadhaar enrollment rows for the selected bio exam.',
+    subtitle:
+      'Current-shift raw biometric enrollments (device_biometric_enrollments) — replace only.',
   },
   {
     tab: 'aadhaar-enrollments',
     label: 'Aadhaar Enrollments',
     icon: UserRoundCheck,
     title: 'Aadhaar Enrollments',
-    subtitle: 'Aadhaar enrollment rows for the selected bio exam.',
+    subtitle: 'Current-shift raw transactions (device_transactions) — replace only.',
   },
   {
     tab: 'csr',
@@ -78,6 +83,13 @@ export const DEVICE_MASTER_VIEWS = [
     icon: Users,
     title: 'CSR',
     subtitle: 'CSR rows for the selected bio exam.',
+  },
+  {
+    tab: 'scan-but-not-enroll',
+    label: 'Scan but not Enroll',
+    icon: ScanLine,
+    title: 'Scan but not Enroll',
+    subtitle: 'Scan but not enroll rows for the selected bio exam.',
   },
   {
     tab: 'center-csr-matching',
@@ -105,7 +117,8 @@ export const DEVICE_MASTER_VIEWS = [
     label: 'Aadhaar Failed Reason',
     icon: AlertTriangle,
     title: 'Aadhaar Failed Reason',
-    subtitle: 'Failed Aadhaar reason rows for Device Master.',
+    subtitle:
+      'Unique failed Roll Nos by Reason × Modality from current-shift transactions (replace).',
   },
 ];
 

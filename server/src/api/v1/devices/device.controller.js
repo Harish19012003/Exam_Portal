@@ -154,6 +154,7 @@ export const syncFromApi = handle(
       'manual',
       examIdFromReq(req),
       viewFromReq(req),
+      req.body?.mode === 'replace' || req.body?.mode === 'append' ? req.body.mode : '',
     ),
   ),
 );
