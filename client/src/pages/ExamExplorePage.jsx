@@ -599,8 +599,10 @@ export const ExamExplorePage = () => {
     [centerListDateShifts],
   );
   // Focus-date picker is Unique-import only (renames Total Center / Max All Day columns).
+  // Bio Address does not use focus-date column renaming — keep that toolbar clear.
   const canFocusExamDate =
     uniqueImportActive &&
+    view !== 'bio-address' &&
     focusDateOptions.length > 0 &&
     hasDateShiftTemplate(centerListDateShifts);
   // Exam Day date filter — Show All by default; optional filter by __examDayDateId.
