@@ -5,6 +5,7 @@
 export const TABLE_IDS = Object.freeze({
   EXAMS: 'exam_management_v1',
   VENDORS: 'vendor_master_data_v4',
+  CONSIGNEES: 'consignee_master_data_v1',
   DEVICES: 'device_master_v1',
   CENTER_CSR_MATCHING: 'center_csr_matching_v1',
   DEVICE_STATS_CENTER: 'device_stats_center_v1',

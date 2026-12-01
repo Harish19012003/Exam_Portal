@@ -7,6 +7,7 @@ import {
 export const EXAM_FIELD_TYPES = [
   { value: 'text', label: 'Text' },
   { value: 'code', label: 'Code' },
+  { value: 'sequence', label: 'Sequence' },
   { value: 'mono', label: 'Mono' },
   { value: 'email', label: 'Email' },
   { value: 'phone', label: 'Phone' },
@@ -142,7 +143,39 @@ export const FIELDS_STORAGE_KEY = 'exam_form_fields_v2';
 export { loadConfigDropdownLists, getConfigListOptions };
 
 /** Field types that can be marked Unique (matches the server). */
-export const UNIQUE_FIELD_TYPES = new Set(['text', 'code', 'mono', 'email', 'phone', 'number', 'currency', 'link']);
+export const UNIQUE_FIELD_TYPES = new Set([
+  'text',
+  'code',
+  'mono',
+  'email',
+  'phone',
+  'number',
+  'currency',
+  'link',
+  'sequence',
+]);
+
+/** Defaults for a Sequence field (e.g. CC1001). */
+export const emptySequenceConfig = () => ({
+  prefix: 'CC',
+  startAt: 1001,
+  padLength: 4,
+  next: 1001,
+});
+
+export const normalizeSequenceConfig = (raw = {}) => {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const hasPrefix = Object.prototype.hasOwnProperty.call(src, 'prefix');
+  const prefix = String(hasPrefix ? src.prefix ?? '' : 'CC').slice(0, 32);
+  let startAt = Math.floor(Number(src.startAt));
+  if (!Number.isFinite(startAt) || startAt < 0) startAt = 1001;
+  let padLength = Math.floor(Number(src.padLength));
+  if (!Number.isFinite(padLength) || padLength < 1) padLength = 4;
+  padLength = Math.min(12, padLength);
+  let next = Math.floor(Number(src.next));
+  if (!Number.isFinite(next) || next < 0) next = startAt;
+  return { prefix, startAt, padLength, next };
+};
 
 export const slugifyKey = (label) =>
   String(label || '')
@@ -375,6 +408,8 @@ export const emptyFieldForm = () => ({
   /** Prefill on create form (choice fields). Empty = no default. */
   defaultValue: '',
   phoneValidation: emptyPhoneValidation(),
+  /** Sequence field: prefix + padded counter (CC1001). */
+  sequence: emptySequenceConfig(),
 });
 
 /** Date fields that can be used as a “same as” source (excludes current field) */

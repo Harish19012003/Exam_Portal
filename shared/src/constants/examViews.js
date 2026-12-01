@@ -61,6 +61,7 @@ export const CALLING_LABEL_DEFAULT_TARGET_KEY = 'designation';
 /** Exam operational views (sidebar + /exams/:id/:subTab). */
 export const EXAM_VIEWS = [
   { key: 'center-list', label: 'Center list' },
+  { key: 'bio-address', label: 'Bio Address' },
   { key: 'op-guard-list', label: 'Op/Guard List' },
   { key: 'mock-day', label: 'Mock Day' },
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },

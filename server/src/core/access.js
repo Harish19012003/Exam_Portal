@@ -158,10 +158,10 @@ export const writableValues = (req, tableId, values, autoKeys = []) => {
   );
 };
 
-/** Field keys whose value is filled automatically (currentUser, today, …). */
+/** Field keys whose value is filled automatically (currentUser, today, sequence, …). */
 export const autoFillKeys = (fields = []) =>
   (Array.isArray(fields) ? fields : [])
-    .filter((f) => f?.autoFill && f.autoFill !== 'none')
+    .filter((f) => (f?.autoFill && f.autoFill !== 'none') || f?.dataType === 'sequence')
     .map((f) => f.key);
 
 export const rowVisible = (req, tableId, values, fields) => {

@@ -94,6 +94,7 @@ const AREA_ICONS = {
   roles: ShieldCheck,
   exams: FileText,
   vendors: Building2,
+  consignees: Building2,
   settings: Settings,
   audit_logs: ScrollText,
 };

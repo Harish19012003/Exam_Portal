@@ -2236,6 +2236,82 @@ html.dark .exams-dynamic-table-wrap table tbody span[class*='rounded-md']:not(.d
   background: transparent;
 }
 
+/* Sequence field settings — matches exams-form-group inputs */
+.exams-sequence-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-secondary, #f9fafb);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+[data-theme='dark'] .exams-sequence-block {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.exams-sequence-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.exams-sequence-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #9ca3af);
+}
+
+.exams-sequence-preview-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(1rem, 2.5vw, 1.15rem);
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  letter-spacing: 0.02em;
+  word-break: break-all;
+}
+
+.exams-sequence-preview-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-sequence-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.exams-sequence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .exams-sequence-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .exams-sequence-block {
+    padding: 10px;
+  }
+
+  .exams-sequence-actions .exams-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
 .exams-source-toggle {
   display: inline-flex;
   width: 100%;

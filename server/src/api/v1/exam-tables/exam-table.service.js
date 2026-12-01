@@ -26,6 +26,7 @@ import * as repo from './exam-table.repository.js';
 import * as callingRepo from './exam-calling.repository.js';
 import * as presetRepo from '../exam-presets/exam-preset.repository.js';
 import { hasActiveQuery, rowMatchesQuery } from './rowFilterMatch.js';
+import { normalizeSequenceField } from '../shared/sequence-fields.js';
 
 const MAX_FIELDS = 100;
 const MAX_FEATURES_BYTES = 200000;
@@ -143,9 +144,14 @@ const cleanFieldDefinition = (raw) => {
   // Allow camelCase types (e.g. fromExam) as well as plain lowercase (text, datetime).
   if (!/^[a-z][a-zA-Z]{1,24}$/.test(dataType)) throw validationError(`Column "${key}" has an invalid type`);
   const apiHeader = String(raw.apiHeader ?? '').trim().slice(0, 200);
-  const def = JSON.parse(JSON.stringify({ ...raw, key, label, dataType }));
+  let def = JSON.parse(JSON.stringify({ ...raw, key, label, dataType }));
   if (apiHeader) def.apiHeader = apiHeader;
   else delete def.apiHeader;
+  if (dataType === 'sequence') {
+    def = normalizeSequenceField(def);
+  } else if (def.sequence !== undefined) {
+    delete def.sequence;
+  }
   if (JSON.stringify(def).length > 20000) throw validationError(`Column "${key}" configuration is too large`);
   return def;
 };
@@ -300,7 +306,8 @@ const cleanCell = (field, raw) => {
     case 'formula':
     case 'composite':
     case 'code':
-    case 'mono': {
+    case 'mono':
+    case 'sequence': {
       const v = String(raw);
       if (v.length > MAX_LONG_TEXT) throw fail('is too long');
       return v;

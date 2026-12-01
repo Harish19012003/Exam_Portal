@@ -19,7 +19,7 @@ import {
 /** Map builder field types onto DynamicTable DataType */
 const toTableDataType = (field) => {
   const t = getEffectiveDataType(field);
-  if (t === 'code' || t === 'mono') return 'text';
+  if (t === 'code' || t === 'mono' || t === 'sequence') return 'text';
   if (t === 'dot') return 'boolean';
   if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary' || t === 'lookup') {
     return 'text';
@@ -79,7 +79,8 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         ? 'multiselect'
         : 'dropdown'
       : toTableDataType(field);
-    const isAuto = field.autoFill && field.autoFill !== 'none';
+    const isAuto =
+      (field.autoFill && field.autoFill !== 'none') || field.dataType === 'sequence';
     const options = userTagsField ? [] : resolveFieldOptions(field);
     const accentColor = resolveDateShiftFieldAccent(field, dateShifts);
     const dateShiftCol = isDateShiftField(field);
