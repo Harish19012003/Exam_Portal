@@ -162,12 +162,61 @@
 }
 
 @media (max-width: 768px) {
+  .page-shell {
+    gap: 8px;
+  }
+
+  .page-heading {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    padding-block: 8px;
+    box-sizing: border-box;
+  }
+
+  .page-title-block {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .page-subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .page-heading-actions {
-    width: 100%;
+    width: auto;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  /* Match Exam Explore / Exam management: compact 36px chrome, 44px tap target. */
+  .page-heading-actions .ui-icon-btn {
+    --ui-btn-height: 36px;
+    position: relative;
+  }
+
+  .page-heading-actions .ui-icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
   }
 
   .page-info-btn {
     width: 32px;
     height: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-heading {
+    padding-block: 6px;
+    gap: 6px;
+  }
+
+  .page-heading-actions {
+    gap: 6px;
   }
 }

@@ -30,8 +30,11 @@
 
   .exam-explore-page > .page-heading {
     flex-wrap: nowrap;
+    align-items: center;
     gap: 6px;
     min-height: 0;
+    padding-block: 8px;
+    box-sizing: border-box;
   }
 
   .exam-explore-page .page-title-block {
@@ -96,6 +99,7 @@
 @media (max-width: 480px) {
   .exam-explore-page > .page-heading {
     gap: 4px;
+    padding-block: 6px;
   }
 
   .exam-explore-page .page-title-block {

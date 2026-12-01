@@ -897,7 +897,7 @@
   .main-content:has(.exams-page--table),
   .main-content:has(.tables-page--dynamic),
   .main-content:has(.settings-page--fill) {
-    padding: 4px 0 0;
+    padding: 4px 8px 0;
   }
 }
 
@@ -909,7 +909,7 @@
   .main-content:has(.exams-page--table),
   .main-content:has(.tables-page--dynamic),
   .main-content:has(.settings-page--fill) {
-    padding: 2px 0 0;
+    padding: 2px 8px 0;
   }
 }
 
