@@ -20,6 +20,7 @@ import {
 const toTableDataType = (field) => {
   const t = getEffectiveDataType(field);
   if (t === 'code' || t === 'mono' || t === 'sequence') return 'text';
+  if (t === 'smartPick') return 'dropdown';
   if (t === 'dot') return 'boolean';
   if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary' || t === 'lookup') {
     return 'text';

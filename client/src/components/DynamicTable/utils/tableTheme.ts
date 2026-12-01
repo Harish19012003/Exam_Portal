@@ -9,14 +9,14 @@ export interface TableThemeTokens {
   selectedCellBg: string;
 }
 
-/** Exam Portal brand accents (purple) — replaces Option A teal defaults */
+/** Table-only violet accents (independent from app chrome --primary-color). */
 const ACCENT = {
   lightHover: 'hover:bg-[rgba(92,67,250,0.06)]',
-  lightSelected: 'bg-[rgba(92,67,250,0.08)] border-l-2 border-l-[var(--primary-color,#5c43fa)]',
+  lightSelected: 'bg-[rgba(92,67,250,0.08)] border-l-2 border-l-[var(--table-accent,#5c43fa)]',
   // Opaque selected cell paints (sticky columns cannot use rgba — text bleeds through)
   lightSelectedCell: 'bg-[#ebe4ff]',
   darkHover: 'hover:bg-gray-800/60',
-  darkSelected: 'bg-[rgba(59,130,246,0.18)] border-l-2 border-l-[var(--primary-color,#3b82f6)]',
+  darkSelected: 'bg-[rgba(59,130,246,0.18)] border-l-2 border-l-[var(--table-accent,#60a5fa)]',
   darkSelectedCell: 'bg-[#172554]',
 };
 

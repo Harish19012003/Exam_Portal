@@ -17,6 +17,11 @@ export const EXAM_FIELD_TYPES = [
   { value: 'datetime', label: 'Date & time' },
   { value: 'time', label: 'Time' },
   { value: 'dropdown', label: 'Dropdown' },
+  /**
+   * Pick a row from another table (Vendors, Consignees, …) and optionally
+   * auto-fill related fields from that same row. Not a plain Dropdown.
+   */
+  { value: 'smartPick', label: 'Smart pick' },
   /** Same options UI as Dropdown, but the cell stores several values. */
   { value: 'multiselect', label: 'Multiselect dropdown' },
   { value: 'status', label: 'Status' },
@@ -133,10 +138,20 @@ export const validatePhoneFieldValue = (field, value) => {
   return '';
 };
 
-export const OPTIONS_FIELD_TYPES = new Set(['dropdown', 'multiselect', 'status', 'tags']);
+export const OPTIONS_FIELD_TYPES = new Set(['dropdown', 'smartPick', 'multiselect', 'status', 'tags']);
+/** Manual / config / user-tag choice fields (Smart pick is table-only — not in this set). */
 export const CHOICE_FIELD_TYPES = new Set(['dropdown', 'multiselect', 'status']);
 export const BOOLEAN_FIELD_TYPES = new Set(['boolean', 'checkbox', 'dot']);
 export const DATE_LINK_TYPES = new Set(['date', 'datetime']);
+
+/** Smart pick, or a legacy Dropdown that already reads from a table column. */
+export const isSmartPickField = (field) =>
+  field?.dataType === 'smartPick' ||
+  (field?.dataType === 'dropdown' && field?.optionsSource === 'table' && Boolean(field?.tableSource?.table));
+
+/** Type shown in the field editor for this field (upgrades legacy table Dropdown → Smart pick). */
+export const editorDataTypeForField = (field) =>
+  (isSmartPickField(field) ? 'smartPick' : field?.dataType) || 'text';
 
 export const FIELDS_STORAGE_KEY = 'exam_form_fields_v2';
 
@@ -296,6 +311,7 @@ export const resolveAutoFillValue = (autoFill) => {
 /** Effective type for rendering (Dropdown + multi → multiselect) */
 export const getEffectiveDataType = (field) => {
   if (!field) return 'text';
+  if (field.dataType === 'smartPick') return 'dropdown';
   if (
     (field.dataType === 'dropdown' || field.dataType === 'status') &&
     field.allowMultiple

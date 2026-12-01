@@ -135,7 +135,6 @@ import {
 } from './exams/examTableHelpers';
 import { buildExamLabel } from './exams/examLabel';
 import { SearchableSelect } from './exams/SearchableSelect';
-import { ExamSubNav } from './exams/ExamSubNav';
 import { examIdFromUrl, examPath } from './exams/examUrl';
 import './ExamsPage.css';
 import './ExamExplorePage.css';
@@ -2564,14 +2563,9 @@ export const ExamExplorePage = () => {
   const presetOutdated = Boolean(presetDiff && (presetDiff.changed.length || presetDiff.added.length || presetDiff.reordered));
   return (
     <PageShell className="exams-page exams-page--table exam-explore-page">
-      {/* Title/subtitle omitted — ExamSubNav (next to back) names the current tab. */}
       <PageHeading
-        leading={
-          <>
-            {backButton}
-            <ExamSubNav examId={examId} />
-          </>
-        }
+        leading={backButton}
+        title={viewTitle}
         actions={
           hasTable ? (
             <>

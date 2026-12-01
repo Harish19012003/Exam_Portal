@@ -336,7 +336,10 @@ export const ExamCustomFieldInput = ({
   // Options read live from a column of the Vendor / SeqView table; the value is that row's id.
   if (
     isTableSourceField(field) &&
-    (dataType === 'dropdown' || dataType === 'status' || dataType === 'multiselect')
+    (dataType === 'dropdown' ||
+      dataType === 'smartPick' ||
+      dataType === 'status' ||
+      dataType === 'multiselect')
   ) {
     return (
       <TableLookupSelect

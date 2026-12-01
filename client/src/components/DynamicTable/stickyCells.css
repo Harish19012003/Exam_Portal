@@ -1,5 +1,17 @@
 /* Sticky checkbox / actions / pinned columns — must stay fully opaque while scrolling */
 
+/*
+ * Tables keep the violet table-accent palette. Remap --primary-* inside the
+ * table shell so chrome can use a different brand (#5f6af7) without tinting grids.
+ */
+.dt-themed,
+.exams-dynamic-table-wrap {
+  --primary-color: var(--table-accent, #5c43fa);
+  --primary-hover: var(--table-accent-hover, #4e39d4);
+  --primary-light: var(--table-accent-light, #f0edff);
+  --primary-rgb: var(--table-accent-rgb, 92, 67, 250);
+}
+
 .dt-sticky-cell {
   position: sticky !important;
   background-clip: border-box !important;
@@ -53,37 +65,37 @@
 
 .group:hover > .dt-sticky-cell--left,
 .group:hover > .dt-sticky-cell--right {
-  background-color: #f3f0ff !important;
+  background-color: #ede9fe !important;
 }
 
 .group:hover > .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
+  box-shadow: 2px 0 0 0 #ede9fe, 1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
+  box-shadow: -2px 0 0 0 #ede9fe, -1px 0 0 0 #c4b5fd !important;
 }
 
 .dt-sticky-cell--selected {
-  background-color: #ebe4ff !important;
+  background-color: #f3f0ff !important;
 }
 
 .dt-sticky-cell--selected.dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #ebe4ff, 1px 0 0 0 #c4b5fd !important;
+  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
 }
 
 .dt-sticky-cell--selected.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #ebe4ff, -1px 0 0 0 #c4b5fd !important;
+  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--selected.dt-sticky-cell--left {
-  background-color: #ebe4ff !important;
-  box-shadow: 2px 0 0 0 #ebe4ff, 1px 0 0 0 #c4b5fd !important;
+  background-color: #f3f0ff !important;
+  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--selected.dt-sticky-cell--right {
-  background-color: #ebe4ff !important;
-  box-shadow: -2px 0 0 0 #ebe4ff, -1px 0 0 0 #c4b5fd !important;
+  background-color: #f3f0ff !important;
+  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
 /* Dark theme */
@@ -271,19 +283,19 @@
 
 /*
  * Edge + first/last data gutters — same L/R padding on every DynamicTable
- * (Users, Exams, Vendors, …). Wide sticky curtains used to eat this space.
+ * (Users, Exams, Vendors, …). Keep left first-col and right Actions edges matched.
  */
 .dt-grid > thead > tr > th[data-col-key='__checkbox'] + th > div {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 .dt-grid > tbody > tr > td[data-col-key='__checkbox'] + td {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] + td {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 
-/* Match the right edge to the left: pad sticky Actions the same as checkbox. */
+/* Outer right edge matches outer left: same inset on sticky Actions. */
 .dt-grid > thead > tr > th[data-col-key='__actions'],
 .dt-grid > tbody > tr > td.dt-sticky-cell--actions,
 .dt-grid > tfoot > tr > td[data-col-key='__actions'] {
@@ -294,11 +306,59 @@
 /* Last data column before Actions — same breathing room as first after checkbox. */
 .dt-grid > thead > tr > th:has(+ th[data-col-key='__actions']) > div,
 .dt-grid > thead > tr > th:has(+ th[data-col-key='__add_column']) > div {
-  padding-right: 12px !important;
+  padding-right: 8px !important;
 }
 .dt-grid > tbody > tr > td:has(+ td.dt-sticky-cell--actions),
 .dt-grid > tbody > tr > td:has(+ td[data-col-key='__add_column']),
 .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__actions']),
 .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__add_column']) {
-  padding-right: 12px !important;
+  padding-right: 8px !important;
+}
+
+/* Checkbox column: equal outer inset on the left edge of the table. */
+.dt-grid > thead > tr > th[data-col-key='__checkbox'],
+.dt-grid > tbody > tr > td[data-col-key='__checkbox'],
+.dt-grid > tfoot > tr > td[data-col-key='__checkbox'] {
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
+/*
+ * Mobile: the sticky checkbox band reads as a fat left margin while Actions hug
+ * the right edge. Shrink the band and mirror the outer inset.
+ */
+@media (max-width: 768px) {
+  .dt-grid col[data-col-key='__checkbox'],
+  .dt-grid > thead > tr > th[data-col-key='__checkbox'],
+  .dt-grid > tbody > tr > td[data-col-key='__checkbox'],
+  .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] {
+    width: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+    box-sizing: border-box;
+  }
+
+  .dt-grid > thead > tr > th[data-col-key='__checkbox'] + th > div,
+  .dt-grid > tbody > tr > td[data-col-key='__checkbox'] + td,
+  .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] + td {
+    padding-left: 4px !important;
+  }
+
+  .dt-grid > thead > tr > th[data-col-key='__actions'],
+  .dt-grid > tbody > tr > td.dt-sticky-cell--actions,
+  .dt-grid > tfoot > tr > td[data-col-key='__actions'] {
+    padding-left: 4px !important;
+    padding-right: 6px !important;
+  }
+
+  .dt-grid > thead > tr > th:has(+ th[data-col-key='__actions']) > div,
+  .dt-grid > thead > tr > th:has(+ th[data-col-key='__add_column']) > div,
+  .dt-grid > tbody > tr > td:has(+ td.dt-sticky-cell--actions),
+  .dt-grid > tbody > tr > td:has(+ td[data-col-key='__add_column']),
+  .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__actions']),
+  .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__add_column']) {
+    padding-right: 4px !important;
+  }
 }

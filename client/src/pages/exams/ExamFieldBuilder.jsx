@@ -54,6 +54,8 @@ import {
   emptyPhoneValidation,
   emptySequenceConfig,
   normalizeSequenceConfig,
+  editorDataTypeForField,
+  isSmartPickField,
   isValidRegexPattern,
   slugifyKey,
   normalizeFieldKey,
@@ -142,7 +144,8 @@ const GROUP_ICONS = {
  * Linked fields hold no data of their own, so removing one loses nothing.
  */
 const syncLinkedFields = (list, source, wantedColumns, columnLabels) => {
-  const wanted = source.optionsSource === 'table' ? wantedColumns : [];
+  const wanted =
+    source.dataType === 'smartPick' || source.optionsSource === 'table' ? wantedColumns : [];
   const kept = list.filter((f) => !(isLinkedField(f) && f.linkedFrom.fieldKey === source.key && !wanted.includes(f.linkedFrom.column)));
   const have = new Set(linkedFieldsOf(kept, source.key).map((f) => f.linkedFrom.column));
   const taken = new Set(kept.map((f) => f.key));
@@ -326,6 +329,7 @@ export const ExamFieldBuilder = ({
   };
 
   const isEditing = Boolean(form.id);
+  const isSmartPick = form.dataType === 'smartPick';
   const needsOptions = OPTIONS_FIELD_TYPES.has(form.dataType);
   const isChoiceField = CHOICE_FIELD_TYPES.has(form.dataType);
   const needsFormula = form.dataType === 'formula';
@@ -437,7 +441,10 @@ export const ExamFieldBuilder = ({
   const wantsLookupSources =
     open &&
     editorOpen &&
-    (form.optionsSource === 'table' || form.dataType === 'linked' || form.dataType === 'phone');
+    (isSmartPick ||
+      form.optionsSource === 'table' ||
+      form.dataType === 'linked' ||
+      form.dataType === 'phone');
   useEffect(() => {
     if (!wantsLookupSources || lookupSources.length > 0) return undefined;
     let cancelled = false;
@@ -503,16 +510,24 @@ export const ExamFieldBuilder = ({
   const Shell = isPage ? 'section' : 'aside';
   const footerClass = `exams-drawer-footer exams-drawer-footer-compact${isPage ? ' exams-drawer-footer--sticky' : ''}`;
 
-  const typeLabel = (value) =>
-    EXAM_FIELD_TYPES.find((t) => t.value === value)?.label || value;
+  const typeLabel = (valueOrField) => {
+    if (valueOrField && typeof valueOrField === 'object') {
+      if (isSmartPickField(valueOrField)) return 'Smart pick';
+      return EXAM_FIELD_TYPES.find((t) => t.value === valueOrField.dataType)?.label || valueOrField.dataType;
+    }
+    if (valueOrField === 'smartPick') return 'Smart pick';
+    return EXAM_FIELD_TYPES.find((t) => t.value === valueOrField)?.label || valueOrField;
+  };
 
   const fieldMeta = (field) => {
     const parts = [];
     if (field.key) parts.push(field.key);
-    parts.push(typeLabel(field.dataType));
+    parts.push(typeLabel(field));
     if (field.allowMultiple) parts.push('Multi');
     if (field.optionsSource === 'config') parts.push('Config');
-    if (field.optionsSource === 'table') parts.push(field.lookupGroup ? `Group · ${humanizeGroup(field.lookupGroup)}` : 'Table');
+    if (isSmartPickField(field) || field.optionsSource === 'table') {
+      parts.push(field.lookupGroup ? `Group · ${humanizeGroup(field.lookupGroup)}` : 'Table');
+    }
     if (field.optionsSource === 'userTags') {
       const n = Array.isArray(field.userTagIds) ? field.userTagIds.length : 0;
       parts.push(n ? `User tags (${n})` : 'User tags');
@@ -741,6 +756,7 @@ export const ExamFieldBuilder = ({
       allowMultiple: dataType === 'multiselect',
       sequence: emptySequenceConfig(),
       ...(dataType === 'sequence' ? { unique: true, required: false, autoFill: 'none' } : {}),
+      ...(dataType === 'smartPick' ? { optionsSource: 'table', allowMultiple: false } : {}),
     });
     setError('');
     setTypesOpen(false);
@@ -749,19 +765,20 @@ export const ExamFieldBuilder = ({
 
   const openEdit = (field) => {
     const phoneVal = field.phoneValidation || emptyPhoneValidation();
+    const editType = editorDataTypeForField(field);
     setForm({
       id: field.id,
       label: field.label,
       key: field.key || '',
       keyTouched: true,
-      dataType: field.dataType,
+      dataType: editType,
       required: Boolean(field.required),
       unique: Boolean(field.unique) || field.dataType === 'sequence',
       optionsText: (field.options || []).join('\n'),
       formula: field.formula || '',
       autoFill: field.autoFill || 'none',
       layout: field.layout || 'full',
-      optionsSource: field.optionsSource || 'manual',
+      optionsSource: editType === 'smartPick' ? 'table' : field.optionsSource || 'manual',
       configListId: field.configListId || '',
       userTagIds: Array.isArray(field.userTagIds) ? field.userTagIds.map(String) : [],
       lookupTable: field.tableSource?.table || '',
@@ -773,9 +790,11 @@ export const ExamFieldBuilder = ({
       examFieldKey: field.examFieldKey || '',
       scheduleRole: field.scheduleRole === 'start' || field.scheduleRole === 'end' ? field.scheduleRole : '',
       allowMultiple:
-        field.optionsSource === 'userTags'
-          ? true
-          : Boolean(field.allowMultiple) || field.dataType === 'multiselect',
+        editType === 'smartPick'
+          ? false
+          : field.optionsSource === 'userTags'
+            ? true
+            : Boolean(field.allowMultiple) || field.dataType === 'multiselect',
       sameAsFieldKey: field.sameAsFieldKey || '',
       sameAsDefaultOn: field.sameAsDefaultOn !== false,
       defaultValue: Array.isArray(field.defaultValue)
@@ -928,11 +947,13 @@ export const ExamFieldBuilder = ({
     }
 
     const optionsSource =
-      form.dataType === 'phone' && form.lookupTable && form.lookupColumn
+      form.dataType === 'smartPick'
         ? 'table'
-        : isChoiceField || form.dataType === 'tags'
-          ? form.optionsSource || 'manual'
-          : 'manual';
+        : form.dataType === 'phone' && form.lookupTable && form.lookupColumn
+          ? 'table'
+          : isChoiceField || form.dataType === 'tags'
+            ? form.optionsSource || 'manual'
+            : 'manual';
 
     if (form.dataType === 'phone' && (form.lookupTable || form.lookupColumn) && (!form.lookupTable || !form.lookupColumn)) {
       setError('Choose the table and match column for phone lookup, or clear both.');
@@ -1033,11 +1054,11 @@ export const ExamFieldBuilder = ({
       return;
     }
 
-    // Dropdown = one value; Multiselect dropdown / Tags = many. User tags do not force multi.
+    // Dropdown / Smart pick = one value; Multiselect dropdown / Tags = many.
     const allowMultiple =
       form.dataType === 'multiselect' || form.dataType === 'tags'
         ? true
-        : form.dataType === 'dropdown' || form.dataType === 'status'
+        : form.dataType === 'dropdown' || form.dataType === 'status' || form.dataType === 'smartPick'
           ? false
           : isChoiceField
             ? Boolean(form.allowMultiple)
@@ -1148,7 +1169,10 @@ export const ExamFieldBuilder = ({
     const columnLabels = Object.fromEntries(phoneLookupColumns.map((c) => [c.key, c.label]));
     const canSyncLinked =
       optionsSource === 'table' &&
-      (form.dataType === 'phone' || isChoiceField || form.dataType === 'tags');
+      (form.dataType === 'smartPick' ||
+        form.dataType === 'phone' ||
+        isChoiceField ||
+        form.dataType === 'tags');
     onChange(
       form.dataType === 'linked'
         ? base
@@ -1306,9 +1330,14 @@ export const ExamFieldBuilder = ({
               allowMultiple:
                 next === 'multiselect' || next === 'tags'
                   ? true
-                  : next === 'dropdown' || next === 'status'
+                  : next === 'dropdown' || next === 'status' || next === 'smartPick'
                     ? false
                     : p.allowMultiple,
+              ...(next === 'smartPick'
+                ? { optionsSource: 'table', allowMultiple: false }
+                : p.dataType === 'smartPick' && next !== 'smartPick'
+                  ? { optionsSource: 'manual' }
+                  : {}),
               ...(next === 'sequence'
                 ? {
                     sequence: normalizeSequenceConfig(p.sequence || emptySequenceConfig()),
@@ -1681,7 +1710,13 @@ export const ExamFieldBuilder = ({
 
         {needsOptions && (
           <div className="exams-options-block">
-            {(isChoiceField || form.dataType === 'tags') && (
+            {isSmartPick && (
+              <p className="exams-config-empty-hint">
+                Smart pick: choose a row from another table. Related fields can fill from that same row.
+              </p>
+            )}
+
+            {(isChoiceField || form.dataType === 'tags') && !isSmartPick && (
               <div className="exams-form-group">
                 <span className="exams-audit-label">Options source</span>
                 <div className="exams-source-toggle" role="group" aria-label="Options source">
@@ -1705,18 +1740,6 @@ export const ExamFieldBuilder = ({
                   >
                     Config list
                   </button>
-                  {isChoiceField && (
-                    <button
-                      type="button"
-                      className={`exams-source-btn ${form.optionsSource === 'table' ? 'active' : ''}`}
-                      onClick={() => {
-                        setForm((p) => ({ ...p, optionsSource: 'table' }));
-                        if (error) setError('');
-                      }}
-                    >
-                      Table column
-                    </button>
-                  )}
                   {isChoiceField && (
                     <button
                       type="button"
@@ -1752,6 +1775,7 @@ export const ExamFieldBuilder = ({
             {form.dataType === 'dropdown' && (
               <p className="exams-config-empty-hint">
                 Dropdown allows one option only. Use Multiselect dropdown to pick several.
+                To pick from Vendors / Consignees and auto-fill related fields, use Smart pick.
               </p>
             )}
             {form.dataType === 'multiselect' && form.optionsSource === 'userTags' && (
@@ -1761,7 +1785,7 @@ export const ExamFieldBuilder = ({
               </p>
             )}
 
-            {form.optionsSource === 'userTags' ? (
+            {form.optionsSource === 'userTags' && !isSmartPick ? (
               <TagMultiPicker
                 value={form.userTagIds || []}
                 onChange={(next) => {
@@ -1769,7 +1793,7 @@ export const ExamFieldBuilder = ({
                   if (error) setError('');
                 }}
               />
-            ) : form.optionsSource === 'table' ? (
+            ) : isSmartPick || form.optionsSource === 'table' ? (
               <>
                 <SearchableSelect
                   id={`${formId}-lookup-table`}

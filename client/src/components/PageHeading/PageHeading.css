@@ -109,8 +109,8 @@
 
 .page-info-btn:hover,
 .page-info-btn.active {
-  color: var(--primary-color, #5c43fa);
-  border-color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .page-info-popover {

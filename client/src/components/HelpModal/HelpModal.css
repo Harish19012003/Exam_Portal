@@ -49,7 +49,7 @@
   place-items: center;
   border-radius: 12px;
   background: rgba(92, 67, 250, 0.1);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-head-text {
@@ -139,7 +139,7 @@
   place-items: center;
   border-radius: 10px;
   background: rgba(92, 67, 250, 0.1);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-contact--phone .hm-contact-icon { background: rgba(14, 165, 233, 0.12); color: #0284c7; }
@@ -183,7 +183,7 @@
 
 .hm-copy:hover {
   background: var(--bg-secondary, #f3f4f6);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-contact-action {
@@ -193,7 +193,7 @@
   min-height: 34px;
   padding: 0 12px;
   border-radius: 9px;
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 700;
@@ -276,8 +276,8 @@
 }
 
 .hm-link:hover {
-  border-color: var(--primary-color, #5c43fa);
-  color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-faq-search {
@@ -304,7 +304,7 @@
 }
 
 .hm-faq-search:focus-within {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .hm-faqs {
@@ -411,7 +411,7 @@
 }
 
 .hm-empty svg {
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-empty-title {
@@ -471,8 +471,8 @@
 }
 
 .hm-btn--primary {
-  border: 1px solid var(--primary-color, #5c43fa);
-  background: var(--primary-color, #5c43fa);
+  border: 1px solid var(--primary-color, #5f6af7);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
 }
 
@@ -483,8 +483,8 @@
 }
 
 .hm-btn--ghost:hover {
-  border-color: var(--primary-color, #5c43fa);
-  color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
 }
 
 .hm-close:focus-visible,
@@ -493,7 +493,7 @@
 .hm-link:focus-visible,
 .hm-btn:focus-visible,
 .hm-faq summary:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
@@ -591,7 +591,7 @@
   border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 12px;
   background: var(--bg-card, #ffffff);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -603,7 +603,7 @@
 .hm-report-btn small { font-size: 12px; color: var(--text-secondary, #6b7280); }
 
 .hm-report-btn:hover {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   background: rgba(92, 67, 250, 0.05);
 }
 
@@ -615,7 +615,7 @@
 }
 
 .hm-report-btn:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 

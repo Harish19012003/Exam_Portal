@@ -59,8 +59,8 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 10%, transparent);
-  color: var(--primary-color, #5c43fa);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 10%, transparent);
+  color: var(--primary-color, #5f6af7);
 }
 
 .ps-card-title {
@@ -99,12 +99,12 @@
 }
 
 .ps-input:hover:not(:focus) {
-  border-color: color-mix(in srgb, var(--primary-color, #5c43fa) 40%, var(--border-color, #e5e7eb));
+  border-color: color-mix(in srgb, var(--primary-color, #5f6af7) 40%, var(--border-color, #e5e7eb));
 }
 
 .ps-input:focus {
-  border-color: var(--primary-color, #5c43fa);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #5c43fa) 18%, transparent);
+  border-color: var(--primary-color, #5f6af7);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #5f6af7) 18%, transparent);
 }
 
 .ps-textarea {
@@ -170,7 +170,7 @@
 }
 
 .ps-switch input:checked + .ps-switch-track {
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
 }
 
 .ps-switch input:checked + .ps-switch-track::after {
@@ -178,7 +178,7 @@
 }
 
 .ps-switch input:focus-visible + .ps-switch-track {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
@@ -293,9 +293,9 @@
 
 .ps-btn--primary {
   border: none;
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary-color, #5c43fa) 28%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--primary-color, #5f6af7) 28%, transparent);
 }
 
 .ps-btn--primary:hover:not(:disabled) {
@@ -353,8 +353,8 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--primary-color, #5c43fa) 20%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-color, #5f6af7) 20%, transparent);
   color: var(--text-primary, #030712);
   font-size: 13px;
   line-height: 1.45;
@@ -363,7 +363,7 @@
 .ps-source svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .ps-row {
@@ -398,7 +398,7 @@
 .ps-check input {
   width: 18px;
   height: 18px;
-  accent-color: var(--primary-color, #5c43fa);
+  accent-color: var(--primary-color, #5f6af7);
 }
 
 .ps-note {
@@ -468,9 +468,9 @@
   height: 84px;
   margin: 0 -20px -42px;
   background:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--primary-color, #5c43fa) 26%, transparent), transparent 62%),
-    radial-gradient(90% 80% at 100% 10%, color-mix(in srgb, var(--primary-color, #5c43fa) 16%, transparent), transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--primary-color, #5c43fa) 13%, transparent), transparent);
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--primary-color, #5f6af7) 26%, transparent), transparent 62%),
+    radial-gradient(90% 80% at 100% 10%, color-mix(in srgb, var(--primary-color, #5f6af7) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--primary-color, #5f6af7) 13%, transparent), transparent);
   -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
 }
@@ -485,12 +485,12 @@
   border-radius: 22px;
   color: #ffffff;
   background: linear-gradient(145deg,
-    color-mix(in srgb, var(--primary-color, #5c43fa) 78%, #ffffff),
-    color-mix(in srgb, var(--primary-color, #5c43fa) 92%, #030712));
+    color-mix(in srgb, var(--primary-color, #5f6af7) 78%, #ffffff),
+    color-mix(in srgb, var(--primary-color, #5f6af7) 92%, #030712));
   border: 4px solid var(--bg-card, #ffffff);
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--primary-color, #5c43fa) 25%, transparent),
-    0 10px 24px color-mix(in srgb, var(--primary-color, #5c43fa) 30%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--primary-color, #5f6af7) 25%, transparent),
+    0 10px 24px color-mix(in srgb, var(--primary-color, #5f6af7) 30%, transparent);
 }
 
 .ps-identity-name {
@@ -536,8 +536,8 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 10%, transparent);
-  color: var(--primary-color, #5c43fa);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 10%, transparent);
+  color: var(--primary-color, #5f6af7);
 }
 
 .ps-fact-body {
@@ -616,8 +616,8 @@
 }
 
 .ps-nav-item:hover .ps-nav-icon {
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 12%, transparent);
-  color: var(--primary-color, #5c43fa);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 12%, transparent);
+  color: var(--primary-color, #5f6af7);
 }
 
 .ps-nav-text {
@@ -640,12 +640,12 @@
 }
 
 .ps-nav-item.active {
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 9%, transparent);
-  color: var(--primary-color, #5c43fa);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 9%, transparent);
+  color: var(--primary-color, #5f6af7);
 }
 
 .ps-nav-item.active .ps-nav-icon {
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
 }
 
@@ -657,11 +657,11 @@
   bottom: 14px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
 }
 
 .ps-nav-item:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
@@ -854,7 +854,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -993,7 +993,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   cursor: pointer;
 }
 .ps-link-btn:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }

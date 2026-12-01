@@ -12,7 +12,7 @@
 }
 
 .app-toast {
-  --toast-accent: var(--primary-color, #5c43fa);
+  --toast-accent: var(--primary-color, #5f6af7);
   pointer-events: auto;
   display: flex;
   align-items: flex-start;

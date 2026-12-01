@@ -1956,14 +1956,45 @@
   overflow: hidden;
 }
 
+/* Mobile: full-bleed table card; equal L/R edges with the viewport. */
+@media (max-width: 768px) {
+  .exams-page--table .exams-table-panel,
+  .exams-page--table .exams-dynamic-table-wrap {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .exams-page--table .exams-dynamic-table-wrap > .rounded-2xl,
+  .exams-page--table .exams-dynamic-table-wrap > [class*='rounded-2xl'] {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+  }
+
+  .exams-page--table .page-heading {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  /* Toolbar uses Tailwind px-2 — keep search icons aligned with table edges. */
+  .exams-page--table .exams-dynamic-table-wrap .px-2.border-b.flex-shrink-0 {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+}
+
 .exams-dynamic-table-wrap > * {
   flex: 1;
   min-height: 0;
 }
 
 /* ── Exam table visual polish (alignment + portal brand colors) ───────────── */
-/* Theme tokens — one paint path so dark mode never keeps the light lavender */
+/* Theme tokens — one paint path so dark mode never keeps the light lavender.
+   Tables intentionally keep violet accents (not app chrome --primary-color). */
 .exams-dynamic-table-wrap {
+  --primary-color: var(--table-accent, #5c43fa);
+  --primary-hover: var(--table-accent-hover, #4e39d4);
+  --primary-light: var(--table-accent-light, #f0edff);
   --exam-th-bg: #ede9fe;
   --exam-th-fg: #4c1d95;
   --exam-th-border: #ddd6fe;
@@ -2015,7 +2046,7 @@ html.dark .exams-dynamic-table-wrap,
 }
 
 .exams-dynamic-table-wrap tbody tr:hover td.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
+  box-shadow: -2px 0 0 0 #f0edff, -1px 0 0 0 #60a5fa !important;
 }
 
 /* Keep action buttons visible + brand-tinted */
@@ -2831,7 +2862,7 @@ html.dark .exams-dynamic-table-wrap table tbody span[class*='rounded-md']:not(.d
   gap: 0.45rem 0.75rem;
   padding: 0.55rem clamp(12px, 2vw, 18px);
   border-bottom: 1px solid var(--border-color, #e5e7eb);
-  background: rgba(124, 58, 237, 0.07);
+  background: rgba(92, 67, 250, 0.07);
   min-width: 0;
 }
 
