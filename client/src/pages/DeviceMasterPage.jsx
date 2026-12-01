@@ -385,17 +385,16 @@ export const DeviceMasterPage = () => {
       {/* Page Header */}
       <PageHeading
         title={VIEW.title}
-        subtitle={VIEW.subtitle}
         actions={
           canConfigure ? (
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <>
               <IconButton label="Fetch data from an API (admin)" onClick={() => setApiOpen(true)}>
                 <Settings size={16} strokeWidth={2} />
               </IconButton>
               <IconButton label="Field builder (admin)" onClick={openManageFields}>
                 <SlidersHorizontal size={16} strokeWidth={2} />
               </IconButton>
-            </div>
+            </>
           ) : null
         }
       />

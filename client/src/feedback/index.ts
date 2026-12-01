@@ -1,4 +1,6 @@
 export { FeedbackProvider, useFeedback } from './FeedbackProvider';
+export { AppTooltip } from './AppTooltip';
+export type { AppTooltipProps } from './AppTooltip';
 export { useConfirm } from './useConfirm';
 export type { ConfirmOptions } from './useConfirm';
 export { FEEDBACK_COMPONENTS, FEEDBACK_COMPONENT_COUNT, getAllComponentNames, getComponentsByCategory } from './registry';

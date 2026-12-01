@@ -275,7 +275,6 @@ export const DeviceMasterReportPage = ({ view }) => {
     <PageShell fill className="tables-page--dynamic">
       <PageHeading
         title={view?.title || view?.label || 'Report'}
-        subtitle={view?.subtitle}
         actions={
           canConfigure ? (
             <IconButton label={`API fetch for ${view?.label || 'tab'}`} onClick={() => setApiOpen(true)}>

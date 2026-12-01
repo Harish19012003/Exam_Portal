@@ -67,6 +67,8 @@ export const effectiveType = (def) => {
   if (def?.optionsSource === 'userTags') {
     return def.dataType === 'multiselect' || def.dataType === 'tags' ? 'multiselect' : 'text';
   }
+  // Smart pick stores a source-row id like a single-select dropdown.
+  if (def?.dataType === 'smartPick') return 'dropdown';
   return (def?.dataType === 'dropdown' || def?.dataType === 'status') && def?.allowMultiple
     ? 'multiselect'
     : def?.dataType || 'text';

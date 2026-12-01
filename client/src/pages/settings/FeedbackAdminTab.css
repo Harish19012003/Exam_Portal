@@ -36,9 +36,9 @@
 }
 
 .fba-chip.is-on {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   background: rgba(92, 67, 250, 0.08);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .fba-chip-n {
@@ -87,7 +87,7 @@
 }
 
 .fba-search:focus-within {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .fba-split {
@@ -141,7 +141,7 @@
 
 .fba-row.is-active {
   background: rgba(92, 67, 250, 0.08);
-  box-shadow: inset 3px 0 0 var(--primary-color, #5c43fa);
+  box-shadow: inset 3px 0 0 var(--primary-color, #5f6af7);
 }
 
 .fba-row-top {
@@ -243,7 +243,7 @@
 }
 
 .fba-facts a {
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   text-decoration: none;
 }
 

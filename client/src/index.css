@@ -36,9 +36,17 @@
     --text-secondary: #747980;
     --text-tertiary: #a0a4a8;
 
-    --primary-color: #5c43fa;
-    --primary-hover: #4e39d4;
-    --primary-light: #f0edff;
+    /* App chrome (buttons, sidebar selection, links) */
+    --primary-color: #5f6af7;
+    --primary-hover: #4f5ae6;
+    --primary-light: rgba(95, 106, 247, 0.12);
+    --primary-rgb: 95, 106, 247;
+
+    /* Tables keep the previous violet accents (not the chrome primary). */
+    --table-accent: #5c43fa;
+    --table-accent-hover: #4e39d4;
+    --table-accent-light: #f0edff;
+    --table-accent-rgb: 92, 67, 250;
 
     --border-color: #e6e8eb;
     --border-radius-sm: 6px;
@@ -61,9 +69,15 @@
     --text-secondary: #9ca3af;
     --text-tertiary: #6b7280;
 
-    --primary-color: #3b82f6;
-    --primary-hover: #60a5fa;
-    --primary-light: rgba(59, 130, 246, 0.15);
+    --primary-color: #8b93ff;
+    --primary-hover: #a5abff;
+    --primary-light: rgba(139, 147, 255, 0.18);
+    --primary-rgb: 139, 147, 255;
+
+    --table-accent: #60a5fa;
+    --table-accent-hover: #93c5fd;
+    --table-accent-light: rgba(96, 165, 250, 0.16);
+    --table-accent-rgb: 96, 165, 250;
 
     --border-color: #1f2937;
   }
@@ -108,6 +122,7 @@
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -118,25 +133,31 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
+
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background-color: rgba(100, 116, 139, 0.4);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: rgba(100, 116, 139, 0.65);
 }
+
 [data-theme='dark'] .custom-scrollbar {
   scrollbar-color: rgba(156, 163, 175, 0.45) transparent;
 }
+
 [data-theme='dark'] .custom-scrollbar::-webkit-scrollbar-thumb {
   background-color: rgba(156, 163, 175, 0.4);
 }
@@ -146,23 +167,29 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 116, 139, 0.4) transparent;
 }
+
 .import-grid-scroll::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
+
 .import-grid-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .import-grid-scroll::-webkit-scrollbar-thumb {
   background-color: rgba(100, 116, 139, 0.4);
   border-radius: 999px;
 }
+
 .import-grid-scroll::-webkit-scrollbar-thumb:hover {
   background-color: rgba(100, 116, 139, 0.65);
 }
+
 [data-theme='dark'] .import-grid-scroll {
   scrollbar-color: rgba(156, 163, 175, 0.4) transparent;
 }
+
 [data-theme='dark'] .import-grid-scroll::-webkit-scrollbar-thumb {
   background-color: rgba(156, 163, 175, 0.4);
 }
@@ -176,6 +203,7 @@
     padding-right: 0;
     opacity: 0;
   }
+
   to {
     width: var(--target-width);
     min-width: var(--target-width);
@@ -195,6 +223,7 @@
     opacity: 0;
     transform: translateY(12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -206,6 +235,7 @@
     opacity: 0;
     transform: translateY(-12px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -216,6 +246,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -225,6 +256,7 @@
   0% {
     background-position: -200% 0;
   }
+
   100% {
     background-position: 200% 0;
   }
@@ -234,18 +266,21 @@
   0% {
     transform: translateX(-100%);
   }
+
   100% {
     transform: translateX(250%);
   }
 }
 
 @keyframes dotPulse {
+
   0%,
   80%,
   100% {
     opacity: 0.35;
     transform: scale(0.85);
   }
+
   40% {
     opacity: 1;
     transform: scale(1);
@@ -290,6 +325,7 @@
     display: table-header-group !important;
     position: static !important;
   }
+
   th {
     position: static !important;
   }

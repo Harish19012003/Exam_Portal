@@ -50,17 +50,18 @@ export function useVisibleColumns({
   const isLeftColVisible =
     selectionMode !== 'none' || enableSubRows || hasActiveCustomIcons;
 
+  // Checkbox-only: keep this narrow so the sticky band doesn’t read as left page margin.
   const defaultCheckboxW = !isLeftColVisible
     ? 0
     : selectionMode === 'checkbox-and-icon'
     ? 76
     : selectionMode === 'icon-only'
-    ? 44
+    ? 36
     : selectionMode === 'none'
-    ? (enableSubRows || hasActiveCustomIcons ? 44 : 0)
+    ? (enableSubRows || hasActiveCustomIcons ? 36 : 0)
     : enableSubRows
     ? 72
-    : 44;
+    : 36;
 
   const CHECKBOX_WIDTH = !isLeftColVisible
     ? 0

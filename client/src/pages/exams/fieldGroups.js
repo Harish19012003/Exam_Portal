@@ -150,7 +150,12 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       id: 'dep:table',
       label: 'Table lookups',
       kind: 'table',
-      ids: idsOf((f) => f.optionsSource === 'table'),
+      ids: idsOf(
+        (f) =>
+          f.dataType === 'smartPick' ||
+          f.optionsSource === 'table' ||
+          (f.tableSource?.table && f.tableSource?.column),
+      ),
       hint: 'Options read from a database table',
     },
     {

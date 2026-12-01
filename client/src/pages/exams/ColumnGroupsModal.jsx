@@ -82,7 +82,9 @@ const applyGroup = (fields, group, draft) => {
       m.mode === 'edit'
         ? {
             ...common,
-            dataType: ['dropdown', 'status'].includes(base.dataType) ? base.dataType : 'dropdown',
+            // Editable group members are Smart pick (table row + auto-fill), not a plain Dropdown.
+            dataType:
+              base.dataType === 'smartPick' || base.dataType === 'status' ? base.dataType : 'smartPick',
             optionsSource: 'table',
             tableSource: { table: draft.table, column: m.column, ...(detailFor(m) ? { detailColumn: detailFor(m) } : {}) },
             lookupGroup: groupKey,

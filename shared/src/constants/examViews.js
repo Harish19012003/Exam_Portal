@@ -16,6 +16,9 @@ export const EXAM_DAY_STATUS_OPTIONS = ['completed', 'pending'];
 /** Default / legacy tab — existing exam tables map here. */
 export const DEFAULT_EXAM_VIEW = 'center-list';
 
+/** Bio Address tab — exam-scoped address sheet (no exam-date focus picker). */
+export const BIO_ADDRESS_VIEW = 'bio-address';
+
 /** Exam Day tab — live expanded view of Center list (center × date). */
 export const EXAM_DAY_VIEW = 'exam-day';
 
@@ -61,7 +64,7 @@ export const CALLING_LABEL_DEFAULT_TARGET_KEY = 'designation';
 /** Exam operational views (sidebar + /exams/:id/:subTab). */
 export const EXAM_VIEWS = [
   { key: 'center-list', label: 'Center list' },
-  { key: 'bio-address', label: 'Bio Address' },
+  { key: BIO_ADDRESS_VIEW, label: 'Bio Address' },
   { key: 'op-guard-list', label: 'Op/Guard List' },
   { key: 'mock-day', label: 'Mock Day' },
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },
@@ -72,6 +75,8 @@ export const EXAM_VIEW_KEYS = EXAM_VIEWS.map((v) => v.key);
 
 /** Exam Day uses Center list rows + a different (expanded) view — not a separate row set. */
 export const isExamDayView = (view) => String(view || '').trim() === EXAM_DAY_VIEW;
+
+export const isBioAddressView = (view) => String(view || '').trim() === BIO_ADDRESS_VIEW;
 
 export const isOperatorGuardCallingView = (view) =>
   String(view || '').trim() === OPERATOR_GUARD_CALLING_VIEW;

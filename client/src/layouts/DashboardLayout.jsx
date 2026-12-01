@@ -176,6 +176,35 @@ const DashboardLayoutInner = () => {
   const navItems = accessReady ? NAV_ITEMS.filter((item) => canPage(item.page)) : NAV_ITEMS;
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = () => setMobileOpen(false);
+  // Mobile drawer is always the full labeled menu — never the desktop collapsed rail.
+  const [isMobileViewport, setIsMobileViewport] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  const sidebarExpanded = isExpanded || isMobileViewport;
+  /** Collapsed rail hides labels — expand so Exams / Device Master sub-items are visible. */
+  const expandForSubnav = useCallback(() => {
+    setMobileOpen(false);
+    setIsExpanded((prev) => {
+      if (prev) return prev;
+      if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) {
+        return prev;
+      }
+      try {
+        localStorage.setItem('sidebarExpanded', 'true');
+      } catch {
+        // ignore storage errors
+      }
+      return true;
+    });
+  }, []);
 
   // Remember where the user was inside each page (tabs/sections live in the query string) so the
   // sidebar links return there instead of the first tab. UI preference only (sessionStorage), not data.
@@ -406,7 +435,7 @@ const DashboardLayoutInner = () => {
       {/* SIDEBAR (LogicPanda design: dark green, hover-expand on desktop, drawer on mobile) */}
       <div className="xs-shell">
       {mobileOpen && <div className="xs-backdrop" onClick={closeMobile} aria-hidden="true" />}
-      <aside className={`xs-sidebar ${isExpanded ? 'expanded' : ''} ${mobileOpen ? 'open' : ''}`}>
+      <aside className={`xs-sidebar ${sidebarExpanded ? 'expanded' : ''} ${mobileOpen ? 'open' : ''}`}>
 
         <div className="xs-logo">
           <div className={`xs-logo-icon ${platform.logo_url ? 'has-image' : ''}`}>
@@ -432,7 +461,11 @@ const DashboardLayoutInner = () => {
                 <NavLink
                   to={deviceMasterLink}
                   end={item.end}
-                  onClick={closeMobile}
+                  onClick={
+                    item.page === 'exams' || item.page === 'device_master'
+                      ? expandForSubnav
+                      : closeMobile
+                  }
                   className={({ isActive }) =>
                     `xs-nav-item ${isActive || deviceMasterOpen ? 'active' : ''}${
                       item.page === 'exams' && examPageId ? ' xs-parent-open' : ''
@@ -544,7 +577,7 @@ const DashboardLayoutInner = () => {
           <div className="xs-footer-actions">
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               onClick={() => {
                 setReportKind('bug');
                 closeMobile();
@@ -557,7 +590,7 @@ const DashboardLayoutInner = () => {
             </button>
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               onClick={() => {
                 setHelpOpen(true);
                 closeMobile();
@@ -570,7 +603,7 @@ const DashboardLayoutInner = () => {
             </button>
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               onClick={() => setIsDarkMode(!isDarkMode)}
             >
@@ -647,7 +680,7 @@ const DashboardLayoutInner = () => {
               <Menu size={20} />
             </button>
             <nav className="topbar-breadcrumbs" aria-label="Breadcrumb">
-              <Link to="/dashboard" className="topbar-breadcrumb-link" title="Go to Dashboard">
+              <Link to="/dashboard" className="topbar-breadcrumb-link topbar-breadcrumb-root" title="Go to Dashboard">
                 <LayoutDashboard size={15} />
                 <span>Dashboard</span>
               </Link>

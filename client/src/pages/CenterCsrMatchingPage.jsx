@@ -589,7 +589,6 @@ export const CenterCsrMatchingPage = () => {
     <PageShell fill className="tables-page--dynamic">
       <PageHeading
         title={VIEW.title}
-        subtitle={VIEW.subtitle}
         actions={
           canConfigure || canApiFetch ? (
             <>

@@ -68,7 +68,7 @@
   z-index: 1;
   width: 100%;
   margin: 0;
-  accent-color: var(--primary-color, #5c43fa);
+  accent-color: var(--primary-color, #5f6af7);
 }
 /* Cover point: image fills the crop frame (zoom = 1). */
 .icd-zoom-mark {
@@ -79,7 +79,7 @@
   height: 10px;
   padding: 0;
   margin: 0;
-  border: 2px solid var(--primary-color, #5c43fa);
+  border: 2px solid var(--primary-color, #5f6af7);
   border-radius: 50%;
   background: var(--bg-card, #fff);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
@@ -89,10 +89,10 @@
 }
 .icd-zoom-mark:hover,
 .icd-zoom-mark.is-active {
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
 }
 .icd-zoom-mark:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 .icd-icon-btn {
@@ -110,7 +110,7 @@
   background: transparent; color: var(--text-secondary, #6b7280);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.icd-shape.is-active { border-color: var(--primary-color, #5c43fa); color: var(--primary-color, #5c43fa); background: rgba(92, 67, 250, 0.08); }
+.icd-shape.is-active { border-color: var(--primary-color, #5f6af7); color: var(--primary-color, #5f6af7); background: rgba(92, 67, 250, 0.08); }
 .icd-shape-icon { width: 14px; height: 14px; border: 2px solid currentColor; }
 .icd-shape-icon--round { border-radius: 50%; }
 .icd-shape-icon--rounded { border-radius: 4px; }
@@ -126,9 +126,9 @@
   background: transparent; color: var(--text-primary, #030712);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.icd-btn--primary { border-color: transparent; background: var(--primary-color, #5c43fa); color: #fff; }
+.icd-btn--primary { border-color: transparent; background: var(--primary-color, #5f6af7); color: #fff; }
 .icd-btn:disabled { opacity: 0.6; cursor: default; }
-.icd-icon-btn:focus-visible, .icd-shape:focus-visible, .icd-btn:focus-visible { outline: 2px solid var(--primary-color, #5c43fa); outline-offset: 2px; }
+.icd-icon-btn:focus-visible, .icd-shape:focus-visible, .icd-btn:focus-visible { outline: 2px solid var(--primary-color, #5f6af7); outline-offset: 2px; }
 
 [data-theme='dark'] .icd-stage, [data-theme='dark'] .icd-preview { background: repeating-conic-gradient(#374151 0% 25%, #1f2937 0% 50%) 50% / 16px 16px; }
 

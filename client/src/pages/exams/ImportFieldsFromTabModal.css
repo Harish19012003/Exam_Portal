@@ -91,7 +91,7 @@
   flex: 0 0 auto;
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .import-fields-minimized-close {
@@ -349,7 +349,7 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font: inherit;
   font-size: 0.78rem;
   font-weight: 650;
@@ -433,7 +433,7 @@
   width: 26px;
   height: 26px;
   border-radius: 999px;
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -567,7 +567,7 @@
 
 .import-fields-agg-where-value:focus {
   outline: none;
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.12);
 }
 
@@ -610,7 +610,7 @@
 }
 
 .import-calc-pick.is-open .import-calc-pick-trigger {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.12);
 }
 
@@ -644,7 +644,7 @@
 }
 
 .import-calc-pick-search:focus-within {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .import-calc-pick-search input {
@@ -701,7 +701,7 @@
 .import-calc-pick-option:hover,
 .import-calc-pick-option.is-selected {
   background: rgba(92, 67, 250, 0.1);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .import-calc-pick-empty {
@@ -974,11 +974,11 @@
 }
 .import-fields-count { margin-right: auto; font-size: 0.8rem; font-weight: 600; color: var(--muted, #64748b); }
 .import-fields-row input[type='checkbox'],
-.import-fields-combine-toggle input { accent-color: var(--primary-color, #5c43fa); }
+.import-fields-combine-toggle input { accent-color: var(--primary-color, #5f6af7); }
 .import-fields-row:hover { background: var(--bg-secondary, rgba(92, 67, 250, 0.06)); }
-.import-fields-badge { color: var(--primary-color, #5c43fa); background: var(--primary-light, rgba(92, 67, 250, 0.12)); }
-.import-fields-ord { color: var(--primary-color, #5c43fa); }
-.import-fields-btn.primary { background: var(--primary-color, #5c43fa); }
+.import-fields-badge { color: var(--primary-color, #5f6af7); background: var(--primary-light, rgba(92, 67, 250, 0.12)); }
+.import-fields-ord { color: var(--primary-color, #5f6af7); }
+.import-fields-btn.primary { background: var(--primary-color, #5f6af7); }
 .import-fields-combine { border-color: rgba(92, 67, 250, 0.25); background: var(--primary-light, rgba(92, 67, 250, 0.06)); }
 
 .import-fields-search {
@@ -992,7 +992,7 @@
   border-radius: 10px;
   color: var(--muted, #64748b);
 }
-.import-fields-search:focus-within { border-color: var(--primary-color, #5c43fa); }
+.import-fields-search:focus-within { border-color: var(--primary-color, #5f6af7); }
 .import-fields-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; }
 
 @media (min-width: 481px) {
@@ -1015,7 +1015,7 @@
 .import-fields-skipped summary::-webkit-details-marker { display: none; }
 .import-fields-skipped summary::after { content: ' ▾'; }
 .import-fields-skipped[open] summary::after { content: ' ▴'; }
-.import-fields-skipped summary:hover { color: var(--primary-color, #5c43fa); }
+.import-fields-skipped summary:hover { color: var(--primary-color, #5f6af7); }
 .import-fields-skipped .import-fields-skip { margin: 4px 0 0; font-size: 0.75rem; }
 @media (max-width: 480px) { .import-fields-skipped summary { min-height: 44px; display: flex; align-items: center; } }
 
@@ -1061,11 +1061,11 @@
   transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
 }
 .import-fields-row:hover input[type='checkbox'],
-.import-fields-combine-toggle:hover input[type='checkbox'] { border-color: var(--primary-color, #5c43fa); }
+.import-fields-combine-toggle:hover input[type='checkbox'] { border-color: var(--primary-color, #5f6af7); }
 .import-fields-row input[type='checkbox']:checked,
 .import-fields-combine-toggle input[type='checkbox']:checked {
-  border-color: var(--primary-color, #5c43fa);
-  background-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  background-color: var(--primary-color, #5f6af7);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
 }
 .import-fields-row input[type='checkbox']:focus-visible,
@@ -1110,7 +1110,7 @@
   height: 22px;
   border-radius: 999px;
   background: var(--primary-light, rgba(92, 67, 250, 0.12));
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 .import-fields-part-label {
   flex: 1 1 auto;
@@ -1225,7 +1225,7 @@
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 7px;
   background: var(--surface, #fff);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;

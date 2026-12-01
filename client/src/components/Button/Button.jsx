@@ -14,14 +14,14 @@ export const Button = ({ variant = 'secondary', icon, children, className, type 
   </button>
 );
 
-/** Square icon-only button, same height as Button. `label` is the accessible name and tooltip. */
-export const IconButton = ({ variant = 'secondary', label, children, className, type = 'button', ...rest }) => (
+/** Square icon-only button, same height as Button. `label` is the accessible name and custom tooltip. */
+export const IconButton = ({ variant = 'secondary', label, children, className, type = 'button', title: _ignoredTitle, ...rest }) => (
   <button
     type={type}
     className={cx('ui-icon-btn', `ui-btn--${variant}`, className)}
-    aria-label={label}
-    title={label}
     {...rest}
+    aria-label={label}
+    data-app-tooltip={label || undefined}
   >
     {children}
   </button>

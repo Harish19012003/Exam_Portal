@@ -22,7 +22,7 @@
 }
 
 .tls-trigger:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 1px;
 }
 
@@ -65,7 +65,7 @@
   font-size: 0.8rem;
   border-radius: 999px;
   background: rgba(92, 67, 250, 0.1);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .tls-chip-x {
@@ -171,7 +171,7 @@
 
 .tls-clear,
 .tls-more {
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-weight: 600;
 }
 

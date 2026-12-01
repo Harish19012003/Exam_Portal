@@ -1313,7 +1313,7 @@ input:checked + .slider:before {
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 1.5px solid var(--border-color, #cbd5e1);
+  border: 1.5px solid var(--border-color, #e5e7eb);
   border-radius: 6px;
   background: transparent;
   cursor: pointer;
