@@ -20,6 +20,7 @@ import { TablesPage } from '../pages/TablesPage';
 import { ExamDayPage } from '../pages/ExamDayPage';
 import { ExamSubRoute, ExamIndexRedirect } from '../pages/ExamSubPage';
 import { VendorsPage } from '../pages/VendorsPage';
+import { ConsigneesPage } from '../pages/ConsigneesPage';
 import { DeviceMasterIndexRedirect, DeviceMasterSubRoute } from '../pages/DeviceMasterSubPage';
 import { SeqViewPage } from '../pages/SeqViewPage';
 import { ProfilePage } from '../pages/ProfilePage';
@@ -128,6 +129,10 @@ const appRoutes = [
             element: <PageGate page="vendors"><VendorsPage /></PageGate>,
           },
           {
+            path: '/consignees',
+            element: <PageGate page="consignees"><ConsigneesPage /></PageGate>,
+          },
+          {
             path: '/seq-view',
             element: <PageGate page="seq_view"><SeqViewPage /></PageGate>,
           },
@@ -163,6 +168,10 @@ const appRoutes = [
       {
         path: '/dashboard/vendors',
         element: <Navigate to="/vendors" replace />,
+      },
+      {
+        path: '/dashboard/consignees',
+        element: <Navigate to="/consignees" replace />,
       },
       {
         path: '/dashboard/users',

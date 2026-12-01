@@ -1,8 +1,11 @@
 import { deviceRepository } from './device.repository.js';
 import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeDevice, getCustomFields, pickCustomValues } from './device-fields.service.js';
+
+const SEQUENCE_SCOPE = 'devices';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
@@ -33,7 +36,7 @@ const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
     throw error instanceof AppError ? validationError(`${prefix}${error.message}`) : error;
   }
   if (!partial) {
-    const missing = fields.find((f) => f.required && isBlank(values[f.key]));
+    const missing = fields.find((f) => f.required && !isSequenceField(f) && isBlank(values[f.key]));
     if (missing) throw validationError(`${prefix}${missing.label} is required`);
   }
   return values;
@@ -59,7 +62,8 @@ export async function createDevice(input, examId) {
   const fields = await getCustomFields();
   requireFields(fields);
   const scopedExamId = toExamId(examId);
-  const values = prepare(fields, input);
+  let values = prepare(fields, input);
+  values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
   assertUniqueValues(fields, values, await deviceRepository.findByExamId(scopedExamId));
   const id = await deviceRepository.create({ ...values, exam_id: scopedExamId });
   return getDeviceById(id);
@@ -70,7 +74,8 @@ export async function updateDevice(id, input, version) {
   const deviceId = toId(id);
   const existing = await deviceRepository.findById(deviceId);
   if (!existing) throw new AppError('Device not found', 404, ERROR_CODES.NOT_FOUND);
-  const values = prepare(fields, input, { partial: true });
+  let values = prepare(fields, input, { partial: true });
+  values = stripSequenceKeys(fields, values);
   const scopeId = String(existing.exam_id || '').trim();
   const siblings = scopeId ? await deviceRepository.findByExamId(scopeId) : [];
   assertUniqueValues(fields, values, siblings, { excludeId: deviceId });
@@ -91,7 +96,8 @@ export async function importDevices(rows, examId, { ignoreExisting = false } = {
   const scopedExamId = toExamId(examId);
   if (!Array.isArray(rows) || !rows.length) throw validationError('No rows to import');
 
-  const prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
   assertUniqueBatch(fields, prepared, await deviceRepository.findByExamId(scopedExamId), { ignoreExisting });
   const stamped = prepared.map((row) => ({ ...row, exam_id: scopedExamId }));
   const count = await deviceRepository.createMany(stamped);

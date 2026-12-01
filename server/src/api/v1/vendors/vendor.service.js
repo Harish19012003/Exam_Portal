@@ -1,8 +1,11 @@
 import { vendorRepository } from './vendor.repository.js';
 import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeVendor, getCustomFields, pickCustomValues } from './vendor-fields.service.js';
+
+const SEQUENCE_SCOPE = 'vendors';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
@@ -26,7 +29,7 @@ const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
     throw error instanceof AppError ? validationError(`${prefix}${error.message}`) : error;
   }
   if (!partial) {
-    const missing = fields.find((f) => f.required && isBlank(values[f.key]));
+    const missing = fields.find((f) => f.required && !isSequenceField(f) && isBlank(values[f.key]));
     if (missing) throw validationError(`${prefix}${missing.label} is required`);
   }
   return values;
@@ -50,7 +53,8 @@ export async function getVendorById(id) {
 export async function createVendor(input) {
   const fields = await getCustomFields();
   requireFields(fields);
-  const values = prepare(fields, input);
+  let values = prepare(fields, input);
+  values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
   assertUniqueValues(fields, values, await vendorRepository.findAll());
   const id = await vendorRepository.create(values);
   return getVendorById(id);
@@ -59,7 +63,8 @@ export async function createVendor(input) {
 export async function updateVendor(id, input, version) {
   const fields = await getCustomFields();
   const vendorId = toId(id);
-  const values = prepare(fields, input, { partial: true });
+  let values = prepare(fields, input, { partial: true });
+  values = stripSequenceKeys(fields, values);
   assertUniqueValues(fields, values, await vendorRepository.findAll(), { excludeId: vendorId });
   await vendorRepository.update(vendorId, values, version);
   return getVendorById(vendorId);
@@ -77,7 +82,8 @@ export async function importVendors(rows, { ignoreExisting = false } = {}) {
   requireFields(fields);
   if (!Array.isArray(rows) || !rows.length) throw validationError('No rows to import');
 
-  const prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
   assertUniqueBatch(fields, prepared, await vendorRepository.findAll(), { ignoreExisting });
   const count = await vendorRepository.createMany(prepared);
   return { success: true, count };

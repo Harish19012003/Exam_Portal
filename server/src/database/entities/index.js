@@ -7,6 +7,8 @@ import { ExamCallingRowSchema } from './ExamCallingRow.js';
 import { ExamLinkSchema } from './ExamLink.js';
 import { VendorSchema } from './Vendor.js';
 import { VendorMetaSchema } from './VendorMeta.js';
+import { ConsigneeSchema } from './Consignee.js';
+import { ConsigneeMetaSchema } from './ConsigneeMeta.js';
 import { DeviceSchema } from './Device.js';
 import { DeviceMetaSchema } from './DeviceMeta.js';
 import { CenterCsrMatchingSchema } from './CenterCsrMatching.js';
@@ -37,6 +39,8 @@ export const entities = [
   ExamLinkSchema,
   VendorSchema,
   VendorMetaSchema,
+  ConsigneeSchema,
+  ConsigneeMetaSchema,
   DeviceSchema,
   DeviceMetaSchema,
   CenterCsrMatchingSchema,
@@ -67,6 +71,8 @@ export { ExamCallingRow } from './ExamCallingRow.js';
 export { ExamLink } from './ExamLink.js';
 export { Vendor } from './Vendor.js';
 export { VendorMeta } from './VendorMeta.js';
+export { Consignee } from './Consignee.js';
+export { ConsigneeMeta } from './ConsigneeMeta.js';
 export { Device } from './Device.js';
 export { DeviceMeta } from './DeviceMeta.js';
 export { CenterCsrMatching } from './CenterCsrMatching.js';

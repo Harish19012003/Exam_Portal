@@ -37,6 +37,11 @@ export const queryKeys = {
     list: () => [...queryKeys.vendors.all, 'list'],
     config: () => [...queryKeys.vendors.all, 'config'],
   },
+  consignees: {
+    all: ['consignees'],
+    list: () => [...queryKeys.consignees.all, 'list'],
+    config: () => [...queryKeys.consignees.all, 'config'],
+  },
   exams: {
     all: ['exams'],
     list: () => [...queryKeys.exams.all, 'list'],

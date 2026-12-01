@@ -52,6 +52,8 @@ import {
   UNIQUE_FIELD_TYPES,
   emptyFieldForm,
   emptyPhoneValidation,
+  emptySequenceConfig,
+  normalizeSequenceConfig,
   isValidRegexPattern,
   slugifyKey,
   normalizeFieldKey,
@@ -517,6 +519,11 @@ export const ExamFieldBuilder = ({
     }
     if (isLinkedField(field)) parts.push(`from ${field.linkedFrom.fieldKey}.${field.linkedFrom.column}`);
     if (field.dataType === 'fromExam' && field.examFieldKey) parts.push(`exam.${field.examFieldKey}`);
+    if (field.dataType === 'sequence' && field.sequence) {
+      const seq = normalizeSequenceConfig(field.sequence);
+      const sample = `${seq.prefix}${String(seq.next).padStart(seq.padLength, '0')}`;
+      parts.push(`next ${sample}`);
+    }
     if (field.dataType === 'lookup' && field.lookupFrom) {
       parts.push(`lookup · ${field.lookupFrom.view}.${field.lookupFrom.column}`);
     }
@@ -732,6 +739,8 @@ export const ExamFieldBuilder = ({
       ...emptyFieldForm(),
       dataType,
       allowMultiple: dataType === 'multiselect',
+      sequence: emptySequenceConfig(),
+      ...(dataType === 'sequence' ? { unique: true, required: false, autoFill: 'none' } : {}),
     });
     setError('');
     setTypesOpen(false);
@@ -747,7 +756,7 @@ export const ExamFieldBuilder = ({
       keyTouched: true,
       dataType: field.dataType,
       required: Boolean(field.required),
-      unique: Boolean(field.unique),
+      unique: Boolean(field.unique) || field.dataType === 'sequence',
       optionsText: (field.options || []).join('\n'),
       formula: field.formula || '',
       autoFill: field.autoFill || 'none',
@@ -777,6 +786,7 @@ export const ExamFieldBuilder = ({
         pattern: phoneVal.pattern || '',
         message: phoneVal.message || '',
       },
+      sequence: normalizeSequenceConfig(field.sequence || emptySequenceConfig()),
     });
     setError('');
     setEditorOpen(true);
@@ -1057,6 +1067,11 @@ export const ExamFieldBuilder = ({
       if (!optionList.includes(defaultValue)) defaultValue = '';
     }
 
+    const isSequence = form.dataType === 'sequence';
+    const sequence = isSequence
+      ? normalizeSequenceConfig(form.sequence || emptySequenceConfig())
+      : undefined;
+
     const payload = {
       label,
       key,
@@ -1064,6 +1079,7 @@ export const ExamFieldBuilder = ({
       required:
         form.dataType === 'linked' ||
           form.dataType === 'fromExam' ||
+          isSequence ||
           (form.autoFill && form.autoFill !== 'none')
           ? false
           : form.required,
@@ -1074,7 +1090,13 @@ export const ExamFieldBuilder = ({
         DATE_LINK_TYPES.has(form.dataType) && (form.scheduleRole === 'start' || form.scheduleRole === 'end')
           ? form.scheduleRole
           : undefined,
-      ...(allowUnique ? { unique: UNIQUE_FIELD_TYPES.has(form.dataType) && Boolean(form.unique) } : {}),
+      ...(allowUnique
+        ? {
+            unique: isSequence
+              ? true
+              : UNIQUE_FIELD_TYPES.has(form.dataType) && Boolean(form.unique),
+          }
+        : {}),
       options: optionsSource === 'manual' ? options : [],
       optionsSource,
       configListId: optionsSource === 'config' ? form.configListId : '',
@@ -1091,7 +1113,7 @@ export const ExamFieldBuilder = ({
       allowMultiple,
       formula: needsFormula ? form.formula.trim() : undefined,
       summary: form.dataType === 'summary' ? existing?.summary : undefined,
-      autoFill: form.autoFill || 'none',
+      autoFill: isSequence ? 'none' : form.autoFill || 'none',
       layout: form.layout || 'full',
       sameAsFieldKey: canLinkDate ? form.sameAsFieldKey || '' : '',
       sameAsDefaultOn: canLinkDate ? form.sameAsDefaultOn !== false : true,
@@ -1099,6 +1121,7 @@ export const ExamFieldBuilder = ({
         ? { defaultValue: allowMultiple ? [defaultValue] : defaultValue }
         : { defaultValue: undefined }),
       ...(phoneValidation ? { phoneValidation } : { phoneValidation: undefined }),
+      ...(sequence ? { sequence } : { sequence: undefined }),
     };
 
     const savedField = isEditing
@@ -1286,6 +1309,14 @@ export const ExamFieldBuilder = ({
                   : next === 'dropdown' || next === 'status'
                     ? false
                     : p.allowMultiple,
+              ...(next === 'sequence'
+                ? {
+                    sequence: normalizeSequenceConfig(p.sequence || emptySequenceConfig()),
+                    unique: true,
+                    required: false,
+                    autoFill: 'none',
+                  }
+                : {}),
               sameAsFieldKey: DATE_LINK_TYPES.has(next) ? p.sameAsFieldKey : '',
               phoneValidation:
                 next === 'phone'
@@ -1433,8 +1464,123 @@ export const ExamFieldBuilder = ({
           </div>
         )}
 
+        {form.dataType === 'sequence' ? (
+          <div className="exams-sequence-block">
+            <div className="exams-sequence-preview" aria-live="polite">
+              <span className="exams-sequence-preview-label">Next code</span>
+              <code className="exams-sequence-preview-code">
+                {String(form.sequence?.prefix || '')}
+                {String(Number(form.sequence?.next) || 0).padStart(
+                  Math.max(1, Number(form.sequence?.padLength) || 4),
+                  '0',
+                )}
+              </code>
+              <span className="exams-sequence-preview-hint">Assigned on create · locked afterward</span>
+            </div>
+
+            <div className="exams-form-group">
+              <label htmlFor={`${formId}-seq-prefix`}>Prefix</label>
+              <input
+                id={`${formId}-seq-prefix`}
+                type="text"
+                value={form.sequence?.prefix ?? ''}
+                maxLength={32}
+                placeholder="CC"
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    sequence: { ...(p.sequence || emptySequenceConfig()), prefix: e.target.value },
+                  }))
+                }
+              />
+            </div>
+
+            <div className="exams-form-row exams-sequence-grid">
+              <div className="exams-form-group">
+                <label htmlFor={`${formId}-seq-start`}>Start at</label>
+                <input
+                  id={`${formId}-seq-start`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={form.sequence?.startAt ?? 1001}
+                  onChange={(e) => {
+                    const startAt = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                    setForm((p) => ({
+                      ...p,
+                      sequence: {
+                        ...(p.sequence || emptySequenceConfig()),
+                        startAt,
+                      },
+                    }));
+                  }}
+                />
+              </div>
+              <div className="exams-form-group">
+                <label htmlFor={`${formId}-seq-pad`}>Digits</label>
+                <input
+                  id={`${formId}-seq-pad`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={12}
+                  value={form.sequence?.padLength ?? 4}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      sequence: {
+                        ...(p.sequence || emptySequenceConfig()),
+                        padLength: Math.min(12, Math.max(1, Math.floor(Number(e.target.value) || 4))),
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <div className="exams-form-group">
+                <label htmlFor={`${formId}-seq-next`}>Next number</label>
+                <input
+                  id={`${formId}-seq-next`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={form.sequence?.next ?? 1001}
+                  onChange={(e) =>
+                    setForm((p) => ({
+                      ...p,
+                      sequence: {
+                        ...(p.sequence || emptySequenceConfig()),
+                        next: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                      },
+                    }))
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="exams-sequence-actions">
+              <button
+                type="button"
+                className="exams-btn secondary compact"
+                onClick={() =>
+                  setForm((p) => {
+                    const seq = p.sequence || emptySequenceConfig();
+                    return { ...p, sequence: { ...seq, next: seq.startAt } };
+                  })
+                }
+              >
+                Reset next to start
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {/* Auto-fill is a create-form option — not used by Field presets (page mode). */}
-        {!isPage && form.dataType !== 'linked' && form.dataType !== 'fromExam' ? (
+        {!isPage &&
+        form.dataType !== 'linked' &&
+        form.dataType !== 'fromExam' &&
+        form.dataType !== 'sequence' ? (
           <SearchableSelect
             id={`${formId}-autofill`}
             label="Auto-fill"
@@ -1453,7 +1599,8 @@ export const ExamFieldBuilder = ({
 
         {(!form.autoFill || form.autoFill === 'none') &&
           form.dataType !== 'linked' &&
-          form.dataType !== 'fromExam' && (
+          form.dataType !== 'fromExam' &&
+          form.dataType !== 'sequence' && (
             <label className="exams-check-row">
               <input
                 type="checkbox"
@@ -1464,7 +1611,14 @@ export const ExamFieldBuilder = ({
             </label>
           )}
 
-        {allowUnique && UNIQUE_FIELD_TYPES.has(form.dataType) && (
+        {allowUnique && form.dataType === 'sequence' && (
+          <label className="exams-check-row">
+            <input type="checkbox" checked disabled readOnly />
+            <span>Unique (always on for Sequence)</span>
+          </label>
+        )}
+
+        {allowUnique && form.dataType !== 'sequence' && UNIQUE_FIELD_TYPES.has(form.dataType) && (
           <label className="exams-check-row">
             <input
               type="checkbox"

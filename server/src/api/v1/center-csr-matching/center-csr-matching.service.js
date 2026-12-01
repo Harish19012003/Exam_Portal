@@ -1,9 +1,12 @@
 import { centerCsrMatchingRepository } from './center-csr-matching.repository.js';
 import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeRow, getCustomFields, pickCustomValues } from './center-csr-matching-fields.service.js';
 import { enrichRowsWithLookups, stripLookupValues } from './center-csr-lookup.service.js';
+
+const SEQUENCE_SCOPE = 'center_csr_matching';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
@@ -35,7 +38,9 @@ const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
     throw error instanceof AppError ? validationError(`${prefix}${error.message}`) : error;
   }
   if (!partial) {
-    const missing = writableFields(fields).find((f) => f.required && isBlank(values[f.key]));
+    const missing = writableFields(fields).find(
+      (f) => f.required && !isSequenceField(f) && isBlank(values[f.key]),
+    );
     if (missing) throw validationError(`${prefix}${missing.label} is required`);
   }
   return values;
@@ -71,7 +76,8 @@ export async function createRow(input, examId) {
   const fields = await getCustomFields();
   requireFields(fields);
   const scopedExamId = toExamId(examId);
-  const values = prepare(fields, input);
+  let values = prepare(fields, input);
+  values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
   assertUniqueValues(fields, values, await centerCsrMatchingRepository.findByExamId(scopedExamId));
   const id = await centerCsrMatchingRepository.create({ ...values, exam_id: scopedExamId });
   return getRowById(id);
@@ -82,7 +88,8 @@ export async function updateRow(id, input, version) {
   const rowId = toId(id);
   const existing = await centerCsrMatchingRepository.findById(rowId);
   if (!existing) throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
-  const values = prepare(fields, input, { partial: true });
+  let values = prepare(fields, input, { partial: true });
+  values = stripSequenceKeys(fields, values);
   const scopeId = String(existing.exam_id || '').trim();
   const siblings = scopeId
     ? await centerCsrMatchingRepository.findByExamId(scopeId)
@@ -110,7 +117,8 @@ export async function importRows(rows, examId, { ignoreExisting = false } = {}) 
   const scopedExamId = toExamId(examId);
   if (!Array.isArray(rows) || !rows.length) throw validationError('No rows to import');
 
-  const prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
   assertUniqueBatch(
     fields,
     prepared,

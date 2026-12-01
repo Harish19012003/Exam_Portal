@@ -24,6 +24,8 @@ import {
   GraduationCap,
   Database,
   DatabaseZap,
+  Package,
+  PackageOpen,
   ShieldCheck,
   TableProperties,
   Table2,
@@ -45,6 +47,7 @@ import {
   Settings2,
   Zap,
   MapPin,
+  BookUser,
   ClipboardList,
   CalendarClock,
   PhoneCall,
@@ -66,6 +69,7 @@ import './ExamSidebar.css';
 /** Shown under "Exams" while an exam is open. */
 const EXAM_SUB_ITEMS = [
   { tab: 'center-list', label: 'Center list', icon: MapPin },
+  { tab: 'bio-address', label: 'Bio Address', icon: BookUser },
   { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound },
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
@@ -81,7 +85,7 @@ const DM_REPORT_VIEWS = DEVICE_MASTER_VIEWS.filter((v) => !DM_PINNED_TABS.includ
 const DM_REPORTS_OPEN_KEY = 'xs:dmReportsOpen';
 
 // Top-level pages whose inner tab/section is restored when re-opened from the sidebar.
-const REMEMBERED_PATHS = ['/settings', '/vendors', '/device-master', '/seq-view', '/tables'];
+const REMEMBERED_PATHS = ['/settings', '/vendors', '/consignees', '/device-master', '/seq-view', '/tables'];
 const DEFAULT_DEVICE_MASTER_PATH = deviceMasterPath(DEFAULT_DEVICE_MASTER_VIEW);
 
 const NAV_ITEMS = [
@@ -113,6 +117,13 @@ const NAV_ITEMS = [
     label: 'Vendor Data',
     icon: Database,
     activeIcon: DatabaseZap,
+  },
+  {
+    to: '/consignees',
+    page: 'consignees',
+    label: 'Consignee DB',
+    icon: Package,
+    activeIcon: PackageOpen,
   },
   {
     to: '/seq-view',
@@ -311,6 +322,9 @@ const DashboardLayoutInner = () => {
     }
     if (path === '/dashboard/vendors' || path === '/vendors') {
       return { label: 'Vendor Data', icon: DatabaseZap };
+    }
+    if (path === '/dashboard/consignees' || path === '/consignees') {
+      return { label: 'Consignee DB', icon: PackageOpen };
     }
     if (path === '/seq-view') {
       return { label: 'SeqView', icon: ShieldCheck };

@@ -5,8 +5,11 @@ import { effectiveType } from '../exam-tables/exam-table.repository.js';
 import { decodeCellValue, encodeCellValue } from '../exams/exam.repository.js';
 import { centerCsrMatchingRepository } from './center-csr-matching.repository.js';
 import { assertCanBecomeUnique } from '../shared/unique-fields.js';
+import { mergeLiveSequenceNext, syncSequenceCounters } from '../shared/sequence-fields.js';
 import * as repo from './center-csr-matching-fields.repository.js';
 import { CENTER_CSR_FIXED_KEY_SET, stripFixedFields, withHardcodedFixedFields } from './fixedFields.js';
+
+const SEQUENCE_SCOPE = 'center_csr_matching';
 
 const MAX_FEATURES_BYTES = 200000;
 
@@ -15,7 +18,7 @@ const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALI
 export const getCustomFields = async () => repo.listFields();
 
 export const getConfig = async () => ({
-  fields: await repo.listFields(),
+  fields: await mergeLiveSequenceNext(SEQUENCE_SCOPE, await repo.listFields()),
   features: await repo.getFeatures(),
 });
 
@@ -65,6 +68,7 @@ export const saveConfig = async (body = {}, userId) => {
     }
     try {
       await repo.applyFields(fields);
+      await syncSequenceCounters(SEQUENCE_SCOPE, fields);
     } catch (error) {
       throw validationError(`Could not update Center-CSR-Matching fields: ${error.message}`);
     }
