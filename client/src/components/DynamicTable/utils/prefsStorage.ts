@@ -13,6 +13,8 @@ export interface TablePrefs {
   recentFormatColors?: string[];
   /** Footer totals that differ from the page schema (`null` = removed). Part of the saved layout. */
   columnAggregations?: Record<string, AggregationType | null>;
+  /** Rows-per-page footer control — part of personal/org layout (Save / Discard). */
+  pageSize?: number;
   /**
    * Browser draft only: signature of the SAVED layout this draft was made from. If the saved layout
    * has changed since (e.g. saved from another device), the draft is stale and ignored.
@@ -153,5 +155,7 @@ export function pickLayoutSlice(prefs: Partial<TablePrefs> | null | undefined): 
     slice.columnAggregations = prefs.columnAggregations;
   }
   if (Array.isArray(prefs.conditionalFormats)) slice.conditionalFormats = prefs.conditionalFormats;
+  const pageSize = Number(prefs.pageSize);
+  if (Number.isFinite(pageSize) && pageSize > 0) slice.pageSize = Math.round(pageSize);
   return slice;
 }

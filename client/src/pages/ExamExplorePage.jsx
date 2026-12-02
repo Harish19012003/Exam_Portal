@@ -80,6 +80,7 @@ import {
   fieldsFromPreset,
   mergePresetIntoFields,
 } from './exams/examPresetApi';
+import { resolveExamLayoutTableId } from './exams/examTableLayoutId';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
 import { DateShiftsSelectModal } from './exams/DateShiftsSelectModal';
 import { DateShiftVisibilityBar } from './exams/DateShiftVisibilityBar';
@@ -336,7 +337,14 @@ export const ExamExplorePage = () => {
   fieldsRef.current = fields;
   featuresRef.current = features;
 
-  const layoutTableId = tableInfo ? `exam_table_${tableInfo.id}_${view}_v1` : null;
+  // Shared by service + tab (all Bio-Metric Center lists share one layout). Extra
+  // exam-only columns stay on that exam; missing keys in the shared layout are ignored.
+  // Wait for `exam` so we don't briefly key by per-exam id before service is known.
+  const serviceValue = exam?.values?.service;
+  const layoutTableId =
+    tableInfo && exam
+      ? resolveExamLayoutTableId({ serviceValue, tableId: tableInfo.id, view })
+      : null;
   const {
     layoutReady,
     layoutPrefs: savedLayoutPrefs,
@@ -349,10 +357,23 @@ export const ExamExplorePage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(layoutTableId, { enabled: Boolean(layoutTableId) });
 
+  // Apply saved rows-per-page whenever the shared layout provides one.
+  useEffect(() => {
+    if (!layoutReady || !layoutTableId) return;
+    const n = Number(savedLayoutPrefs?.pageSize);
+    if (!Number.isFinite(n) || n <= 0) return;
+    setRowsPageSize((prev) => (prev === n ? prev : n));
+  }, [layoutReady, layoutTableId, savedLayoutPrefs?.pageSize]);
+
   // Exam Day mirrors Center-list shift hide/show (OP S4 off → hide S4 family on Exam Day).
-  const centerListLayoutTableId = tableInfo
-    ? `exam_table_${tableInfo.id}_${DEFAULT_EXAM_VIEW}_v1`
-    : null;
+  const centerListLayoutTableId =
+    tableInfo && exam
+      ? resolveExamLayoutTableId({
+          serviceValue,
+          tableId: tableInfo.id,
+          view: DEFAULT_EXAM_VIEW,
+        })
+      : null;
   const { layoutPrefs: centerListLayoutPrefs } = useTableLayoutPrefs(centerListLayoutTableId, {
     enabled: Boolean(isExamDayView(view) && centerListLayoutTableId),
   });
@@ -397,7 +418,12 @@ export const ExamExplorePage = () => {
       if (!order.length) return;
 
       const tableId = snap?.table?.id || tableInfo?.id;
-      const tid = tableId ? `exam_table_${tableId}_${view}_v1` : layoutTableId;
+      const tid =
+        resolveExamLayoutTableId({
+          serviceValue: exam?.values?.service ?? serviceValue,
+          tableId,
+          view,
+        }) || layoutTableId;
       if (tid) {
         try {
           localStorage.removeItem(getStorageKey(tid));
@@ -421,7 +447,16 @@ export const ExamExplorePage = () => {
         /* override alone still remounts the table in preset order */
       }
     },
-    [tableInfo?.id, view, layoutTableId, onLayoutPrefsChange, savedLayoutPrefs, presetLayout],
+    [
+      tableInfo?.id,
+      view,
+      layoutTableId,
+      onLayoutPrefsChange,
+      savedLayoutPrefs,
+      presetLayout,
+      exam?.values?.service,
+      serviceValue,
+    ],
   );
 
   const uniqueRowKeys = useMemo(() => {
@@ -1110,8 +1145,9 @@ export const ExamExplorePage = () => {
       if (!result?.ok || !matchedPreset) return;
       const ok = await confirm({
         title: 'Also save to the preset?',
-        message: `Use this table layout for every new exam list that loads the “${matchedPreset.name}” preset?`,
-        tertiary: 'Lists that already have their own saved layout are not changed.',
+        message: `Use this table layout for every exam on “${matchedPreset.name}” (${matchedPreset.serviceValue} · ${viewTitle})?`,
+        tertiary:
+          'Live table layout is already shared across exams of this service on this tab. Saving to the preset also covers lists that still have no personal/org layout.',
         confirmLabel: 'Save to preset',
       });
       if (!ok) return;
@@ -2540,17 +2576,24 @@ export const ExamExplorePage = () => {
   );
 
   if (status === 'loading') {
-    return <div className="exam-explore-page exam-explore-state">Loading {viewTitle.toLowerCase()}…</div>;
+    return (
+      <PageShell className="exams-page exams-page--table exam-explore-page">
+        <PageHeading leading={backButton} title={viewTitle} />
+        <div className="exams-table-panel">
+          <TableSkeleton isDarkMode={isDarkMode} columns={6} rows={14} />
+        </div>
+      </PageShell>
+    );
   }
 
   if (status !== 'ready') {
     return (
-      <div className="exam-explore-page">
-        <PageHeading leading={backButton} />
+      <PageShell className="exams-page exams-page--table exam-explore-page">
+        <PageHeading leading={backButton} title={viewTitle} />
         <div className="exam-explore-panel exam-explore-state" role="alert">
           {status === 'missing' ? 'This exam no longer exists.' : 'Could not load this exam. Please try again.'}
         </div>
-      </div>
+      </PageShell>
     );
   }
 

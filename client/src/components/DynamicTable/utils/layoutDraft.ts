@@ -15,7 +15,11 @@ export interface LayoutSlice {
   /** Footer totals that differ from the page schema. `null` means "removed". */
   columnAggregations?: Record<string, AggregationType | null>;
   conditionalFormats?: ConditionalFormatRule[];
+  /** Rows per page (footer). */
+  pageSize?: number;
 }
+
+export const DEFAULT_LAYOUT_PAGE_SIZE = 15;
 
 type AggColumn = Pick<ColumnConfig, 'key' | 'aggregation'>;
 
@@ -50,6 +54,7 @@ const roundWidths = (widths?: Record<string, number>): Record<string, number> =>
 /** Normalised copy used for comparing and for sending to the server. */
 export function normalizeLayoutSlice(slice: LayoutSlice | null | undefined): LayoutSlice {
   const s = slice || {};
+  const pageSizeRaw = Number(s.pageSize);
   return {
     columnOrder: Array.isArray(s.columnOrder) ? [...s.columnOrder] : [],
     columnVisibility: { ...(s.columnVisibility || {}) },
@@ -57,6 +62,10 @@ export function normalizeLayoutSlice(slice: LayoutSlice | null | undefined): Lay
     density: s.density || '',
     columnAggregations: { ...(s.columnAggregations || {}) },
     conditionalFormats: Array.isArray(s.conditionalFormats) ? s.conditionalFormats : [],
+    pageSize:
+      Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
+        ? Math.round(pageSizeRaw)
+        : DEFAULT_LAYOUT_PAGE_SIZE,
   };
 }
 
@@ -136,6 +145,9 @@ export function summarizeLayoutChanges(current: LayoutSlice, baseline: LayoutSli
   }
   if (a.density !== b.density) {
     labels.push('row density');
+  }
+  if (a.pageSize !== b.pageSize) {
+    labels.push('rows per page');
   }
   if (stableStringify(a.columnAggregations) !== stableStringify(b.columnAggregations)) {
     labels.push('footer totals');

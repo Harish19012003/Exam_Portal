@@ -12,6 +12,7 @@ import {
 /**
  * Load / save DynamicTable layout prefs for any portal table.
  * Pass a stable unique `tableId` per table (e.g. exam_management_v1, vendor_master_data_v3).
+ * Exam explore tabs use `exam_svc_{service}_{view}_v1` so all exams of one service share layout.
  */
 export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const queryClient = useQueryClient();

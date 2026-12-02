@@ -531,18 +531,20 @@ export function DynamicTable({
   }, [baseFeatures, permissionKey]);
 
   // Apply the Feature Builder's default rows per page when it changes (and on first load).
-  // Only the setting itself is watched, so a size picked in the footer sticks until the default changes.
+  // Personal/org saved layout pageSize wins over Feature Builder default.
   const defaultPageSize = Number(activeFeatures.defaultPageSize);
   useEffect(() => {
     if (!(PAGE_SIZE_OPTIONS as readonly number[]).includes(defaultPageSize)) return;
+    if (layoutPrefs?.pageSize) return;
     if (serverPagination) {
       serverPagination.onPageSizeChange(defaultPageSize);
+      state.setPageSize(defaultPageSize);
       return;
     }
     state.setPageSize(defaultPageSize);
     state.setPage(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultPageSize]);
+  }, [defaultPageSize, layoutPrefs?.pageSize]);
 
   useEffect(() => {
     if (!onFeaturesChange || !enableFeatureBuilder) return undefined;
@@ -646,8 +648,14 @@ export function DynamicTable({
 
   const page = serverPagination?.page ?? state.page;
   const pageSize = serverPagination?.pageSize ?? state.pageSize;
+  // Keep layout dirty-tracking in sync when the parent owns paging (exam explore, etc.).
+  const handlePageSizeChange = (size: number) => {
+    state.setPageSize(size);
+    if (serverPagination?.onPageSizeChange) {
+      serverPagination.onPageSizeChange(size);
+    }
+  };
   const handlePageChange = serverPagination?.onPageChange ?? state.setPage;
-  const handlePageSizeChange = serverPagination?.onPageSizeChange ?? state.setPageSize;
   const serverSearchActive = Boolean(serverPagination?.onSearchChange);
   const serverFiltersActive = Boolean(serverPagination?.onFiltersChange);
   const toolbarSearch = serverSearchActive
@@ -1704,6 +1712,7 @@ export function DynamicTable({
                       density: state.density,
                       columnAggregations: diffAggregations(state.columns, resolvedInitialColumns),
                       conditionalFormats: state.conditionalFormats,
+                      pageSize: state.pageSize,
                     }),
                   )
               : undefined
@@ -1719,7 +1728,12 @@ export function DynamicTable({
         layoutSaving={state.layoutSaving}
         layoutError={state.layoutSaveError}
         onSaveLayout={() => void state.saveLayoutChanges()}
-        onDiscardLayout={state.discardLayoutChanges}
+        onDiscardLayout={() => {
+          const restored = state.discardLayoutChanges();
+          if (typeof restored === 'number' && serverPagination?.onPageSizeChange) {
+            serverPagination.onPageSizeChange(restored);
+          }
+        }}
         featuresDirty={featuresDirty}
         featuresSaving={isSavingFeatures}
         onPublishFeatures={

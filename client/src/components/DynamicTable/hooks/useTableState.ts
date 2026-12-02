@@ -18,6 +18,7 @@ import { normalizeConditionalFormatRule } from '../utils/conditionalFormat';
 import {
   applyAggregations,
   diffAggregations,
+  DEFAULT_LAYOUT_PAGE_SIZE,
   layoutSignature,
   summarizeLayoutChanges,
   type LayoutSlice,
@@ -94,6 +95,7 @@ type LayoutSeed = {
   /** Footer totals that differ from the page schema (`null` = removed). */
   columnAggregations: Record<string, AggregationType | null>;
   conditionalFormats: ConditionalFormatRule[];
+  pageSize: number;
 };
 
 const hasKeys = (obj?: Record<string, unknown> | null) =>
@@ -168,6 +170,12 @@ export const resolveLayoutSeed = (
     draftSlice.conditionalFormats ?? layout.conditionalFormats ?? legacy?.conditionalFormats ?? []
   ).map(normalizeConditionalFormatRule);
 
+  const pageSizeRaw = Number(draftSlice.pageSize ?? layout.pageSize);
+  const pageSize =
+    Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
+      ? Math.round(pageSizeRaw)
+      : DEFAULT_LAYOUT_PAGE_SIZE;
+
   // Prefer saved/user widths; fall back to schema / date×shift template width.
   const preferredWidths = preferred.columnWidths || {};
   const columnWidths: Record<string, number> = {};
@@ -190,6 +198,7 @@ export const resolveLayoutSeed = (
     density,
     columnAggregations,
     conditionalFormats,
+    pageSize,
   };
 };
 
@@ -202,6 +211,7 @@ export const seedToSlice = (seed: LayoutSeed, schema: ColumnConfig[]): LayoutSli
   density: seed.density,
   columnAggregations: diffAggregations(applyAggregations(schema, seed.columnAggregations), schema),
   conditionalFormats: seed.conditionalFormats,
+  pageSize: seed.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
 });
 
 const sanitizeRows = (rws: (DataRow | RowData)[]): DataRow[] => {
@@ -284,7 +294,9 @@ export function useTableState(
   const [search, setSearch] = useState('');
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(
+    () => seeds.current.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
+  );
 
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
@@ -394,6 +406,7 @@ export function useTableState(
       lastDateShiftTemplateWidthsRef.current = seen;
     }
     if (seed.density) setDensity(seed.density);
+    if (seed.pageSize > 0) setPageSize(seed.pageSize);
     setSort([]);
     setFilters({});
     setSearch('');
@@ -475,8 +488,9 @@ export function useTableState(
       density,
       columnAggregations: diffAggregations(columns, schemaColumnsRef.current),
       conditionalFormats,
+      pageSize,
     }),
-    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats],
+    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats, pageSize],
   );
   const currentSig = useMemo(() => layoutSignature(currentSlice), [currentSlice]);
   const onLayoutPrefsChangeRef = useRef(onLayoutPrefsChange);
@@ -504,6 +518,7 @@ export function useTableState(
         conditionalFormats,
         recentFormatColors,
         columnAggregations: currentSlice.columnAggregations,
+        pageSize: currentSlice.pageSize,
         baseSig: layoutSignature(pickLayoutSlice(layoutPrefsRef.current)),
       }, tableId);
     }, 200);
@@ -532,13 +547,18 @@ export function useTableState(
     }
   }, [currentSlice, currentSig]);
 
-  /** Throw away unsaved changes and go back to the last saved layout. */
+  /** Throw away unsaved changes and go back to the last saved layout. Returns restored page size. */
   const discardLayoutChanges = useCallback(() => {
     const saved = savedSliceRef.current;
     setColumnOrder(saved.columnOrder || []);
     setColumnVisibility(saved.columnVisibility || {});
     setColumnWidths(saved.columnWidths || {});
     if (saved.density) setDensity(saved.density as Density);
+    const restoredPageSize =
+      typeof saved.pageSize === 'number' && saved.pageSize > 0
+        ? saved.pageSize
+        : DEFAULT_LAYOUT_PAGE_SIZE;
+    setPageSize(restoredPageSize);
     setConditionalFormats(saved.conditionalFormats || []);
     setColumns((prev) => {
       const schemaTotals = new Map(schemaColumnsRef.current.map((c) => [c.key, c.aggregation]));
@@ -546,6 +566,7 @@ export function useTableState(
       return applyAggregations(reset, saved.columnAggregations);
     });
     setLayoutSaveError(null);
+    return restoredPageSize;
   }, []);
 
   // Let the sibling Dynamic* views render composites/formulas built here.

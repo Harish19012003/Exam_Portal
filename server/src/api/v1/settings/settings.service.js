@@ -48,6 +48,13 @@ const normalizeTableLayout = (input) => {
   if (typeof input.density === 'string' && input.density) {
     layout.density = input.density;
   }
+  // Rows-per-page footer control (shared with personal / org layout).
+  {
+    const pageSize = Number(input.pageSize);
+    if (Number.isFinite(pageSize) && pageSize > 0 && pageSize <= 500) {
+      layout.pageSize = Math.round(pageSize);
+    }
+  }
   // Footer totals that differ from the page's defaults. `null` means "removed". An empty object is kept:
   // it says "nothing differs", which is a real saved state.
   if (input.columnAggregations && typeof input.columnAggregations === 'object' && !Array.isArray(input.columnAggregations)) {
