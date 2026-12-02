@@ -3,15 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import {
   fetchTableLayout,
-  saveUserTableLayout,
-  clearUserTableLayout,
   saveOrgTableLayoutDefault,
-  isSuperAdminUser,
+  canSaveSharedTableLayout,
 } from '../api/tableLayoutApi';
 
 /**
- * Load / save DynamicTable layout prefs for any portal table.
- * Pass a stable unique `tableId` per table (e.g. exam_management_v1, vendor_master_data_v3).
+ * Per-table layout prefs (Vendor ≠ Consignee ≠ … — each tableId is isolated).
+ * Load = that table's org default. Save = publish for everyone on THIS table only.
  */
 export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const queryClient = useQueryClient();
@@ -26,7 +24,7 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     [queryClient, tableId],
   );
   const [epoch, setEpoch] = useState(0);
-  const canSaveAsDefault = useMemo(() => isSuperAdminUser(), []);
+  const canSaveShared = useMemo(() => canSaveSharedTableLayout(), []);
 
   const reload = useCallback(async ({ force = true } = {}) => {
     if (!enabled || !tableId) {
@@ -68,56 +66,62 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     };
   }, [reload, queryClient, tableId]);
 
-  // Called when the user clicks Save on the table's unsaved-changes bar. Errors are rethrown so the bar
-  // can say the save failed (the draft stays in the browser) — they used to be swallowed silently.
+  /** Publish shared layout for everyone (admins). */
   const onLayoutPrefsChange = useCallback(
     async (prefs) => {
-      if (!tableId) return null;
-      const result = await saveUserTableLayout(tableId, prefs);
+      if (!tableId || !canSaveShared) return null;
+      const result = await saveOrgTableLayoutDefault(tableId, prefs);
       setBundle(result);
+      setEpoch((n) => n + 1);
       return result;
     },
-    [tableId, setBundle],
+    [tableId, canSaveShared, setBundle],
   );
 
   const onSaveLayoutAsDefault = useCallback(
     async (prefs) => {
       if (!tableId) return { ok: false, message: 'Missing table id' };
+      if (!canSaveShared) return { ok: false, message: 'Only admins can save the shared layout' };
       try {
         const result = await saveOrgTableLayoutDefault(tableId, prefs);
         setBundle(result);
-        return { ok: true, message: 'Default table layout saved for all users', result };
+        setEpoch((n) => n + 1);
+        return { ok: true, message: 'Table layout saved for all users', result };
       } catch {
-        return { ok: false, message: 'Could not save default table layout' };
+        return { ok: false, message: 'Could not save shared table layout' };
       }
     },
-    [tableId, setBundle],
+    [tableId, canSaveShared, setBundle],
   );
 
-  const onResetLayoutToDefault = useCallback(async () => {
-    if (!tableId) return { ok: false, message: 'Missing table id' };
-    try {
-      const result = await clearUserTableLayout(tableId);
-      setBundle(result);
-      setEpoch((n) => n + 1);
-      return { ok: true, message: 'Reset to default table layout', result };
-    } catch {
-      return { ok: false, message: 'Could not reset table layout' };
-    }
-  }, [tableId, setBundle]);
+  const layoutPrefs = useMemo(() => {
+    const layout = bundle?.layout;
+    const org = bundle?.orgDefault;
+    if (!layout && !org) return null;
+    if (!layout) return org;
+    if (!org) return layout;
+    // Prefer layout fields, but keep org pageSize when layout omitted it
+    // (otherwise rows fetch at feature default 20, then again at layout 100).
+    return {
+      ...org,
+      ...layout,
+      pageSize: layout.pageSize ?? org.pageSize,
+    };
+  }, [bundle]);
 
   return {
     tableId,
     layoutReady: ready,
-    layoutPrefs: bundle?.layout || null,
-    hasUserLayoutOverride: Boolean(bundle?.hasUserOverride),
-    hasOrgDefault: Boolean(bundle?.hasOrgDefault),
+    layoutPrefs,
+    hasUserLayoutOverride: false,
+    hasOrgDefault: Boolean(bundle?.hasOrgDefault || bundle?.orgDefault),
     layoutSource: bundle?.source || 'none',
     layoutEpoch: epoch,
-    canSaveLayoutAsDefault: canSaveAsDefault,
-    onLayoutPrefsChange,
-    onSaveLayoutAsDefault: canSaveAsDefault ? onSaveLayoutAsDefault : undefined,
-    onResetLayoutToDefault: bundle?.hasUserOverride ? onResetLayoutToDefault : undefined,
+    canSaveLayoutAsDefault: canSaveShared,
+    // Only admins get Save / dirty bar — everyone else just sees the shared layout.
+    onLayoutPrefsChange: canSaveShared ? onLayoutPrefsChange : undefined,
+    onSaveLayoutAsDefault: canSaveShared ? onSaveLayoutAsDefault : undefined,
+    onResetLayoutToDefault: undefined,
     reloadLayout: reload,
   };
 }

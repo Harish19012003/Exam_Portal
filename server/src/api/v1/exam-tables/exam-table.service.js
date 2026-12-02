@@ -25,8 +25,16 @@ import {
 import * as repo from './exam-table.repository.js';
 import * as callingRepo from './exam-calling.repository.js';
 import * as presetRepo from '../exam-presets/exam-preset.repository.js';
-import { hasActiveQuery, rowMatchesQuery } from './rowFilterMatch.js';
+import {
+  buildValuesMongoMatch,
+  combineMongoMatch,
+  hasActiveQuery,
+  rowMatchesQuery,
+  safeSearchKeysFromFields,
+} from './rowFilterMatch.js';
 import { normalizeSequenceField } from '../shared/sequence-fields.js';
+import { getEm } from '../../../database/connection.js';
+import { ExamCallingRow, ExamRow } from '../../../database/entities/index.js';
 
 const MAX_FIELDS = 100;
 const MAX_FEATURES_BYTES = 200000;
@@ -66,7 +74,7 @@ const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
       hasFeatures: Boolean(cfg?.features),
     };
   });
-  const fields = await repo.listFields(table.id, viewKey);
+  const fields = repo.fieldsForViewFromTableSnapshot(table, viewKey);
   const features = configs[viewKey]?.features ?? (viewKey === DEFAULT_EXAM_VIEW ? table.features : null);
   return {
     exists: true,
@@ -83,7 +91,7 @@ export const getTable = (examId, view) => withMeta(() => snapshot(examId, view))
 export const listAllFields = (examId) =>
   withMeta(async () => {
     const table = await requireTable(examId);
-    return repo.listAllFields(table.id);
+    return repo.allFieldsFromTableSnapshot(table);
   });
 
 /** Copy a preset's fields (and features) into one tab's config. */
@@ -347,13 +355,18 @@ export const cleanRowValues = (fields, input) => {
 
 const tableAndAllFields = async (examId) => {
   const table = await requireTable(examId);
-  return { table, fields: await repo.listAllFields(table.id) };
+  return { table, fields: repo.allFieldsFromTableSnapshot(table) };
 };
 
 const tableAndViewFields = async (examId, view) => {
   const viewKey = normalizeView(view);
   const table = await requireTable(examId);
-  return { table, view: viewKey, fields: await repo.listFields(table.id, viewKey), allFields: await repo.listAllFields(table.id) };
+  return {
+    table,
+    view: viewKey,
+    fields: repo.fieldsForViewFromTableSnapshot(table, viewKey),
+    allFields: repo.allFieldsFromTableSnapshot(table),
+  };
 };
 
 const assertUniqueCenterCode = async (tableId, allFields, values, excludeRowId = null, view = DEFAULT_EXAM_VIEW) => {
@@ -404,22 +417,67 @@ const assertUniqueCenterDate = async (tableId, fields, values, excludeRowId = nu
 export const listRows = (examId, options = {}) =>
   withMeta(async () => {
     const viewKey = normalizeView(options.view);
-    const { fields } = await tableAndAllFields(examId);
+    const { table, fields } = await tableAndAllFields(examId);
     const includeHidden =
       options.includeHidden === true ||
       options.includeHidden === 1 ||
       options.includeHidden === '1' ||
       String(options.includeHidden || '').toLowerCase() === 'true';
 
+    const slimForRaw = String(options.slimForView || '').trim();
+    const slimFor = slimForRaw && isExamViewKey(slimForRaw) ? slimForRaw : '';
+
     if (isOperatorGuardCallingView(viewKey)) {
-      return callingRepo.listRows(examId, fields, {
+      let callingFields = fields;
+      let valueKeepKeys = null;
+      if (slimFor === OPERATOR_GUARD_CALLING_VIEW || isOperatorGuardCallingView(slimFor)) {
+        callingFields = await repo.listFields(table.id, OPERATOR_GUARD_CALLING_VIEW);
+        valueKeepKeys = new Set([
+          CENTER_CODE_KEY,
+          ...CALLING_SYSTEM_KEYS,
+          ...callingFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+        ]);
+      }
+      const result = await callingRepo.listRows(examId, callingFields, {
         ...options,
         ...(includeHidden ? {} : { excludeCallingHidden: true }),
+        ...(valueKeepKeys ? { valueKeepKeys } : {}),
       });
+      return { ...result, fields };
     }
 
-    const table = await requireTable(examId);
-    return repo.listRows(table.id, fields, { ...options, view: viewKey });
+    // Slim list responses to the open tab’s columns (live view_configs).
+    // Field add/remove on any tab is picked up on the next request.
+    let valueKeepKeys = null;
+    let valueSlimExtras = null;
+    let decodeFields = fields;
+    if (slimFor) {
+      const slimFields = await repo.listFields(table.id, slimFor);
+      valueKeepKeys = new Set([
+        CENTER_CODE_KEY,
+        ...slimFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+      ]);
+      if (slimFor === EXAM_DAY_VIEW) {
+        valueKeepKeys.add(EXAM_DAY_META_KEY);
+        valueSlimExtras = { includeDateShiftKeys: true, includeExamDayMeta: true };
+      } else if (slimFor === DEFAULT_EXAM_VIEW) {
+        valueSlimExtras = { includeDateShiftKeys: true };
+      }
+      const byKey = new Map((fields || []).map((f) => [f.key, f]));
+      (slimFields || []).forEach((f) => {
+        if (f?.key) byKey.set(f.key, f);
+      });
+      decodeFields = [...byKey.values()];
+    }
+
+    const result = await repo.listRows(table.id, decodeFields, {
+      ...options,
+      view: viewKey,
+      examId: table.examId || examId,
+      ...(valueKeepKeys ? { valueKeepKeys } : {}),
+      ...(valueSlimExtras ? { valueSlimExtras } : {}),
+    });
+    return { ...result, fields };
   });
 
 export const getRow = (examId, rowId) =>
@@ -571,9 +629,29 @@ export const createRows = (examId, body, userId) =>
     }
 
     const created = valid.length
-      ? await repo.insertRows(table.id, writable, valid, userId, { view: viewKey })
+      ? valid.length > 200
+        ? await repo.insertRowsChunked(table.id, writable, valid, userId, { view: viewKey })
+        : await repo.insertRows(table.id, writable, valid, userId, { view: viewKey })
       : 0;
     return { created, failures };
+  });
+
+/** Slim id→matchKey index for CSV Update / Upsert (no full row download). */
+export const listMatchKeyIndex = (examId, fieldKey, view) =>
+  withMeta(async () => {
+    const viewKey = normalizeView(view);
+    const table = await requireTable(examId);
+    if (isOperatorGuardCallingView(viewKey)) {
+      const key = String(fieldKey || '').trim();
+      if (!key) return [];
+      const em = getEm();
+      const docs = await em.aggregate(ExamCallingRow, [
+        { $match: { exam_id: String(examId) } },
+        { $project: { id: 1, value: `$values.${key}` } },
+      ]);
+      return (docs || []).map((d) => ({ id: String(d.id ?? d._id), value: d.value }));
+    }
+    return repo.listMatchKeyIndex(table.id, fieldKey, { examId, view: viewKey });
   });
 
 export const updateRow = (examId, rowId, body, userId) =>
@@ -638,20 +716,40 @@ export const bulkUpdateRows = (examId, body, userId) =>
 
     let targetIds = all ? null : ids;
     if (isOperatorGuardCallingView(viewKey)) {
-      const listed = await callingRepo.listAllLite(examId, fields);
       if (useFilter) {
-        targetIds = listed
-          .filter((row) => rowMatchesQuery(row.values, filterQuery))
-          .map((row) => row.id);
+        const q = {
+          ...filterQuery,
+          searchKeys:
+            filterQuery.searchKeys?.length
+              ? filterQuery.searchKeys
+              : safeSearchKeysFromFields(fields),
+        };
+        const mongoExtra = buildValuesMongoMatch(q);
+        if (mongoExtra != null) {
+          const em = getEm();
+          const docs = await em.aggregate(ExamCallingRow, [
+            { $match: combineMongoMatch({ exam_id: String(examId) }, mongoExtra) },
+            { $project: { id: 1 } },
+          ]);
+          targetIds = (docs || []).map((d) => String(d.id ?? d._id));
+        } else {
+          const listed = await callingRepo.listAllLite(examId, fields);
+          targetIds = listed
+            .filter((row) => rowMatchesQuery(row.values, filterQuery))
+            .map((row) => row.id);
+        }
         if (!targetIds.length) return { updated: 0, all: false, filtered: true, ids: [] };
       } else if (all) {
-        targetIds = listed.map((row) => row.id);
+        // Ids only — no full values hydrate for mass edit.
+        const em = getEm();
+        const docs = await em.aggregate(ExamCallingRow, [
+          { $match: { exam_id: String(examId) } },
+          { $project: { id: 1 } },
+        ]);
+        targetIds = (docs || []).map((d) => String(d.id ?? d._id));
         if (!targetIds.length) return { updated: 0, all: true, filtered: false, ids: [] };
       }
-      const patches = (targetIds || []).map((id) => {
-        const row = listed.find((r) => String(r.id) === String(id));
-        return { id, values: { ...(row?.values || {}), ...cleaned } };
-      });
+      const patches = (targetIds || []).map((id) => ({ id, values: cleaned }));
       const updated = await callingRepo.updateRowsIndividual(
         examId,
         writableFields,
@@ -666,22 +764,39 @@ export const bulkUpdateRows = (examId, body, userId) =>
       };
     }
 
-    if (useFilter || all) {
-      // Scope mass-edit to this tab’s row set (Exam Day vs shared centers).
-      const listed = await repo.listRowValues(table.id, fields, { view: viewKey });
-      if (useFilter) {
+    if (useFilter) {
+      const q = {
+        ...filterQuery,
+        searchKeys:
+          filterQuery.searchKeys?.length
+            ? filterQuery.searchKeys
+            : safeSearchKeysFromFields(fields),
+      };
+      const mongoExtra = buildValuesMongoMatch(q);
+      if (mongoExtra != null) {
+        const em = getEm();
+        const docs = await em.aggregate(ExamRow, [
+          {
+            $match: combineMongoMatch(
+              { exam_id: String(examId), ...repo.rowViewMatch(viewKey) },
+              mongoExtra,
+            ),
+          },
+          { $project: { id: 1 } },
+        ]);
+        targetIds = (docs || []).map((d) => String(d.id ?? d._id));
+      } else {
+        const listed = await repo.listRowValues(table.id, fields, { view: viewKey });
         targetIds = listed
           .filter((row) => rowMatchesQuery(row.values, filterQuery))
           .map((row) => row.id);
-        if (!targetIds.length) {
-          return { updated: 0, all: false, filtered: true, ids: [] };
-        }
-      } else if (all) {
-        targetIds = listed.map((row) => row.id);
-        if (!targetIds.length) {
-          return { updated: 0, all: true, filtered: false, ids: [] };
-        }
       }
+      if (!targetIds.length) {
+        return { updated: 0, all: false, filtered: true, ids: [] };
+      }
+    } else if (all) {
+      // Native updateMany on the whole exam — no id listing.
+      targetIds = null;
     }
 
     const updated = await repo.updateRowsBulk(

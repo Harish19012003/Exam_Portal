@@ -1,5 +1,5 @@
 import { deviceRepository } from './device.repository.js';
-import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { assertUniqueBatch, assertUniqueValues, uniqueFields } from '../shared/unique-fields.js';
 import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
@@ -64,7 +64,13 @@ export async function createDevice(input, examId) {
   const scopedExamId = toExamId(examId);
   let values = prepare(fields, input);
   values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
-  assertUniqueValues(fields, values, await deviceRepository.findByExamId(scopedExamId));
+  {
+    const uniq = uniqueFields(fields).map((f) => f.key);
+    const siblings = uniq.length
+      ? await deviceRepository.listUniqueFieldSlice(scopedExamId, uniq)
+      : [];
+    assertUniqueValues(fields, values, siblings);
+  }
   const id = await deviceRepository.create({ ...values, exam_id: scopedExamId });
   return getDeviceById(id);
 }
@@ -77,8 +83,12 @@ export async function updateDevice(id, input, version) {
   let values = prepare(fields, input, { partial: true });
   values = stripSequenceKeys(fields, values);
   const scopeId = String(existing.exam_id || '').trim();
-  const siblings = scopeId ? await deviceRepository.findByExamId(scopeId) : [];
-  assertUniqueValues(fields, values, siblings, { excludeId: deviceId });
+  {
+    const uniq = uniqueFields(fields).map((f) => f.key);
+    const siblings =
+      scopeId && uniq.length ? await deviceRepository.listUniqueFieldSlice(scopeId, uniq) : [];
+    assertUniqueValues(fields, values, siblings, { excludeId: deviceId });
+  }
   await deviceRepository.update(deviceId, values, version);
   return getDeviceById(deviceId);
 }
@@ -98,7 +108,14 @@ export async function importDevices(rows, examId, { ignoreExisting = false } = {
 
   let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
   prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
-  assertUniqueBatch(fields, prepared, await deviceRepository.findByExamId(scopedExamId), { ignoreExisting });
+  {
+    const uniq = uniqueFields(fields).map((f) => f.key);
+    const existing =
+      !ignoreExisting && uniq.length
+        ? await deviceRepository.listUniqueFieldSlice(scopedExamId, uniq)
+        : [];
+    assertUniqueBatch(fields, prepared, existing, { ignoreExisting });
+  }
   const stamped = prepared.map((row) => ({ ...row, exam_id: scopedExamId }));
   const count = await deviceRepository.createMany(stamped);
   return { success: true, count };

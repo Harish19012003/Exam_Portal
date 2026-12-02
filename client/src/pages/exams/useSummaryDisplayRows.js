@@ -34,17 +34,41 @@ export const useSummaryDisplayRows = (rows, fields, { examId, liveRowsByView = {
   const needsExamDay = sourceViews.includes(EXAM_DAY_VIEW) && !Array.isArray(live[EXAM_DAY_VIEW]);
   const hasLiveCenter = Array.isArray(live[DEFAULT_EXAM_VIEW]);
 
+  // Never pull unbounded all=1 for summary paint — that doubles Exam Day / Calling cost.
+  // Prefer liveRowsByView from the open page; otherwise use one capped page only.
+  const SUMMARY_ROW_CAP = 500;
   const fetched = useQueries({
     queries: fetchViews.map((view) => ({
-      queryKey: queryKeys.exams.rows(examId, 1, 100, '', '', true, view),
-      queryFn: () => listExamRows(examId, { all: true, view }),
+      queryKey: queryKeys.exams.rows(examId, 1, SUMMARY_ROW_CAP, '', '', false, view, view),
+      queryFn: () =>
+        listExamRows(examId, {
+          page: 1,
+          limit: SUMMARY_ROW_CAP,
+          view,
+          slimForView: view,
+        }),
       enabled: Boolean(examId) && summaryFields.length > 0,
     })),
   });
 
   const centerRowsQuery = useQuery({
-    queryKey: queryKeys.exams.rows(examId, 1, 100, '', '', true, DEFAULT_EXAM_VIEW),
-    queryFn: () => listExamRows(examId, { all: true, view: DEFAULT_EXAM_VIEW }),
+    queryKey: queryKeys.exams.rows(
+      examId,
+      1,
+      SUMMARY_ROW_CAP,
+      '',
+      '',
+      false,
+      DEFAULT_EXAM_VIEW,
+      EXAM_DAY_VIEW,
+    ),
+    queryFn: () =>
+      listExamRows(examId, {
+        page: 1,
+        limit: SUMMARY_ROW_CAP,
+        view: DEFAULT_EXAM_VIEW,
+        slimForView: EXAM_DAY_VIEW,
+      }),
     enabled: Boolean(examId) && needsExamDay && !hasLiveCenter,
   });
   const centerConfigQuery = useQuery({

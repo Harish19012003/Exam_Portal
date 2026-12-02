@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { useBlocker } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, ChevronRight, KeyRound, LayoutTemplate, Save } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ChevronRight, LayoutTemplate, Save } from 'lucide-react';
 import {
   CALLING_EXPAND_MODES,
   CALLING_LABEL_DEFAULT_TARGET_KEY,
@@ -421,55 +421,42 @@ export const FieldPresetEditorPage = ({
     ) : (
       presetTitle
     );
-  const titleBlock = (inline) => (
-    <>
-      <div className="fpe-titles">
-        <div className="fpe-crumbs">
-          {inline && (
-            <>
-              <button type="button" className="fpe-crumb" onClick={leave} disabled={saving}>
-                Service preset
-              </button>
-              <ChevronRight size={16} className="fpe-crumb-sep" aria-hidden="true" />
-            </>
-          )}
-          <h2 className="fpe-title" title={presetTitle}>{titleNode}</h2>
-          {dirty && (
-            <span className="fpe-dirty" role="status" title="You have unsaved changes">
-              <span className="fpe-dirty-dot" aria-hidden="true" />
-              Unsaved
-            </span>
-          )}
-        </div>
-        <div className="fpe-tags" title={subtitle}>
-          <span className={`fpe-tag${form.serviceValue ? ' is-service' : ' is-missing'}`}>
-            {form.serviceValue || 'No service'}
+  // Config stays on the left; crumb + preset dropdown sit beside it (one heading height).
+  const titleBlock = () => (
+    <div className="fpe-inline-title">
+      <div className="page-title-row fpe-inline-title-left">
+        <button type="button" className="fpe-crumb" onClick={leave} disabled={saving}>
+          Field presets
+        </button>
+        <ChevronRight size={14} className="fpe-crumb-sep" aria-hidden="true" />
+        <h1 className="page-title">{titleNode}</h1>
+        {dirty && (
+          <span className="fpe-dirty" role="status" title="You have unsaved changes">
+            <span className="fpe-dirty-dot" aria-hidden="true" />
+            Unsaved
           </span>
-          <span className="fpe-tag">{examViewLabel(form.view)}</span>
-          {expandLabel && <span className="fpe-tag">Expand · {expandLabel}</span>}
-          {uniqueKeys.length > 0 && (
-            <span className="fpe-tag-text">
-              <KeyRound size={12} aria-hidden="true" />
-              {uniqueKeys.join(' + ')}
-            </span>
-          )}
-        </div>
+        )}
       </div>
-    </>
+      {subtitle ? (
+        <span className="fpe-inline-meta" title={subtitle}>
+          {subtitle}
+        </span>
+      ) : null}
+    </div>
   );
 
   return (
     <div className="fpe">
       {headerSlots ? (
-        // Wide screens: [← Field presets] Config | CSO OP List … chips — all on the Settings title row.
+        // Wide screens: back + page title in the Settings heading row (same format as other pages).
         <>
           {createPortal(backButton(true), headerSlots.lead)}
-          {createPortal(<div className="fpe-head fpe-head--inline">{titleBlock(true)}</div>, headerSlots.title)}
+          {createPortal(titleBlock(), headerSlots.title)}
         </>
       ) : (
         <div className="fpe-head">
           {backButton(false)}
-          {titleBlock(false)}
+          {titleBlock()}
         </div>
       )}
 

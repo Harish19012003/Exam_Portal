@@ -91,8 +91,14 @@ export const StorageSettingsPanel = () => {
   }
 
   return (
-    <BoneSkeleton name="settings-platform-storage" loading={isLoading} fallback={<FormCardsSkeleton cards={[3, 1]} />}>
-      <form className="platform-settings" onSubmit={handleSave}>
+    <BoneSkeleton
+      name="settings-platform-storage"
+      loading={isLoading}
+      fallback={<FormCardsSkeleton cards={[3, 1]} />}
+      className="ps-bone"
+    >
+      <form className="platform-settings ps-panel" onSubmit={handleSave}>
+      <div className="ps-panel-body">
       <SettingsNotice notice={notice} />
 
       <div className="ps-source" role="note">
@@ -172,6 +178,7 @@ export const StorageSettingsPanel = () => {
           </button>
           <p className="ps-note">Checks the credentials above with Cloudinary, even before you save.</p>
         </section>
+      </div>
       </div>
 
       <SettingsSaveBar dirty={dirty} saving={saving} onDiscard={() => saved && setForm(toForm(saved))} />

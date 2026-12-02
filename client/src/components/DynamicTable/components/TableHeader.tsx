@@ -17,6 +17,7 @@ import { isFieldColumn, isCompositeColumn, resolveHeaderTextWrap } from '../type
 import type { ColumnConfig, DataRow, FilterValue, HeaderTextWrap, RowActionsConfig, SelectionColumnConfig, SortConfig } from '../types';
 import { calculateAutoFitColumnWidth } from '../utils/textWidth';
 import { opaqueAccentBackground } from '../utils/tableTheme';
+import { isAuditColumnKey } from '../utils/prefsStorage';
 import '../stickyCells.css';
 
 interface TableHeaderProps {
@@ -54,10 +55,11 @@ interface TableHeaderProps {
   rowActions?: RowActionsConfig;
   checkboxWidth: number;
   actionsWidth: number;
+  /** Extra width before Actions so it docks to the far right when columns are few. */
+  actionsSpacerWidth?: number;
   rows?: DataRow[];
   onAddColumn?: () => void;
   enableSubRows?: boolean;
-  isTransposed?: boolean;
   /** Feature Builder: ellipsis (1 line) or wrap 2 / 3 lines. */
   headerTextWrap?: HeaderTextWrap;
 }
@@ -88,15 +90,15 @@ export function TableHeader({
   isDarkMode,
   enableRowSelection = true,
   enableActionsColumn = true,
-  enableAddColumn = true,
+  enableAddColumn = false,
   selectionColumn,
   rowActions,
   checkboxWidth,
   actionsWidth,
+  actionsSpacerWidth = 0,
   rows,
   onAddColumn,
   enableSubRows = true,
-  isTransposed = false,
   headerTextWrap: headerTextWrapProp,
 }: TableHeaderProps) {
   const headerTextWrap = resolveHeaderTextWrap(headerTextWrapProp);
@@ -472,7 +474,7 @@ export function TableHeader({
   return (
     <>
     <thead
-      className={`${isTransposed ? '' : 'sticky top-0'} z-20 ${thBg}`}
+      className={`sticky top-0 z-20 ${thBg}`}
       style={{ backgroundColor: thStyleBg, color: thStyleFg }}
     >
       <tr>
@@ -543,12 +545,15 @@ export function TableHeader({
 
           const actualW = isHiding ? 0 : colWidth;
           const accent = resolveAccent(col);
+          // Only Created/Modify audit columns get the muted gray strip.
+          const isReadonlyCol = isAuditColumnKey(col.key);
 
           return (
             <th
               key={col.key}
               data-col-key={col.key}
-              data-col-accent={accent ? '' : undefined}
+              data-col-accent={accent && !isReadonlyCol ? '' : undefined}
+              data-readonly-col={isReadonlyCol ? '1' : undefined}
               style={{
                 width: actualW,
                 minWidth: actualW,
@@ -556,9 +561,21 @@ export function TableHeader({
                 paddingLeft: isHiding ? 0 : undefined,
                 paddingRight: isHiding ? 0 : undefined,
                 opacity: isHiding ? 0 : 1,
-                backgroundColor: accent?.bg || thStyleBg,
-                color: accent?.fg || thStyleFg,
-                ...(accent
+                backgroundColor:
+                  accent?.bg ||
+                  (isReadonlyCol
+                    ? isDarkMode
+                      ? '#323846'
+                      : '#e2e5eb'
+                    : thStyleBg),
+                color:
+                  accent?.fg ||
+                  (isReadonlyCol
+                    ? isDarkMode
+                      ? '#9ca3af'
+                      : '#6b7280'
+                    : thStyleFg),
+                ...(accent && !isReadonlyCol
                   ? ({
                       '--dt-col-accent': accent.fg,
                       '--dt-col-accent-bg': accent.bg,
@@ -575,14 +592,14 @@ export function TableHeader({
               className={`${isHighlighted || isHiding ? '' : thBg} border-b ${borderCls} select-none relative group/th ${isHiding ? 'transition-all duration-300 ease-in-out' : isShowing ? 'animate-expand' : ''} ${highlightBg}
                 ${headerWraps ? 'whitespace-normal' : 'whitespace-nowrap'}
                 ${isDragging ? 'opacity-40' : ''}
+                ${isReadonlyCol ? (isDarkMode ? '!bg-gray-700/80 !text-gray-400' : '!bg-[#e2e5eb] !text-gray-600') : ''}
                 ${offset?.left !== undefined ? 'dt-sticky-th dt-sticky-th--left' : ''}
                 ${offset?.right !== undefined ? 'dt-sticky-th dt-sticky-th--right' : ''}
                 ${isLastLeftPinned && !accent ? 'shadow-[4px_0_12px_-4px_rgba(0,0,0,0.1)]' : ''}
                 ${isFirstRightPinned && !accent ? 'shadow-[-4px_0_12px_-4px_rgba(0,0,0,0.1)]' : ''}`}
-              draggable={!isTransposed}
+              draggable
               onDragStart={e => {
-                if (isTransposed) return;
-                // Multi-select / resize strip — never start a column reorder.
+                                // Multi-select / resize strip — never start a column reorder.
                 if (e.metaKey || e.ctrlKey || e.shiftKey) {
                   e.preventDefault();
                   return;
@@ -596,13 +613,11 @@ export function TableHeader({
                 setDragColKey(col.key);
               }}
               onDragOver={e => {
-                if (isTransposed) return;
-                e.preventDefault();
+                                e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
               }}
               onDrop={e => {
-                if (isTransposed) return;
-                e.preventDefault();
+                                e.preventDefault();
                 if (dragColKey && dragColKey !== col.key) onColumnReorder(dragColKey, col.key);
                 setDragColKey(null);
               }}
@@ -611,15 +626,13 @@ export function TableHeader({
               aria-selected={isColSelected || undefined}
             >
               {/* overflow on inner content only — clipping the th ate the resize hit area (-mr). */}
-              <div className={`flex px-1.5 py-3 min-w-0 w-full h-full relative overflow-hidden ${headerWraps ? 'items-start' : 'items-center'} ${!isTransposed ? 'pl-2 pr-3' : ''}`}>
+              <div className={`flex px-1.5 py-3 min-w-0 w-full h-full relative overflow-hidden ${headerWraps ? 'items-start' : 'items-center'} pl-2 pr-3`}>
                 <div className={`flex gap-0.5 min-w-0 flex-1 ${headerWraps ? 'items-start' : 'items-center'} ${col.dataType === 'boolean' || col.dataType === 'checkbox' ? 'w-full justify-center pl-5' : ''}`}>
-                  {!isTransposed && (
-                    <GripVertical
-                      className={`w-3 h-3 absolute left-0.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/th:opacity-100 transition-opacity cursor-grab
-                        ${isDarkMode ? 'text-gray-600' : 'text-gray-300'}`}
-                      aria-hidden="true"
-                    />
-                  )}
+                  <GripVertical
+                    className={`w-3 h-3 absolute left-0.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/th:opacity-100 transition-opacity cursor-grab
+                      ${isDarkMode ? 'text-gray-600' : 'text-gray-300'}`}
+                    aria-hidden="true"
+                  />
                   <div
                     className={`flex gap-0.5 min-w-0 max-w-full text-left ${headerWraps ? 'items-start' : 'items-center'}
                       ${isSorted || isColSelected
@@ -639,13 +652,13 @@ export function TableHeader({
                         />
                       </span>
                     )}
-                    {!isTransposed && sortIcon && (
+                    {sortIcon && (
                       <span className="text-[11px] font-bold flex-shrink-0 leading-none" aria-hidden="true">
                         {sortIcon}
                         {sortIdx && <sup className="text-[9px]">{sortIdx}</sup>}
                       </span>
                     )}
-                    {!isTransposed && isCompositeColumn(col) && (
+                    {isCompositeColumn(col) && (
                       <span
                         className={`flex-shrink-0 flex items-center gap-0.5 text-[9px] font-bold px-1 py-0.5 rounded
                           ${isDarkMode ? 'bg-indigo-900/40 text-indigo-400' : 'bg-indigo-50 text-indigo-600'}`}
@@ -658,7 +671,7 @@ export function TableHeader({
                   </div>
                 </div>
 
-                {!isTransposed && (() => {
+                {(() => {
                   const menuActive = isSorted || isFiltered || Boolean(col.pinned);
                   const menuOpen = menuKey === col.key;
                   return (
@@ -756,6 +769,22 @@ export function TableHeader({
           </th>
         )}
 
+        {/* Spacer — fills leftover width so sticky Actions docks to the far right. */}
+        {enableActionsColumn && actionsWidth > 0 && (
+          <th
+            data-col-key="__actions_spacer"
+            aria-hidden="true"
+            style={{
+              width: Math.max(0, actionsSpacerWidth),
+              minWidth: Math.max(0, actionsSpacerWidth),
+              maxWidth: Math.max(0, actionsSpacerWidth),
+              backgroundColor: thStyleBg,
+              color: thStyleFg,
+            }}
+            className={`${thBg} border-b ${borderCls} p-0`}
+          />
+        )}
+
         {/* Actions column */}
         {enableActionsColumn && actionsWidth > 0 && (
           <th
@@ -772,7 +801,7 @@ export function TableHeader({
             }}
             className={`group/th relative dt-sticky-th dt-sticky-th--right ${thBg} border-b ${borderCls} px-2 py-3 text-center ${headerWraps ? 'align-top' : 'align-middle'}`}
           >
-            {(rowActions?.showLabel !== false && (rowActions?.showLabel || Boolean(rowActions?.label))) && (
+            {rowActions?.showLabel !== false && (
               <span className={`block text-[12px] font-bold uppercase tracking-wide truncate ${textCls}`}>
                 {rowActions?.label ?? 'Actions'}
               </span>

@@ -192,18 +192,30 @@ export function SetFilter({
             const colors = resolveStatusColors(opt);
             const isChecked = selected.includes(opt);
             return (
-              <label
+              <button
                 key={opt}
-                className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-colors
+                type="button"
+                onClick={() => toggle(opt)}
+                className={`flex w-full items-center gap-2.5 px-2 py-1.5 rounded-lg text-left transition-colors
                   ${isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-50'}`}
+                aria-pressed={isChecked}
+                aria-label={opt}
               >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggle(opt)}
-                  className="w-3.5 h-3.5 accent-[#13C296] rounded cursor-pointer"
-                  aria-label={opt}
-                />
+                <span
+                  className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors
+                    ${isChecked
+                      ? 'border-[#13C296] bg-[#13C296]'
+                      : isDarkMode
+                        ? 'border-gray-600 bg-gray-800'
+                        : 'border-gray-300 bg-white'}`}
+                  aria-hidden="true"
+                >
+                  {isChecked && (
+                    <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </span>
                 {colors ? (
                   <span className={`flex items-center gap-1.5 text-[12px] font-semibold
                     ${isDarkMode ? colors.dark : colors.light} px-2 py-0.5 rounded-full`}>
@@ -213,7 +225,7 @@ export function SetFilter({
                 ) : (
                   <span className={`text-[13px] ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>{opt}</span>
                 )}
-              </label>
+              </button>
             );
           })
         )}

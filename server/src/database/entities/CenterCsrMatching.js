@@ -28,9 +28,9 @@ export const CenterCsrMatchingSchema = new EntitySchema({
   indexes: [
     { properties: ['updated_at'] },
     { properties: ['exam_id'] },
+    /** Per-exam CSR list: filter exam + sort newest-first. */
+    { properties: ['exam_id', 'created_at'] },
     { properties: ['exam_id', 'exam_date', 'exam_shift', 'center_code', 'client_code'] },
-    /** Full match key: date × shift × center × client */
-    { properties: ['exam_date', 'exam_shift', 'center_code', 'client_code'] },
     { properties: ['center_code'] },
     { properties: ['client_code'] },
     { properties: ['exam_date'] },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Filter, X } from 'lucide-react';
+import { ChevronDown, Filter } from 'lucide-react';
 import type { ColumnConfig, DataRow, FilterValue } from '../DynamicTable/types';
 import { isFieldColumn } from '../DynamicTable/types';
 import { FilterUI } from '../DynamicTable/filters';
@@ -309,7 +309,7 @@ export function QuickFiltersVisibilityToggle({
 }
 
 export function QuickFiltersBar({ columns, rows, isDarkMode }: QuickFiltersBarProps) {
-  const { enabled, fieldKeys, visible, values, setValue, clearValues } = useQuickFiltersStore();
+  const { enabled, fieldKeys, visible, values, setValue } = useQuickFiltersStore();
 
   const fields = useMemo(() => {
     return fieldKeys
@@ -317,16 +317,10 @@ export function QuickFiltersBar({ columns, rows, isDarkMode }: QuickFiltersBarPr
       .filter((c): c is ColumnConfig => Boolean(c));
   }, [fieldKeys, columns]);
 
-  const appliedCount = countAppliedQuickFilters(fieldKeys, values);
-
   if (!enabled || !visible || fields.length === 0) return null;
 
   return (
-    <div
-      className={`flex flex-wrap items-center gap-2.5 rounded-xl border px-3 py-2.5 ${
-        isDarkMode ? 'border-gray-800 bg-[#0e1a17]/80' : 'border-gray-200 bg-white'
-      }`}
-    >
+    <div className="flex flex-wrap items-center gap-2.5">
       {fields.map(col => (
         <QuickFilterField
           key={col.key}
@@ -338,28 +332,6 @@ export function QuickFiltersBar({ columns, rows, isDarkMode }: QuickFiltersBarPr
           onChange={next => setValue(col.key, next)}
         />
       ))}
-      <button
-        type="button"
-        onClick={clearValues}
-        disabled={appliedCount === 0}
-        className={`ml-auto inline-flex h-[32px] items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition-colors disabled:pointer-events-none ${
-          appliedCount > 0
-            ? isDarkMode
-              ? 'text-rose-400 hover:bg-white/5 hover:text-rose-300'
-              : 'text-rose-600 hover:bg-rose-50 hover:text-rose-700'
-            : isDarkMode
-              ? 'text-gray-600'
-              : 'text-gray-300'
-        }`}
-        aria-label={
-          appliedCount > 0
-            ? `Clear ${appliedCount} filter${appliedCount === 1 ? '' : 's'}`
-            : 'No filters to clear'
-        }
-      >
-        <X className="h-3.5 w-3.5" />
-        Clear
-      </button>
     </div>
   );
 }

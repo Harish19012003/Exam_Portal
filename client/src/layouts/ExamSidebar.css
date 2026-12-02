@@ -1,6 +1,6 @@
 /* Sidebar — ported from LogicPanda DefaultSidebar (dark green, hover-expand) */
 .layout {
-  padding: 2px 6px 6px;
+  padding: 2px 2px 4px;
   gap: 6px;
   box-sizing: border-box;
   width: 100%;

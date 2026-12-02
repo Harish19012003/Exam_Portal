@@ -1,12 +1,4 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { isAlertName, resolveAlertShow } from './alertPresets';
 import {
   loadAlertPositionSettings,
@@ -86,7 +78,6 @@ import { LoadingHost } from './components/LoadingHost';
 import { NotificationHost } from './components/NotificationHost';
 import { PopupHost } from './components/PopupHost';
 import { TooltipHost } from './components/TooltipHost';
-import { TooltipTitleBridge } from './components/TooltipTitleBridge';
 import { ToastHost } from './components/ToastHost';
 
 const FeedbackContext = createContext<FeedbackContextValue | null>(null);
@@ -151,23 +142,7 @@ interface FeedbackProviderProps {
   isDarkMode?: boolean;
 }
 
-function readDocumentDarkMode(): boolean {
-  if (typeof document === 'undefined') return false;
-  const root = document.documentElement;
-  return root.getAttribute('data-theme') === 'dark' || root.classList.contains('dark');
-}
-
 export function FeedbackProvider({ children, isDarkMode = false }: FeedbackProviderProps) {
-  const [docDarkMode, setDocDarkMode] = useState(readDocumentDarkMode);
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setDocDarkMode(readDocumentDarkMode());
-    sync();
-    const mo = new MutationObserver(sync);
-    mo.observe(root, { attributes: true, attributeFilter: ['data-theme', 'class'] });
-    return () => mo.disconnect();
-  }, []);
-  const effectiveDarkMode = isDarkMode || docDarkMode;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [activeAlert, setActiveAlert] = useState<AlertItem | null>(null);
   const [activeConfirm, setActiveConfirm] = useState<ConfirmItem | null>(null);
@@ -554,53 +529,52 @@ export function FeedbackProvider({ children, isDarkMode = false }: FeedbackProvi
   return (
     <FeedbackContext.Provider value={value}>
       {children}
-      <TooltipTitleBridge />
       <ToastHost
         toasts={toasts}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         toastPosition={toastPosition}
         onDismiss={dismiss}
       />
       <AlertHost
         alert={activeAlert}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         alertPosition={alertPosition}
         onDismiss={dismissAlert}
       />
       <ConfirmHost
         confirm={activeConfirm}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         confirmPosition={confirmPosition}
         onDismiss={dismissConfirm}
       />
       <InputHost
         input={activeInput}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         inputPosition={inputPosition}
         onDismiss={dismissInput}
       />
       <FlashHost
         flashes={flashes}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         flashPosition={flashPosition}
         onDismiss={dismiss}
       />
       <NotificationHost
         notifications={notifications}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         notificationPosition={notificationPosition}
         onDismiss={dismiss}
       />
       <PopupHost
         popup={activePopup}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         popupPosition={popupPosition}
         onDismiss={dismissPopup}
       />
-      <TooltipHost tooltip={activeTooltip} isDarkMode={effectiveDarkMode} />
+      <TooltipHost tooltip={activeTooltip} isDarkMode={isDarkMode} />
       <LoadingHost
         loading={activeLoading}
-        isDarkMode={effectiveDarkMode}
+        isDarkMode={isDarkMode}
         loadingPosition={loadingPosition}
         onDismiss={dismissLoading}
       />

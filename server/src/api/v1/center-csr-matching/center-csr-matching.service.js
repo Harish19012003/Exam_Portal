@@ -1,5 +1,5 @@
 import { centerCsrMatchingRepository } from './center-csr-matching.repository.js';
-import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { assertUniqueBatch, assertUniqueValues, uniqueFields } from '../shared/unique-fields.js';
 import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
@@ -111,6 +111,16 @@ export async function deleteRows(ids) {
   return { success: true, deleted: await centerCsrMatchingRepository.deleteMany(list) };
 }
 
+/** Wipe every CSR row for one exam (Bulk Import Replace). */
+export async function deleteAllForExam(examId) {
+  const scopedExamId = toExamId(examId);
+  const deleted = await centerCsrMatchingRepository.deleteByExamId(scopedExamId);
+  return {
+    success: true,
+    deleted: typeof deleted === 'number' ? deleted : Number(deleted?.deletedCount) || 0,
+  };
+}
+
 export async function importRows(rows, examId, { ignoreExisting = false } = {}) {
   const fields = await getCustomFields();
   requireFields(fields);
@@ -119,12 +129,14 @@ export async function importRows(rows, examId, { ignoreExisting = false } = {}) 
 
   let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
   prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
-  assertUniqueBatch(
-    fields,
-    prepared,
-    await centerCsrMatchingRepository.findByExamId(scopedExamId),
-    { ignoreExisting },
-  );
+  {
+    const uniq = uniqueFields(fields).map((f) => f.key);
+    const existing =
+      !ignoreExisting && uniq.length
+        ? await centerCsrMatchingRepository.listUniqueFieldSlice(scopedExamId, uniq)
+        : [];
+    assertUniqueBatch(fields, prepared, existing, { ignoreExisting });
+  }
   const stamped = prepared.map((row) => ({ ...row, exam_id: scopedExamId }));
   const count = await centerCsrMatchingRepository.createMany(stamped);
   return { success: true, count };

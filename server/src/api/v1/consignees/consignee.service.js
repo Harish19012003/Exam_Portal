@@ -1,5 +1,11 @@
 import { consigneeRepository } from './consignee.repository.js';
-import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { assertUniqueBatch, assertUniqueValues, uniqueFields } from '../shared/unique-fields.js';
+
+const uniqueSlice = async (fields) => {
+  const keys = uniqueFields(fields).map((f) => f.key);
+  if (!keys.length) return [];
+  return consigneeRepository.listUniqueFieldSlice(keys);
+};
 import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
@@ -55,7 +61,7 @@ export async function createConsignee(input) {
   requireFields(fields);
   let values = prepare(fields, input);
   values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
-  assertUniqueValues(fields, values, await consigneeRepository.findAll());
+  assertUniqueValues(fields, values, await uniqueSlice(fields));
   const id = await consigneeRepository.create(values);
   return getConsigneeById(id);
 }
@@ -65,7 +71,7 @@ export async function updateConsignee(id, input, version) {
   const consigneeId = toId(id);
   let values = prepare(fields, input, { partial: true });
   values = stripSequenceKeys(fields, values);
-  assertUniqueValues(fields, values, await consigneeRepository.findAll(), { excludeId: consigneeId });
+  assertUniqueValues(fields, values, await uniqueSlice(fields), { excludeId: consigneeId });
   await consigneeRepository.update(consigneeId, values, version);
   return getConsigneeById(consigneeId);
 }
@@ -76,6 +82,12 @@ export async function deleteConsignees(ids) {
   return { success: true, deleted: await consigneeRepository.deleteMany(list) };
 }
 
+/** Wipe every consignee row (Bulk Import Replace). */
+export async function deleteAllConsignees() {
+  const deleted = await consigneeRepository.deleteAll();
+  return { success: true, deleted: typeof deleted === 'number' ? deleted : Number(deleted?.deletedCount) || 0 };
+}
+
 /** Rows are objects keyed by field key. All-or-nothing; errors name the offending row. */
 export async function importConsignees(rows, { ignoreExisting = false } = {}) {
   const fields = await getCustomFields();
@@ -84,7 +96,12 @@ export async function importConsignees(rows, { ignoreExisting = false } = {}) {
 
   let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
   prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
-  assertUniqueBatch(fields, prepared, await consigneeRepository.findAll(), { ignoreExisting });
+  assertUniqueBatch(
+    fields,
+    prepared,
+    ignoreExisting ? [] : await uniqueSlice(fields),
+    { ignoreExisting },
+  );
   const count = await consigneeRepository.createMany(prepared);
   return { success: true, count };
 }

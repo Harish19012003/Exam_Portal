@@ -17,6 +17,7 @@ const guarded = createFlatTableAccess('consignees', {
   create: (values) => consigneeService.createConsignee(values),
   update: (id, values, version) => consigneeService.updateConsignee(id, values, version),
   remove: (ids) => consigneeService.deleteConsignees(ids),
+  removeAll: () => consigneeService.deleteAllConsignees(),
   import: (rows) => consigneeService.importConsignees(rows),
   config: () => fieldsService.getConfig(),
   saveConfig: (body, userId) => fieldsService.saveConfig(body, userId),

@@ -22,9 +22,9 @@ function loadState(): SummaryChipsStoreState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_STATE };
     const parsed = JSON.parse(raw) as Partial<SummaryChipsStoreState>;
+    // Only eye visibility is global. Chip defs / enabled come from each page hydrate.
     return {
-      enabled: Boolean(parsed.enabled),
-      chips: Array.isArray(parsed.chips) ? normalizeChips(parsed.chips) : [],
+      ...DEFAULT_STATE,
       visible: parsed.visible !== false,
     };
   } catch {
@@ -41,7 +41,10 @@ function normalizeChips(chips: SummaryChipConfig[]): SummaryChipConfig[] {
 
 function saveState(state: SummaryChipsStoreState) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ visible: state.visible }),
+    );
   } catch {
     // Quota / private mode — ignore
   }
@@ -84,9 +87,10 @@ export function subscribeSummaryChips(listener: () => void): () => void {
 /** Replace summary-chip portal config (hydrate / restore). */
 export function replaceSummaryChipsState(next: Partial<SummaryChipsStoreState>): void {
   setState({
-    enabled: typeof next.enabled === 'boolean' ? next.enabled : DEFAULT_STATE.enabled,
-    chips: Array.isArray(next.chips) ? next.chips : [],
-    visible: next.visible !== false,
+    enabled: typeof next.enabled === 'boolean' ? next.enabled : state.enabled,
+    chips: Array.isArray(next.chips) ? next.chips : state.chips,
+    // Prefer last UI show/hide; only overwrite when explicitly provided.
+    visible: typeof next.visible === 'boolean' ? next.visible : state.visible,
   });
 }
 

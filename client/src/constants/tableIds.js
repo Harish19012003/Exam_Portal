@@ -1,10 +1,15 @@
 /**
  * Stable DynamicTable ids used for prefs namespaces (localStorage + SQL).
  * Add a new id whenever a portal page mounts another table.
+ *
+ * Exam explore tabs are NOT listed here — they use
+ * `exam_svc_{service}_{view}_v1` via `resolveExamLayoutTableId` so every exam
+ * of the same service shares one Center list / Bio Address / … layout.
  */
 export const TABLE_IDS = Object.freeze({
   EXAMS: 'exam_management_v1',
-  VENDORS: 'vendor_master_data_v4',
+  // v5: Consignees briefly reused the Vendors tableId and polluted local drafts — bump to reset.
+  VENDORS: 'vendor_master_data_v5',
   CONSIGNEES: 'consignee_master_data_v1',
   DEVICES: 'device_master_v1',
   CENTER_CSR_MATCHING: 'center_csr_matching_v1',

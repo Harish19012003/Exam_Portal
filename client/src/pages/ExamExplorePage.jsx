@@ -54,6 +54,7 @@ import {
   createExamTable,
   deleteExamRows,
   getExamTable,
+  listExamRowMatchIndex,
   listExamRows,
   saveExamTableConfig,
   syncCallingRows,
@@ -70,7 +71,7 @@ import {
   parseExamDayRowId,
   splitExamDayPersistPatch,
 } from './exams/examDayExpand';
-import { getStorageKey, loadTablePrefs } from '../components/DynamicTable/utils/prefsStorage';
+import { getStorageKey } from '../components/DynamicTable/utils/prefsStorage';
 import {
   listExamPresets,
   updateExamPreset,
@@ -80,6 +81,7 @@ import {
   fieldsFromPreset,
   mergePresetIntoFields,
 } from './exams/examPresetApi';
+import { resolveExamLayoutTableId } from './exams/examTableLayoutId';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
 import { DateShiftsSelectModal } from './exams/DateShiftsSelectModal';
 import { DateShiftVisibilityBar } from './exams/DateShiftVisibilityBar';
@@ -115,8 +117,7 @@ import { restoreAssigneeIds, useAssigneeDisplayRows } from './exams/useAssigneeL
 import { resolveAssigneeFieldsForImport } from './exams/resolveAssigneeImport';
 import { restoreFromExamValues, useExamValueDisplayRows } from './exams/useExamValueDisplayRows';
 import { restoreLookupIds, useLookupDisplayRows } from './exams/useLookupLabels';
-import { groupSyncPatch, isFromExamField, isLinkedField, isTableSourceField, isUserTagsField } from './exams/tableLookupApi';
-import { usePrefetchAssignablePeople } from './exams/useAssignablePeople';
+import { groupSyncPatch, isFromExamField, isLinkedField, isTableSourceField } from './exams/tableLookupApi';
 import { useConfigLists } from './settings/useConfigLists';
 import {
   defaultValueForType,
@@ -149,9 +150,7 @@ const tableFeaturesFor = (saved) => ({
   ...DEFAULT_EXAM_TABLE_FEATURES,
   ...(saved || {}),
   enableAddColumn: false,
-  enableAddRow: false,
   enableSubRows: false,
-  enableTranspose: false,
   rowActions: (() => {
     const rowActions = {
       ...DEFAULT_EXAM_TABLE_FEATURES.rowActions,
@@ -275,7 +274,11 @@ export const ExamExplorePage = () => {
   const [features, setFeatures] = useState(() => tableFeaturesFor(null));
   const { invalidateRows, setRows: setRowsCache } = useInvalidateExams();
   const [rowsPage, setRowsPage] = useState(1);
-  const [rowsPageSize, setRowsPageSize] = useState(15);
+  const [rowsPageSize, setRowsPageSize] = useState(
+    () => Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) || 20,
+  );
+  /** Explicit toolbar page-size choice — wins over layout until exam/tab changes. */
+  const [userPageSize, setUserPageSize] = useState(null);
   /** Toolbar search (immediate). Debounced value drives API / unique-row filtering. */
   const [rowsSearchInput, setRowsSearchInput] = useState('');
   const [rowsSearch, setRowsSearch] = useState('');
@@ -283,7 +286,7 @@ export const ExamExplorePage = () => {
   const [rowsFilters, setRowsFilters] = useState({});
   /** Focus exam date for Unique-import pages (sheet-style Total Center / Max All Day). */
   const [focusDateId, setFocusDateId] = useState('');
-  /** Exam Day date filter — empty = Show All (filter expanded center×date rows). */
+  /** Exam Day date filter — defaults to first exam date; empty = Show All dates for the page. */
   const [examDayDateFilterId, setExamDayDateFilterId] = useState('');
 
   const [tableError, setTableError] = useState('');
@@ -309,7 +312,14 @@ export const ExamExplorePage = () => {
   const [dateShiftLayoutEpoch, setDateShiftLayoutEpoch] = useState(0);
   const tableVisibilityApiRef = useRef(null);
   const examDayPersistRef = useRef(null);
-  const examDayTargetsRef = useRef({ all: [], filtered: [] });
+  /** Current Exam Day page rows (for selected-scope mass edit). */
+  const examDayTargetsRef = useRef({ page: [] });
+  /** Expand inputs for chunked Exam Day mass edit (all / filtered). */
+  const examDayExpandRef = useRef({
+    dateShifts: null,
+    dateFilterId: '',
+    fields: [],
+  });
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [form, setForm] = useState({});
   const [sameAsFlags, setSameAsFlags] = useState({});
@@ -325,18 +335,20 @@ export const ExamExplorePage = () => {
   const fieldsRef = useRef([]);
   const featuresRef = useRef(features);
   const lastSavedFeaturesRef = useRef(null);
-  const prefetchAssignable = usePrefetchAssignablePeople();
-
-  // Warm assignee picker cache while the table loads so the first cell open is fast.
-  useEffect(() => {
-    (fields || []).filter(isUserTagsField).forEach((f) => prefetchAssignable(f.userTagIds));
-  }, [fields, prefetchAssignable]);
+  // Assignee lists load on cell open (no page-load prefetch).
   const featuresSyncReadyRef = useRef(false);
   const saveTimerRef = useRef(null);
   fieldsRef.current = fields;
   featuresRef.current = features;
 
-  const layoutTableId = tableInfo ? `exam_table_${tableInfo.id}_${view}_v1` : null;
+  // Shared by service + tab (all Bio-Metric Center lists share one layout). Extra
+  // exam-only columns stay on that exam; missing keys in the shared layout are ignored.
+  // Wait for `exam` so we don't briefly key by per-exam id before service is known.
+  const serviceValue = exam?.values?.service;
+  const layoutTableId =
+    tableInfo && exam
+      ? resolveExamLayoutTableId({ serviceValue, tableId: tableInfo.id, view })
+      : null;
   const {
     layoutReady,
     layoutPrefs: savedLayoutPrefs,
@@ -349,10 +361,50 @@ export const ExamExplorePage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(layoutTableId, { enabled: Boolean(layoutTableId) });
 
+  // Need table + layout prefs (when a layout id exists) before the first rows fetch.
+  const pageSizeReady = Boolean(tableInfo) && (!layoutTableId || layoutReady);
+  const ALLOWED_PAGE_SIZES = useMemo(
+    () => [10, 15, 20, 25, 50, 100, 200, 500],
+    [],
+  );
+
+  useEffect(() => {
+    setUserPageSize(null);
+  }, [examId, layoutTableId]);
+
+  /** Final page size for the rows query — resolved before enable (no 20→100 double fetch). */
+  const resolvedRowsPageSize = useMemo(() => {
+    if (!pageSizeReady) return null;
+    if (userPageSize != null && ALLOWED_PAGE_SIZES.includes(Number(userPageSize))) {
+      return Number(userPageSize);
+    }
+    const saved = Number(savedLayoutPrefs?.pageSize);
+    if (Number.isFinite(saved) && ALLOWED_PAGE_SIZES.includes(saved)) return saved;
+    const fromFeatures = Number(features?.defaultPageSize);
+    if (ALLOWED_PAGE_SIZES.includes(fromFeatures)) return fromFeatures;
+    return Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) || 20;
+  }, [
+    userPageSize,
+    pageSizeReady,
+    savedLayoutPrefs?.pageSize,
+    features?.defaultPageSize,
+    ALLOWED_PAGE_SIZES,
+  ]);
+
+  useEffect(() => {
+    if (resolvedRowsPageSize == null) return;
+    setRowsPageSize((prev) => (prev === resolvedRowsPageSize ? prev : resolvedRowsPageSize));
+  }, [resolvedRowsPageSize]);
+
   // Exam Day mirrors Center-list shift hide/show (OP S4 off → hide S4 family on Exam Day).
-  const centerListLayoutTableId = tableInfo
-    ? `exam_table_${tableInfo.id}_${DEFAULT_EXAM_VIEW}_v1`
-    : null;
+  const centerListLayoutTableId =
+    tableInfo && exam
+      ? resolveExamLayoutTableId({
+          serviceValue,
+          tableId: tableInfo.id,
+          view: DEFAULT_EXAM_VIEW,
+        })
+      : null;
   const { layoutPrefs: centerListLayoutPrefs } = useTableLayoutPrefs(centerListLayoutTableId, {
     enabled: Boolean(isExamDayView(view) && centerListLayoutTableId),
   });
@@ -397,7 +449,12 @@ export const ExamExplorePage = () => {
       if (!order.length) return;
 
       const tableId = snap?.table?.id || tableInfo?.id;
-      const tid = tableId ? `exam_table_${tableId}_${view}_v1` : layoutTableId;
+      const tid =
+        resolveExamLayoutTableId({
+          serviceValue: exam?.values?.service ?? serviceValue,
+          tableId,
+          view,
+        }) || layoutTableId;
       if (tid) {
         try {
           localStorage.removeItem(getStorageKey(tid));
@@ -421,7 +478,16 @@ export const ExamExplorePage = () => {
         /* override alone still remounts the table in preset order */
       }
     },
-    [tableInfo?.id, view, layoutTableId, onLayoutPrefsChange, savedLayoutPrefs, presetLayout],
+    [
+      tableInfo?.id,
+      view,
+      layoutTableId,
+      onLayoutPrefsChange,
+      savedLayoutPrefs,
+      presetLayout,
+      exam?.values?.service,
+      serviceValue,
+    ],
   );
 
   const uniqueRowKeys = useMemo(() => {
@@ -451,18 +517,16 @@ export const ExamExplorePage = () => {
     setColumnOrderOverride(null);
   }, [examId]);
 
+  useEffect(() => {
+    setRowsPage(1);
+    setExamDayDateFilterId('');
+  }, [view]);
+
   const uniqueRowKeysSig = uniqueRowKeys.join('|');
   useEffect(() => {
     if (uniqueImportActive) setRowsPage(1);
   }, [uniqueImportActive, uniqueRowKeysSig]);
 
-  // Honor Feature Builder “Rows shown per page” for server-paginated fetches.
-  useEffect(() => {
-    const next = Number(features?.defaultPageSize);
-    if (![10, 15, 25, 50, 100, 200, 500].includes(next)) return;
-    setRowsPageSize(next);
-    setRowsPage(1);
-  }, [features?.defaultPageSize]);
   useEffect(() => {
     const t = setTimeout(() => {
       const next = String(rowsSearchInput || '').trim();
@@ -493,30 +557,44 @@ export const ExamExplorePage = () => {
         : matchedPreset?.features?.callingExpand;
     return resolveCallingExpandForLabel(raw, callingLabel);
   }, [features?.callingExpand, matchedPreset?.features?.callingExpand, callingLabel]);
-  // Unique import / Exam Day: load every shared center (no page-size cap), then page in the UI.
-  // Exam Day expands Center list → center×date (same spreadsheet, different view).
+  // Unique import: load every shared center, then page in the UI.
+  // Exam Day: server-paginate Center list, expand only this page (prefer one exam date).
   // Op/Guard Calling: own row bag with server pagination (never all:true).
+  const loadAllSharedCenters = uniqueImportActive && !examDayLive;
+  /** Slim API payload to this tab’s columns (Exam Day still reads center-list rows). */
+  const rowsSlimForView = examDayLive ? EXAM_DAY_VIEW : view;
+  const rowsQueryEnabled =
+    Boolean(examId) && Boolean(tableInfo) && resolvedRowsPageSize != null;
   const rowsQuery = useExamRows(examId, {
     view: examDayLive ? DEFAULT_EXAM_VIEW : view,
-    ...(uniqueImportActive || examDayLive
+    slimForView: rowsSlimForView,
+    ...(loadAllSharedCenters
       ? { all: true }
       : {
           page: rowsPage,
-          limit: rowsPageSize,
+          limit: resolvedRowsPageSize || rowsPageSize,
           search: rowsSearch,
           searchKeys: rowSearchKeys,
           filters: rowsFilters,
         }),
-    enabled: Boolean(examId) && Boolean(tableInfo),
+    enabled: rowsQueryEnabled,
   });
   const rows = rowsQuery.data?.rows || [];
   const rowsTotal = Number(rowsQuery.data?.total) || 0;
   const rowsLoading =
-    Boolean(tableInfo) && rowsQuery.isPending && !rowsQuery.data;
-  const rowsPageKey =
-    uniqueImportActive || examDayLive
-      ? { all: true, view: examDayLive ? DEFAULT_EXAM_VIEW : view }
-      : { page: rowsPage, limit: rowsPageSize, view };
+    Boolean(tableInfo) &&
+    (resolvedRowsPageSize == null || (rowsQuery.isPending && !rowsQuery.data));
+  const rowsPageKey = loadAllSharedCenters
+    ? { all: true, view, slimForView: rowsSlimForView }
+    : {
+        page: rowsPage,
+        limit: resolvedRowsPageSize || rowsPageSize,
+        view: examDayLive ? DEFAULT_EXAM_VIEW : view,
+        slimForView: rowsSlimForView,
+      };
+
+  // Do not prefetch assignable on page load — each tag set was doubling Network noise
+  // (OPTIONS+GET × N fields). Picker loads on first cell open via UserAssigneeEditor.
   const presetWithDateShifts = useMemo(() => {
     if (matchedPreset && hasDateShiftTemplate(matchedPreset.features?.dateShifts)) {
       return matchedPreset;
@@ -567,17 +645,13 @@ export const ExamExplorePage = () => {
     }
     return [];
   }, [centerTableQuery.data?.fields, centerListPreset]);
-  /** Center-list columnVisibility (saved layout + browser draft) → hidden shift ids for Exam Day. */
+  /** Center-list columnVisibility (saved org layout) → hidden shift ids for Exam Day. */
   const hiddenExamDayShiftIds = useMemo(() => {
     if (!examDayLive) return new Set();
-    const fromServer =
+    const columnVisibility =
       (centerListLayoutPrefs && typeof centerListLayoutPrefs === 'object'
         ? centerListLayoutPrefs.columnVisibility
         : null) || {};
-    const fromDraft =
-      (centerListLayoutTableId ? loadTablePrefs(centerListLayoutTableId)?.columnVisibility : null) ||
-      {};
-    const columnVisibility = { ...fromServer, ...fromDraft };
     return hiddenShiftIdsFromCenterVisibility({
       dateShiftsConfig: centerListDateShifts,
       centerListFields,
@@ -586,7 +660,6 @@ export const ExamExplorePage = () => {
   }, [
     examDayLive,
     centerListLayoutPrefs,
-    centerListLayoutTableId,
     centerListDateShifts,
     centerListFields,
   ]);
@@ -605,7 +678,7 @@ export const ExamExplorePage = () => {
     view !== 'bio-address' &&
     focusDateOptions.length > 0 &&
     hasDateShiftTemplate(centerListDateShifts);
-  // Exam Day date filter — Show All by default; optional filter by __examDayDateId.
+  // Exam Day date filter — default first exam date so page size ≈ centers (not centers×dates).
   const canFilterExamDayDate =
     examDayLive &&
     focusDateOptions.length > 0 &&
@@ -627,9 +700,10 @@ export const ExamExplorePage = () => {
       if (examDayDateFilterId) setExamDayDateFilterId('');
       return;
     }
-    if (!examDayDateFilterId) return;
     const stillValid = focusDateOptions.some((o) => o.value === examDayDateFilterId);
-    if (!stillValid) setExamDayDateFilterId('');
+    if (!stillValid) {
+      setExamDayDateFilterId(String(focusDateOptions[0]?.value || ''));
+    }
   }, [canFilterExamDayDate, focusDateOptions, examDayDateFilterId]);
   const focusDateTitle =
     focusDateOptions.find((o) => o.value === focusDateId)?.label || '';
@@ -766,40 +840,38 @@ export const ExamExplorePage = () => {
     canFocusExamDate,
     focusDateId,
   ]);
-  // Exam Day: same Center list rows, expanded to one row per center × date.
-  const examDayAllRows = useMemo(() => {
+  // Exam Day: expand only the current Center list page (optional single date).
+  const examDayPageRows = useMemo(() => {
     if (!examDayLive) return tableRows;
     const { rows: expanded } = expandCenterRowsToExamDay({
       centerRows: tableRows,
       dateShiftsConfig: centerListDateShifts,
       targetFields: fields,
+      dateIds: examDayDateFilterId ? [examDayDateFilterId] : null,
     });
     return expanded;
-  }, [examDayLive, tableRows, centerListDateShifts, fields]);
+  }, [examDayLive, tableRows, centerListDateShifts, fields, examDayDateFilterId]);
   const summaryLiveRows = useMemo(() => {
     const map = {};
     if (examDayLive) {
-      map[EXAM_DAY_VIEW] = examDayAllRows;
+      map[EXAM_DAY_VIEW] = examDayPageRows;
       map[DEFAULT_EXAM_VIEW] = tableRows;
     } else if (uniqueImportActive) {
       map[view] = uniqueAllRows;
     }
     return map;
-  }, [examDayLive, examDayAllRows, tableRows, uniqueImportActive, uniqueAllRows, view]);
-  const summaryInputRows = examDayLive ? examDayAllRows : uniqueImportActive ? uniqueAllRows : tableRows;
+  }, [examDayLive, examDayPageRows, tableRows, uniqueImportActive, uniqueAllRows, view]);
+  const summaryInputRows = examDayLive ? examDayPageRows : uniqueImportActive ? uniqueAllRows : tableRows;
   const rowsWithSummary = useSummaryDisplayRows(summaryInputRows, fields, {
     examId,
     liveRowsByView: summaryLiveRows,
   });
-  // Unique / Exam Day: search/filter the full derived set, then page — not only the visible slice.
+  // Unique import: search/filter the full derived set, then page in the UI.
+  // Exam Day: search/filters are server-side on Center list; date applied in expand.
   const derivedFilteredRows = useMemo(() => {
-    if (!uniqueImportActive && !examDayLive) return rowsWithSummary;
+    if (examDayLive) return rowsWithSummary;
+    if (!uniqueImportActive) return rowsWithSummary;
     let next = rowsWithSummary;
-    if (examDayLive && examDayDateFilterId) {
-      next = next.filter(
-        (r) => String(r.__examDayDateId || '') === String(examDayDateFilterId),
-      );
-    }
     if (rowsSearch) next = applySearch(next, rowsSearch, tableColumns, {});
     if (rowsFilters && Object.keys(rowsFilters).length) {
       next = applyFilters(next, rowsFilters, tableColumns);
@@ -808,14 +880,14 @@ export const ExamExplorePage = () => {
   }, [
     uniqueImportActive,
     examDayLive,
-    examDayDateFilterId,
     rowsWithSummary,
     rowsSearch,
     rowsFilters,
     tableColumns,
   ]);
   const displayTableRows = useMemo(() => {
-    if (!uniqueImportActive && !examDayLive) return rowsWithSummary;
+    if (examDayLive) return derivedFilteredRows;
+    if (!uniqueImportActive) return rowsWithSummary;
     const start = (rowsPage - 1) * rowsPageSize;
     return derivedFilteredRows.slice(start, start + rowsPageSize);
   }, [
@@ -826,8 +898,18 @@ export const ExamExplorePage = () => {
     rowsPage,
     rowsPageSize,
   ]);
-  const displayTotal =
-    uniqueImportActive || examDayLive ? derivedFilteredRows.length : rowsTotal;
+  const examDayDateCount = useMemo(() => {
+    const dates = centerListDateShifts?.dates;
+    return Array.isArray(dates) ? dates.length : 0;
+  }, [centerListDateShifts]);
+  // Exam Day pager tracks Center list totals (1 date ≈ 1 row/center; Show All ≈ × dates).
+  const displayTotal = uniqueImportActive
+    ? derivedFilteredRows.length
+    : examDayLive
+      ? examDayDateFilterId
+        ? rowsTotal
+        : rowsTotal * Math.max(1, examDayDateCount)
+      : rowsTotal;
 
   const applySnapshot = useCallback((snap) => {
     const nextFields = Array.isArray(snap?.fields) ? snap.fields : [];
@@ -856,8 +938,8 @@ export const ExamExplorePage = () => {
     let cancelled = false;
     const snapshot = snapshotFeatureStores();
     featuresSyncReadyRef.current = false;
-    // Switching between an exam's tabs remounts this page: cached data renders without a spinner.
-    if (!queryClient.getQueryData(queryKeys.exams.detail(examId))) setStatus('loading');
+    // Always show table skeleton when switching exam or tab (even if React Query has a cache hit).
+    setStatus('loading');
     setTableError('');
 
     (async () => {
@@ -1110,8 +1192,9 @@ export const ExamExplorePage = () => {
       if (!result?.ok || !matchedPreset) return;
       const ok = await confirm({
         title: 'Also save to the preset?',
-        message: `Use this table layout for every new exam list that loads the “${matchedPreset.name}” preset?`,
-        tertiary: 'Lists that already have their own saved layout are not changed.',
+        message: `Use this table layout for every exam on “${matchedPreset.name}” (${matchedPreset.serviceValue} · ${viewTitle})?`,
+        tertiary:
+          'Live table layout is already shared across exams of this service on this tab. Saving to the preset also covers lists that still have no personal/org layout.',
         confirmLabel: 'Save to preset',
       });
       if (!ok) return;
@@ -1379,7 +1462,12 @@ export const ExamExplorePage = () => {
     }
   };
 
-  examDayTargetsRef.current = { all: examDayAllRows, filtered: derivedFilteredRows };
+  examDayTargetsRef.current = { page: examDayPageRows };
+  examDayExpandRef.current = {
+    dateShifts: centerListDateShifts,
+    dateFilterId: examDayDateFilterId,
+    fields,
+  };
 
   /**
    * Mass Edit against the database (modal already closed — progress chip top-right):
@@ -1452,13 +1540,57 @@ export const ExamExplorePage = () => {
 
         // Exam Day: virtual center×date rows → persist onto Center list (+ per-date meta).
         if (isExamDayView(view)) {
-          const { all, filtered } = examDayTargetsRef.current;
-          let targets = all;
+          const expandCtx = examDayExpandRef.current;
+          const dateIds = expandCtx.dateFilterId
+            ? [expandCtx.dateFilterId]
+            : null;
+          let targets = [];
           if (scope === 'selected') {
             const idSet = new Set((selectedRowIds || []).map(String));
-            targets = all.filter((r) => idSet.has(String(r.id)));
-          } else if (scope === 'filtered') {
-            targets = filtered;
+            targets = (examDayTargetsRef.current.page || []).filter((r) =>
+              idSet.has(String(r.id)),
+            );
+          } else {
+            // Page through Center list (server search/filters) and expand — never all=1.
+            const limit = 500;
+            let page = 1;
+            let total = Infinity;
+            const collected = [];
+            while (collected.length < total) {
+              setMassEditJob({
+                status: 'running',
+                label: 'Mass edit',
+                detail: `Loading Exam Day targets… ${collected.length.toLocaleString()}`,
+                progress: Math.min(40, 8 + Math.round((collected.length / Math.max(total, 1)) * 30)),
+              });
+              const res = await listExamRows(examId, {
+                page,
+                limit,
+                view: DEFAULT_EXAM_VIEW,
+                slimForView: EXAM_DAY_VIEW,
+                ...(scope === 'filtered'
+                  ? {
+                      search: search || rowsSearch || undefined,
+                      filters: filters && Object.keys(filters).length ? filters : rowsFilters,
+                    }
+                  : {}),
+              });
+              const batch = Array.isArray(res?.rows) ? res.rows : [];
+              total = Number(res?.total) || collected.length + batch.length;
+              const { rows: expanded } = expandCenterRowsToExamDay({
+                centerRows: batch,
+                dateShiftsConfig: expandCtx.dateShifts,
+                targetFields: expandCtx.fields?.length
+                  ? expandCtx.fields
+                  : fieldsRef.current,
+                dateIds,
+              });
+              collected.push(...expanded);
+              if (!batch.length || batch.length < limit) break;
+              page += 1;
+              if (page > 10000) break;
+            }
+            targets = collected;
           }
           if (!targets.length) {
             setMassEditJob({
@@ -1608,7 +1740,7 @@ export const ExamExplorePage = () => {
         await invalidateRows(examId);
       }
     },
-    [examId, view, invalidateRows],
+    [examId, view, invalidateRows, rowsSearch, rowsFilters],
   );
 
   // Auto-dismiss success / error chip after a few seconds.
@@ -2374,39 +2506,16 @@ export const ExamExplorePage = () => {
       );
     };
 
-    /** Load every existing row for this tab (paginated) for match or replace. */
-    const loadAllExisting = async () => {
-      const allExisting = [];
-      let page = 1;
-      const limit = 500;
-      for (;;) {
-        const res = await listExamRows(examId, { page, limit, view });
-        const batch = Array.isArray(res?.rows) ? res.rows : [];
-        allExisting.push(...batch);
-        const total = Number(res?.total) || allExisting.length;
-        if (batch.length < limit || allExisting.length >= total) break;
-        page += 1;
-        if (page > 200) break;
-      }
-      return allExisting;
-    };
-
     if (mode === 'replace') {
-      const allExisting = await loadAllExisting();
-      const ids = allExisting.map((r) => String(r.id)).filter(Boolean);
-      const DELETE_CHUNK = 200;
-      // Keep progress total = incoming rows only (not deletes + imports).
+      // One Mongo delete for the whole exam tab — no paging every existing id first.
       handlers?.onProgress?.(0, totalIncoming);
-      for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
-        const chunk = ids.slice(i, i + DELETE_CHUNK);
-        try {
-          await deleteExamRows(examId, chunk);
-          deleted += chunk.length;
-        } catch (err) {
-          throw new Error(
-            `Could not clear existing rows (${deleted} removed before failure): ${apiErrorMessage(err, 'delete failed')}`,
-          );
-        }
+      try {
+        const wipe = await deleteExamRows(examId, { all: true, view });
+        deleted = Number(wipe?.deleted) || 0;
+      } catch (err) {
+        throw new Error(
+          `Could not clear existing rows: ${apiErrorMessage(err, 'delete failed')}`,
+        );
       }
       await createBatches(workRows);
       await loadRows();
@@ -2433,12 +2542,13 @@ export const ExamExplorePage = () => {
       return;
     }
 
-    // Load every existing row so Update / Upsert can match beyond the current page.
-    const allExisting = await loadAllExisting();
+    // Slim match index (id + one column) — not a full-table download.
+    const matchRes = await listExamRowMatchIndex(examId, matchKey, view);
+    const matchRows = Array.isArray(matchRes?.rows) ? matchRes.rows : [];
 
     const lookup = new Map();
-    allExisting.forEach((r) => {
-      const v = norm(r?.values?.[matchKey]);
+    matchRows.forEach((r) => {
+      const v = norm(r?.value);
       if (!v || lookup.has(v)) return;
       lookup.set(v, String(r.id));
     });
@@ -2539,21 +2649,18 @@ export const ExamExplorePage = () => {
     </button>
   );
 
-  if (status === 'loading') {
-    return <div className="exam-explore-page exam-explore-state">Loading {viewTitle.toLowerCase()}…</div>;
-  }
-
-  if (status !== 'ready') {
+  if (status === 'missing' || status === 'error') {
     return (
-      <div className="exam-explore-page">
-        <PageHeading leading={backButton} />
+      <PageShell className="exams-page exams-page--table exam-explore-page">
+        <PageHeading leading={backButton} title={viewTitle} />
         <div className="exam-explore-panel exam-explore-state" role="alert">
           {status === 'missing' ? 'This exam no longer exists.' : 'Could not load this exam. Please try again.'}
         </div>
-      </div>
+      </PageShell>
     );
   }
 
+  const pageLoading = status === 'loading';
   const hasTable = Boolean(tableInfo);
   const shiftVisGroups =
     view === DEFAULT_EXAM_VIEW
@@ -2569,7 +2676,7 @@ export const ExamExplorePage = () => {
         leading={backButton}
         title={viewTitle}
         actions={
-          hasTable ? (
+          !pageLoading && hasTable ? (
             <>
               {canFocusExamDate && (
                 <label className="exam-explore-focus-date">
@@ -2896,6 +3003,7 @@ export const ExamExplorePage = () => {
       )}
 
       {view === DEFAULT_EXAM_VIEW &&
+        !pageLoading &&
         shiftVisBarOpen &&
         canToggleShiftColumns &&
         hasTable &&
@@ -2911,7 +3019,13 @@ export const ExamExplorePage = () => {
       )}
 
       <div className="exams-table-panel">
-        {!hasTable ? (
+        {pageLoading || (hasTable && fields.length > 0 && (rowsLoading || !layoutReady)) ? (
+          <TableSkeleton
+            isDarkMode={isDarkMode}
+            columns={Math.max(4, fields.length || 6)}
+            rows={14}
+          />
+        ) : !hasTable ? (
           <div className="exam-explore-state">
             <div className="exam-explore-empty-icon" aria-hidden="true">
               <Table2 size={22} strokeWidth={1.75} />
@@ -2962,8 +3076,6 @@ export const ExamExplorePage = () => {
               />
             )}
           </div>
-        ) : rowsLoading || !layoutReady ? (
-          <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, fields.length || 5)} />
         ) : (
           <div className="exams-dynamic-table-wrap">
             <DynamicTable
@@ -2975,8 +3087,18 @@ export const ExamExplorePage = () => {
               initialColumns={tableColumns}
               initialRows={displayTableRows}
               onRefresh={examDayLive ? handleRefreshExamDayView : loadRows}
-              layoutPrefs={layoutPrefs}
-              defaultDensity="compact"
+              layoutPrefs={
+                layoutPrefs || resolvedRowsPageSize
+                  ? {
+                      ...(layoutPrefs && typeof layoutPrefs === 'object' ? layoutPrefs : {}),
+                      pageSize:
+                        Number(layoutPrefs?.pageSize) > 0
+                          ? Number(layoutPrefs.pageSize)
+                          : resolvedRowsPageSize || rowsPageSize,
+                    }
+                  : layoutPrefs
+              }
+              defaultDensity="extra-compact"
               visibilityApiRef={view === DEFAULT_EXAM_VIEW ? tableVisibilityApiRef : undefined}
               onVisibilityApiReady={
                 view === DEFAULT_EXAM_VIEW
@@ -2999,7 +3121,6 @@ export const ExamExplorePage = () => {
               importDefaultMatchKey={importDefaultMatchKey}
               importExistingRows={importExistingRows}
               importAllowReplaceAll={!examDayLive}
-              showAddRow={false}
               permissions={tablePerms}
               enableFeatureBuilder={isAdmin}
               onFeaturesChange={isAdmin ? handleFeaturesChange : undefined}
@@ -3010,10 +3131,15 @@ export const ExamExplorePage = () => {
               serverPagination={{
                 totalRowCount: displayTotal,
                 page: rowsPage,
-                pageSize: rowsPageSize,
+                pageSize: resolvedRowsPageSize || rowsPageSize,
                 onPageChange: setRowsPage,
                 onPageSizeChange: (size) => {
-                  setRowsPageSize(size);
+                  const n = Number(size);
+                  if (!Number.isFinite(n) || n <= 0) return;
+                  if (!ALLOWED_PAGE_SIZES.includes(n)) return;
+                  if (n === (resolvedRowsPageSize || rowsPageSize)) return;
+                  setUserPageSize(n);
+                  setRowsPageSize(n);
                   setRowsPage(1);
                 },
                 search: rowsSearchInput,

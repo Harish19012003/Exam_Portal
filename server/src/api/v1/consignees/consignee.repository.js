@@ -44,6 +44,32 @@ export class ConsigneeRepository {
     return docs.map(toApi);
   }
 
+  /** Projected unique-field scan for import checks (id + unique keys only). */
+  async listUniqueFieldSlice(fieldKeys = []) {
+    const em = getEm();
+    const keys = [...new Set((fieldKeys || []).map(String).filter(Boolean))];
+    if (!keys.length) return [];
+    const project = { _id: 1 };
+    keys.forEach((k) => {
+      project[k] = 1;
+      project[`values.${k}`] = 1;
+    });
+    const docs = await em.aggregate(Consignee, [{ $project: project }]);
+    return (docs || []).map((d) => {
+      const legacy = d.values && typeof d.values === 'object' ? d.values : {};
+      const row = { id: String(d._id) };
+      keys.forEach((k) => {
+        row[k] = d[k] ?? legacy[k];
+      });
+      return row;
+    });
+  }
+
+  async deleteAll() {
+    const em = getEm();
+    return em.nativeDelete(Consignee, {});
+  }
+
   /** @param {object} data flat custom field values (already validated/encoded) */
   async create(data) {
     const em = getEm();
@@ -55,11 +81,17 @@ export class ConsigneeRepository {
   async createMany(list) {
     const em = getEm();
     const now = new Date();
-    await em.insertMany(
-      Consignee,
-      list.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
-    );
-    return list.length;
+    const rows = Array.isArray(list) ? list : [];
+    if (!rows.length) return 0;
+    const size = 1000;
+    for (let i = 0; i < rows.length; i += size) {
+      const slice = rows.slice(i, i + size);
+      await em.insertMany(
+        Consignee,
+        slice.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
+      );
+    }
+    return rows.length;
   }
 
   async update(id, data, version) {

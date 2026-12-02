@@ -4,6 +4,7 @@ import type { CellRendererProps, ColumnConfig, CompositeColumnDef, AttachmentIte
 import { resolveStatusColors, avatarColor, countryToFlag, formatCurrency, formatDate, formatDatetime, formatTime, formatNumber, getInitials } from './utils';
 import { evaluateFormulaHelper, normalizeFormulaResult } from './utils/evaluateFormula';
 import { Icon } from '@iconify/react';
+import { SafeIcon } from '../../icons/SafeIcon';
 import { getAssigneeLabel } from './editors/assigneeLabels';
 
 export { evaluateFormulaHelper } from './utils/evaluateFormula';
@@ -101,7 +102,7 @@ export function CompositeCell({
           <span className="text-xl flex-shrink-0 leading-none select-none flex items-center justify-center" aria-hidden="true">
             {iconCol && isFieldColumn(iconCol) && iconCol.dataType === 'icon' ? (
               iconRawVal.includes(':') ? (
-                <Icon icon={iconRawVal} className={`w-5 h-5 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
+                <SafeIcon icon={iconRawVal} className={`w-5 h-5 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
               ) : (
                 iconRawVal
               )
@@ -323,7 +324,7 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
         <div className="flex items-center justify-center w-full">
           {str ? (
             str.includes(':') ? (
-              <Icon icon={str} className={`w-5 h-5 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
+              <SafeIcon icon={str} className={`w-5 h-5 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
             ) : (
               <span className="text-[18px] leading-none">{str}</span>
             )

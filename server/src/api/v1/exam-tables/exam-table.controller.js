@@ -25,7 +25,7 @@ const handle = (fn, status = 200) => async (req, res, next) => {
 /** Explore data is only reachable through an exam the user can see. */
 const assertExamVisible = async (req) => {
   assertTable(req, 'exams', 'view');
-  const exam = await examService.getExam(req.params.examId);
+  const exam = await examService.getExamForAccess(req.params.examId);
   assertRowVisible(req, 'exams', { ...(exam.values || {}), __id: exam.id });
 };
 
@@ -61,7 +61,6 @@ export const saveConfig = handle(async (req) => {
 export const listRows = handle(async (req) => {
   await assertExamVisible(req);
   assertTable(req, TABLE, 'view');
-  const allFields = await service.listAllFields(req.params.examId).catch(() => []);
   const page = req.query?.page;
   const limit = req.query?.limit;
   const all =
@@ -98,6 +97,8 @@ export const listRows = handle(async (req) => {
     req.query?.includeHidden === 1 ||
     req.query?.includeHidden === '1' ||
     String(req.query?.includeHidden || '').toLowerCase() === 'true';
+  const slimForView =
+    typeof req.query?.slimForView === 'string' ? String(req.query.slimForView).trim() : '';
   const result = await service.listRows(req.params.examId, {
     page,
     limit,
@@ -107,13 +108,15 @@ export const listRows = handle(async (req) => {
     view: viewOf(req),
     ...(all ? { all: true } : {}),
     ...(includeHidden ? { includeHidden: true } : {}),
+    ...(slimForView ? { slimForView } : {}),
   });
-  const fields = allFields || [];
-  const rows = (result.rows || [])
-    .filter((row) => rowVisible(req, TABLE, ruleValues(req, row), fields))
+  const { fields: allFields = [], ...pageResult } = result || {};
+  const rows = (pageResult.rows || [])
+    .filter((row) => rowVisible(req, TABLE, ruleValues(req, row), allFields))
     .map((row) => forClient(req, row));
   // When searching, total is already the match count. Otherwise keep DB total for pagination.
-  return { ...result, rows };
+  // Do not leak internal `fields` used only for ACL.
+  return { ...pageResult, rows };
 });
 
 export const createRow = handle(async (req) => {
@@ -208,6 +211,16 @@ export const bulkPatchRows = handle(async (req) => {
   const view = viewOf(req, true);
   const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
   return service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
+});
+
+/** Slim match-key index for CSV Update / Upsert (id + one column only). */
+export const listMatchKeyIndex = handle(async (req) => {
+  await assertExamVisible(req);
+  assertTable(req, TABLE, 'view');
+  const key = String(req.query?.key || req.query?.matchKey || '').trim();
+  if (!key) return { key: '', rows: [] };
+  const rows = await service.listMatchKeyIndex(req.params.examId, key, viewOf(req));
+  return { key, rows };
 });
 
 export const deleteRows = handle(async (req) => {

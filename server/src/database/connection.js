@@ -13,6 +13,9 @@ export const getOrm = () => {
 /** Request-scoped EntityManager fork (or global EM when allowGlobalContext). */
 export const getEm = () => getOrm().em.fork();
 
+/** Native MongoDB database handle (bulkWrite / collection helpers). */
+export const getDb = () => getOrm().em.getConnection().getDb();
+
 export async function initOrm() {
   if (orm) return orm;
   orm = await MikroORM.init(config);

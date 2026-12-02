@@ -221,7 +221,7 @@ const SECTIONS = [
   },
   {
     id: 'device-presets',
-    title: 'Device Preset',
+    title: 'Device preset',
     icon: Smartphone,
     emptyTitle: 'No device presets yet',
     emptyHint: 'Create field presets for Device Master layouts.',

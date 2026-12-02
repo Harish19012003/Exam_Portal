@@ -48,6 +48,15 @@ export const getExam = async (id) => {
   return examLinkService.withLinkedIds(exam);
 };
 
+/** Fast ACL-only exam load for table routes (no labels / links / settings). */
+export const getExamForAccess = async (id) => {
+  const exam = await examRepository.findAccessRow(id);
+  if (!exam) {
+    throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+  return exam;
+};
+
 export const createExam = async ({ values, fields, id }, userId) => {
   const examId =
     typeof id === 'string' && id.trim()
@@ -99,34 +108,47 @@ export const deleteExam = async (id) => {
 /**
  * Bulk import exams into the database.
  * - Rows with `id` → upsert
- * - Rows without `id` → create (CSV import)
+ * - Rows without `id` → create (CSV import, batched flush)
  */
 export const importExams = async (exams = [], userId) => {
   const configured = await loadConfiguredFields();
   const list = Array.isArray(exams) ? exams : [];
+  const toCreate = [];
   let imported = 0;
+
   for (const row of list) {
     const fieldDefs =
       Array.isArray(row.fields) && row.fields.length ? row.fields : configured;
     const values = row.values && typeof row.values === 'object' ? row.values : {};
+    const fields = snapshotFields(fieldDefs);
     if (row?.id) {
       await examRepository.upsert({
         id: String(row.id),
         values,
-        fields: snapshotFields(fieldDefs),
+        fields,
         createdBy: userId || null,
       });
+      imported += 1;
     } else {
-      const examId = `exam_${Date.now()}_${randomUUID().slice(0, 8)}`;
-      await examRepository.create({
-        id: examId,
+      toCreate.push({
+        id: `exam_${Date.now()}_${randomUUID().slice(0, 8)}`,
         values,
-        fields: snapshotFields(fieldDefs),
+        fields,
         createdBy: userId || null,
       });
     }
-    imported += 1;
   }
+
+  const CHUNK = 100;
+  for (let i = 0; i < toCreate.length; i += CHUNK) {
+    const slice = toCreate.slice(i, i + CHUNK);
+    // Unique ids within the chunk (Date.now can collide in a tight loop).
+    slice.forEach((item, idx) => {
+      item.id = `exam_${Date.now()}_${randomUUID().slice(0, 8)}_${i + idx}`;
+    });
+    imported += await examRepository.createMany(slice, configured);
+  }
+
   return { imported, total: list.length };
 };
 

@@ -26,13 +26,20 @@ const forbidden = (message = 'You do not have permission to perform this action'
 
 const loadAccess = async (userId) => {
   const em = getEm();
-  const user = await em.findOne(User, { _id: String(userId) });
+  const uid = String(userId);
+  const user = await em.findOne(
+    User,
+    { _id: uid },
+    { fields: ['_id', 'email', 'first_name', 'last_name', 'role', 'access_overrides'] },
+  );
   if (!user) throw new AppError('User not found', 401, ERROR_CODES.UNAUTHORIZED);
-  const groups = await em.find(UserGroup, {});
-  const sets = groups
-    .filter((g) => Array.isArray(g.user_ids) && g.user_ids.map(String).includes(String(userId)))
-    .map((g) => g.permissions)
-    .filter(Boolean);
+  // Multikey on user_ids — only groups that include this user.
+  const groups = await em.find(
+    UserGroup,
+    { user_ids: uid },
+    { fields: ['permissions', 'user_ids'] },
+  );
+  const sets = groups.map((g) => g.permissions).filter(Boolean);
   const overrides = user.access_overrides || {};
   const access = resolveAccess({
     role: user.role,

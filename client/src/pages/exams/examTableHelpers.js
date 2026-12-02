@@ -28,8 +28,15 @@ export const snapshotFeatureStores = () => ({
 export const restoreFeatureStores = (snap) => {
   if (!snap) return;
   replaceSharedViewFeatures(snap.shared);
-  replaceSummaryChipsState(snap.chips);
-  replaceQuickFiltersState(snap.quick);
+  // Restore portal config, but keep the user's last show/hide preference.
+  replaceSummaryChipsState({
+    ...snap.chips,
+    visible: getSummaryChipsState().visible,
+  });
+  replaceQuickFiltersState({
+    ...snap.quick,
+    visible: getQuickFiltersState().visible,
+  });
 };
 
 /** Feature Builder draft -> features we persist (rows/columns are managed elsewhere). */
@@ -37,7 +44,6 @@ export const normalizeFeaturesDraft = (features) => ({
   ...DEFAULT_EXAM_TABLE_FEATURES,
   ...features,
   enableAddColumn: false,
-  enableAddRow: false,
   enableSubRows: false,
   quickFilterFieldKeys: Array.isArray(features.quickFilterFieldKeys)
     ? features.quickFilterFieldKeys
@@ -59,14 +65,17 @@ export const hydrateFeatureStores = (features = {}) => {
   replaceSummaryChipsState({
     enabled: Boolean(features.enableSummaryChips),
     chips: Array.isArray(features.summaryChips) ? features.summaryChips : [],
-    visible: true,
+    // Keep last show/hide preference (persisted in the chips store).
+    visible: getSummaryChipsState().visible,
   });
   replaceQuickFiltersState({
     enabled: Boolean(features.enableQuickFilters),
     fieldKeys: Array.isArray(features.quickFilterFieldKeys)
       ? features.quickFilterFieldKeys
       : [],
-    visible: true,
+    // Keep last show/hide preference (persisted in the quick-filters store).
+    visible: getQuickFiltersState().visible,
+    // Never carry filter values from another sidebar page.
     values: {},
   });
 };

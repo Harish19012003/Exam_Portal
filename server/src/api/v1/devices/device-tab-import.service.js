@@ -81,16 +81,20 @@ export const importDeviceTabRows = async (viewKey, rows, examId, { replace = fal
   }
 
   const now = new Date();
-  await em.insertMany(
-    entity,
-    rows.map((row) => ({
-      ...(row || {}),
-      exam_id: scopedExamId,
-      version: 1,
-      created_at: now,
-      updated_at: now,
-    })),
-  );
+  const size = 1000;
+  for (let i = 0; i < rows.length; i += size) {
+    const slice = rows.slice(i, i + size);
+    await em.insertMany(
+      entity,
+      slice.map((row) => ({
+        ...(row || {}),
+        exam_id: scopedExamId,
+        version: 1,
+        created_at: now,
+        updated_at: now,
+      })),
+    );
+  }
   return { count: rows.length, removed: typeof removed === 'number' ? removed : 0, collection };
 };
 

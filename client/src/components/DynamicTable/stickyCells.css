@@ -162,6 +162,15 @@
   border-bottom-color: var(--dt-h-color) !important;
 }
 
+/* No vertical rule on the flex spacer — it only fills empty width before Actions. */
+.dt-grid > thead > tr > th[data-col-key='__actions_spacer'],
+.dt-grid > tbody > tr > td[data-col-key='__actions_spacer'],
+.dt-grid > tfoot > tr > td[data-col-key='__actions_spacer'] {
+  border-left: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
+}
+
 .dt-grid > thead > tr > th:not(:last-child),
 .dt-grid > tbody > tr > td:not(:last-child) {
   border-right: var(--dt-v-width, 0px) solid var(--dt-v-color, #e5e7eb);
@@ -257,6 +266,94 @@
 .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[data-stripe='1'][aria-selected='false']:not(:hover):not([style*='background']),
 .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[data-stripe='1'][aria-selected='false']:not(:hover):not([style*='background']) > td {
   background-color: var(--dt-stripe-bg) !important;
+}
+
+/*
+ * Created / Modify audit columns only — gray fill on every DynamicTable.
+ * Match by data-readonly-col (set only for audit keys) OR known audit data-col-key.
+ */
+.dt-grid > tbody > tr > td[data-readonly-col],
+.dt-grid > tbody > tr > td[data-col-key='__created_by'],
+.dt-grid > tbody > tr > td[data-col-key='__updated_by'],
+.dt-grid > tbody > tr > td[data-col-key='created_by'],
+.dt-grid > tbody > tr > td[data-col-key='created_at'],
+.dt-grid > tbody > tr > td[data-col-key='updated_at'],
+.dt-grid > tbody > tr > td[data-col-key='updated_by'],
+.dt-grid > tbody > tr > td[data-col-key='modify_by'],
+.dt-grid > tbody > tr > td[data-col-key='modified_by'],
+.dt-themed .dt-grid > tbody > tr > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false'] > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='__created_by'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='__updated_by'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='created_at'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='updated_at'],
+.group:hover > td[data-readonly-col],
+.group:hover > td[data-col-key='__created_by'],
+.group:hover > td[data-col-key='__updated_by'],
+.group:hover > td[data-col-key='created_at'],
+.group:hover > td[data-col-key='updated_at'] {
+  background-color: #eceef2 !important;
+  color: #6b7280 !important;
+}
+
+.dt-grid > tbody > tr:hover > td[data-readonly-col],
+.dt-grid > tbody > tr:hover > td[data-col-key='__created_by'],
+.dt-grid > tbody > tr:hover > td[data-col-key='__updated_by'],
+.dt-grid > tbody > tr:hover > td[data-col-key='created_at'],
+.dt-grid > tbody > tr:hover > td[data-col-key='updated_at'],
+.group:hover > td[data-readonly-col] {
+  background-color: #e2e5eb !important;
+}
+
+.dark .dt-grid > tbody > tr > td[data-readonly-col],
+.dark .dt-grid > tbody > tr > td[data-col-key='__created_by'],
+.dark .dt-grid > tbody > tr > td[data-col-key='__updated_by'],
+.dark .dt-grid > tbody > tr > td[data-col-key='created_at'],
+.dark .dt-grid > tbody > tr > td[data-col-key='updated_at'],
+.dark .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false'] > td[data-readonly-col],
+.dark .group:hover > td[data-readonly-col] {
+  background-color: #323846 !important;
+  color: #9ca3af !important;
+}
+
+.dark .dt-grid > tbody > tr:hover > td[data-readonly-col],
+.dark .group:hover > td[data-readonly-col] {
+  background-color: #3a4150 !important;
+}
+
+.dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dt-grid > thead > tr > th[data-col-key='__created_by'],
+.dt-grid > thead > tr > th[data-col-key='__updated_by'],
+.dt-grid > thead > tr > th[data-col-key='created_at'],
+.dt-grid > thead > tr > th[data-col-key='updated_at'],
+.dt-themed[data-dt-head] .dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]),
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'] {
+  background-color: #e2e5eb !important;
+  color: #6b7280 !important;
+}
+
+.dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]) *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'] * {
+  color: #6b7280 !important;
+}
+
+.dark .dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]),
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]) * {
+  background-color: #323846 !important;
+  color: #9ca3af !important;
 }
 
 /* The sticky columns' opaque edge must match the shaded row, or it shows as a white band beside them. */

@@ -3,9 +3,8 @@ import type { AggregationType, ColumnConfig, ConditionalFormatRule, DataRow, Row
 import { genRowId } from '../utils';
 import {
   readPref,
-  saveTablePrefs,
+  clearTablePrefs,
   TABLE_PREFS_KEY,
-  loadTablePrefs,
   mergeColumnOrder,
   mergeColumnVisibility,
   pinAuditColumnsLast,
@@ -18,6 +17,7 @@ import { normalizeConditionalFormatRule } from '../utils/conditionalFormat';
 import {
   applyAggregations,
   diffAggregations,
+  DEFAULT_LAYOUT_PAGE_SIZE,
   layoutSignature,
   summarizeLayoutChanges,
   type LayoutSlice,
@@ -94,26 +94,27 @@ type LayoutSeed = {
   /** Footer totals that differ from the page schema (`null` = removed). */
   columnAggregations: Record<string, AggregationType | null>;
   conditionalFormats: ConditionalFormatRule[];
+  pageSize: number;
 };
-
-const hasKeys = (obj?: Record<string, unknown> | null) =>
-  Boolean(obj && typeof obj === 'object' && Object.keys(obj).length > 0);
 
 /**
  * Starting layout for the table.
- *  - 'saved'   → what is stored on the server (user override, else org default). The baseline that
- *                "unsaved changes" are measured against.
- *  - 'current' → the same, plus this browser's draft when it was made from that saved layout.
- *                A draft made from an older saved layout (saved elsewhere since) is stale and ignored.
+ *  - 'saved' / 'current' → org (or personal) layout from the server only.
+ *    Browser drafts are not restored after refresh; leave/refresh asks to save, then clears them.
  */
 /** Exported for tests. */
 export const resolveLayoutSeed = (
   cols: ColumnConfig[],
   serverLayout?: TablePrefs | null,
   tableId?: string,
-  defaultDensity: Density = 'standard',
-  mode: 'saved' | 'current' = 'current',
+  defaultDensity: Density = 'extra-compact',
+  _mode: 'saved' | 'current' = 'current',
+  /** Feature Builder default rows/page — used when personal/org layout has no pageSize yet. */
+  featureDefaultPageSize?: number,
 ): LayoutSeed => {
+  // Drop any leftover layout draft from a previous session (refresh without Save).
+  if (tableId) clearTablePrefs(tableId);
+
   const keys = cols.map((c) => c.key);
   const schemaVisibility = cols.reduce<Record<string, boolean>>((acc, c) => {
     acc[c.key] = c.visible !== false;
@@ -121,52 +122,28 @@ export const resolveLayoutSeed = (
   }, {});
   const layout = pickLayoutSlice(serverLayout);
 
-  const local = mode === 'current' ? loadTablePrefs(tableId) : null;
-  const isLegacyCache = Boolean(local && local.baseSig === undefined);
-  // A draft is valid when it was made from the layout that is saved now. Browser caches from before
-  // drafts existed (no signature) are only used as before: when nothing is saved on the server yet.
-  const draft: TablePrefs | null = !local
-    ? null
-    : isLegacyCache
-      ? (Object.keys(layout).length === 0 ? local : null)
-      : local.baseSig === layoutSignature(layout)
-        ? local
-        : null;
-  const draftSlice = pickLayoutSlice(draft);
-
   const preferred = {
-    columnOrder:
-      Array.isArray(draftSlice.columnOrder) && draftSlice.columnOrder.length > 0
-        ? draftSlice.columnOrder
-        : layout.columnOrder,
-    columnVisibility: hasKeys(draftSlice.columnVisibility as Record<string, unknown>)
-      ? draftSlice.columnVisibility
-      : layout.columnVisibility,
-    columnWidths: hasKeys(draftSlice.columnWidths as Record<string, unknown>)
-      ? draftSlice.columnWidths
-      : layout.columnWidths,
+    columnOrder: layout.columnOrder,
+    columnVisibility: layout.columnVisibility,
+    columnWidths: layout.columnWidths,
   };
 
-  // Density: a draft or the saved layout wins. A page-level default (e.g. center list → compact) also
-  // wins over a stale browser "standard" left by the old global default.
-  let density = (draftSlice.density as Density) || (layout.density as Density) || null;
-  if (draft && isLegacyCache && density === 'standard' && defaultDensity !== 'standard') {
-    density = defaultDensity;
-  }
+  let density = (layout.density as Density) || null;
   if (!density) density = defaultDensity;
 
-  // Footer totals + highlight rules. Browser caches from before drafts existed held these only locally
-  // (they were never restored) — pick them up once so they can be saved properly.
-  const legacy = mode === 'current' && isLegacyCache ? local : null;
-  const legacyAggs =
-    legacy && !('columnAggregations' in legacy) && Array.isArray(legacy.columns)
-      ? diffAggregations(legacy.columns, cols)
-      : undefined;
-  const columnAggregations =
-    draftSlice.columnAggregations ?? layout.columnAggregations ?? legacyAggs ?? {};
-  const conditionalFormats = (
-    draftSlice.conditionalFormats ?? layout.conditionalFormats ?? legacy?.conditionalFormats ?? []
-  ).map(normalizeConditionalFormatRule);
+  const columnAggregations = layout.columnAggregations ?? {};
+  const conditionalFormats = (layout.conditionalFormats ?? []).map(normalizeConditionalFormatRule);
+
+  // Saved layout → Feature Builder default → hard default.
+  const featurePs = Number(featureDefaultPageSize);
+  const pageSizeRaw = Number(
+    layout.pageSize ??
+      (Number.isFinite(featurePs) && featurePs > 0 ? featurePs : undefined),
+  );
+  const pageSize =
+    Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
+      ? Math.round(pageSizeRaw)
+      : DEFAULT_LAYOUT_PAGE_SIZE;
 
   // Prefer saved/user widths; fall back to schema / date×shift template width.
   const preferredWidths = preferred.columnWidths || {};
@@ -190,6 +167,7 @@ export const resolveLayoutSeed = (
     density,
     columnAggregations,
     conditionalFormats,
+    pageSize,
   };
 };
 
@@ -202,6 +180,7 @@ export const seedToSlice = (seed: LayoutSeed, schema: ColumnConfig[]): LayoutSli
   density: seed.density,
   columnAggregations: diffAggregations(applyAggregations(schema, seed.columnAggregations), schema),
   conditionalFormats: seed.conditionalFormats,
+  pageSize: seed.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
 });
 
 const sanitizeRows = (rws: (DataRow | RowData)[]): DataRow[] => {
@@ -222,7 +201,9 @@ export type UseTableStateOptions = {
   layoutPrefs?: TablePrefs | null;
   /** Used when neither server nor local layout has a density yet. */
   defaultDensity?: Density;
-  /** Saves the personal layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
+  /** Feature Builder default rows/page when personal/org layout has no pageSize. */
+  featureDefaultPageSize?: number;
+  /** Publishes the shared layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
   onLayoutPrefsChange?: (prefs: TablePrefs) => void | Promise<unknown>;
   onRowUpdate?: (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => Promise<void> | void;
   onRowDelete?: (rowIds: string[]) => Promise<void> | void;
@@ -245,13 +226,17 @@ export function useTableState(
     tableId,
     shareState = true,
     layoutPrefs = null,
-    defaultDensity = 'standard',
+    defaultDensity = 'extra-compact',
+    featureDefaultPageSize = DEFAULT_LAYOUT_PAGE_SIZE,
     onLayoutPrefsChange,
     onRowUpdate,
     onRowDelete,
     onDeleteRowRequest,
     onBulkUpdate,
   } = options;
+
+  const featureDefaultPageSizeRef = useRef(featureDefaultPageSize);
+  featureDefaultPageSizeRef.current = featureDefaultPageSize;
 
   const [rows, setRows] = useState<DataRow[]>(() =>
     sanitizeRows((shareState ? getSharedRows() : null) ?? initialRows),
@@ -261,8 +246,22 @@ export function useTableState(
   const [seeds] = useState(() => {
     const schema = sanitizeColumns(initialColumns);
     return {
-      current: resolveLayoutSeed(schema, layoutPrefs, tableId, defaultDensity, 'current'),
-      saved: resolveLayoutSeed(schema, layoutPrefs, tableId, defaultDensity, 'saved'),
+      current: resolveLayoutSeed(
+        schema,
+        layoutPrefs,
+        tableId,
+        defaultDensity,
+        'current',
+        featureDefaultPageSize,
+      ),
+      saved: resolveLayoutSeed(
+        schema,
+        layoutPrefs,
+        tableId,
+        defaultDensity,
+        'saved',
+        featureDefaultPageSize,
+      ),
       schema,
     };
   });
@@ -284,7 +283,9 @@ export function useTableState(
   const [search, setSearch] = useState('');
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(
+    () => seeds.current.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
+  );
 
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
@@ -345,7 +346,15 @@ export function useTableState(
   // Columns / table identity — reset chrome when schema changes; keep live resize widths.
   useEffect(() => {
     const cleanCols = sanitizeColumns(initialColumns);
-    const seed = resolveLayoutSeed(cleanCols, layoutPrefsRef.current, tableId, defaultDensity, 'current');
+    const featurePs = featureDefaultPageSizeRef.current;
+    const seed = resolveLayoutSeed(
+      cleanCols,
+      layoutPrefsRef.current,
+      tableId,
+      defaultDensity,
+      'current',
+      featurePs,
+    );
     const keySet = new Set(cleanCols.map((c) => c.key));
     // Keep footer totals: saved / draft ones, plus anything changed in this session on columns that still exist.
     const sessionAggs = diffAggregations(columnsRef.current, schemaColumnsRef.current);
@@ -356,7 +365,14 @@ export function useTableState(
     setColumns(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }));
     // The page's schema changed (e.g. a preset switch): re-measure "saved" against the new columns.
     savedSliceRef.current = seedToSlice(
-      resolveLayoutSeed(cleanCols, layoutPrefsRef.current, tableId, defaultDensity, 'saved'),
+      resolveLayoutSeed(
+        cleanCols,
+        layoutPrefsRef.current,
+        tableId,
+        defaultDensity,
+        'saved',
+        featurePs,
+      ),
       cleanCols,
     );
     setSavedSig(layoutSignature(savedSliceRef.current));
@@ -394,6 +410,7 @@ export function useTableState(
       lastDateShiftTemplateWidthsRef.current = seen;
     }
     if (seed.density) setDensity(seed.density);
+    if (seed.pageSize > 0) setPageSize(seed.pageSize);
     setSort([]);
     setFilters({});
     setSearch('');
@@ -475,8 +492,9 @@ export function useTableState(
       density,
       columnAggregations: diffAggregations(columns, schemaColumnsRef.current),
       conditionalFormats,
+      pageSize,
     }),
-    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats],
+    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats, pageSize],
   );
   const currentSig = useMemo(() => layoutSignature(currentSlice), [currentSlice]);
   const onLayoutPrefsChangeRef = useRef(onLayoutPrefsChange);
@@ -491,26 +509,22 @@ export function useTableState(
     [layoutDirty, currentSlice, savedSig],
   );
 
-  // Browser draft — debounced, column resize can fire many updates per second. Survives a reload so
-  // unsaved changes are not lost; `baseSig` ties it to the saved layout it was made from.
+  // Unsaved layout stays in memory only. Warn on refresh/close; clear any leftover draft if they leave.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      saveTablePrefs({
-        columns,
-        columnWidths,
-        columnOrder,
-        columnVisibility,
-        density,
-        conditionalFormats,
-        recentFormatColors,
-        columnAggregations: currentSlice.columnAggregations,
-        baseSig: layoutSignature(pickLayoutSlice(layoutPrefsRef.current)),
-      }, tableId);
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [columns, columnWidths, columnOrder, columnVisibility, density, conditionalFormats, recentFormatColors, currentSlice, savedSig, tableId]);
+    if (!layoutDirty) {
+      if (tableId) clearTablePrefs(tableId);
+      return undefined;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      if (tableId) clearTablePrefs(tableId);
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [layoutDirty, tableId]);
 
-  /** Store the personal layout on the server. Returns true on success; on failure the draft is kept. */
+  /** Publish shared layout to Mongo (org default). Returns true on success. */
   const saveLayoutChanges = useCallback(async (): Promise<boolean> => {
     const save = onLayoutPrefsChangeRef.current;
     if (!save) return false;
@@ -520,25 +534,46 @@ export function useTableState(
       await save(pickLayoutSlice(currentSlice as TablePrefs));
       savedSliceRef.current = currentSlice;
       setSavedSig(currentSig);
+      clearTablePrefs(tableId);
       return true;
     } catch (error) {
       const message =
         (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Could not save your table changes. They are kept in this browser — try again.';
+        'Could not save your table changes. Try again.';
       setLayoutSaveError(message);
       return false;
     } finally {
       setLayoutSaving(false);
     }
-  }, [currentSlice, currentSig]);
+  }, [currentSlice, currentSig, tableId]);
 
-  /** Throw away unsaved changes and go back to the last saved layout. */
+  /**
+   * Adopt Feature Builder default rows/page without marking personal layout dirty.
+   * No-op when the user/org already saved a pageSize.
+   */
+  const adoptFeatureDefaultPageSize = useCallback((nextSize: number) => {
+    const n = Math.round(Number(nextSize));
+    if (!Number.isFinite(n) || n <= 0) return;
+    if (layoutPrefsRef.current?.pageSize) return;
+    setPageSize(n);
+    const nextSaved = { ...savedSliceRef.current, pageSize: n };
+    savedSliceRef.current = nextSaved;
+    setSavedSig(layoutSignature(nextSaved));
+  }, []);
+
+  /** Throw away unsaved changes and go back to the last saved layout. Returns restored page size. */
   const discardLayoutChanges = useCallback(() => {
     const saved = savedSliceRef.current;
+    clearTablePrefs(tableId);
     setColumnOrder(saved.columnOrder || []);
     setColumnVisibility(saved.columnVisibility || {});
     setColumnWidths(saved.columnWidths || {});
     if (saved.density) setDensity(saved.density as Density);
+    const restoredPageSize =
+      typeof saved.pageSize === 'number' && saved.pageSize > 0
+        ? saved.pageSize
+        : DEFAULT_LAYOUT_PAGE_SIZE;
+    setPageSize(restoredPageSize);
     setConditionalFormats(saved.conditionalFormats || []);
     setColumns((prev) => {
       const schemaTotals = new Map(schemaColumnsRef.current.map((c) => [c.key, c.aggregation]));
@@ -546,7 +581,8 @@ export function useTableState(
       return applyAggregations(reset, saved.columnAggregations);
     });
     setLayoutSaveError(null);
-  }, []);
+    return restoredPageSize;
+  }, [tableId]);
 
   // Let the sibling Dynamic* views render composites/formulas built here.
   useEffect(() => {
@@ -1022,9 +1058,12 @@ export function useTableState(
   }, [initialColumns]);
 
   const handleResetVisibility = useCallback(() => {
-    const v: Record<string, boolean> = {};
-    initialColumns.forEach(c => { v[c.key] = c.visible !== false; });
-    setColumnVisibility(v);
+    const keys = initialColumns.map((c) => c.key);
+    const schemaDefaults = initialColumns.reduce<Record<string, boolean>>((acc, c) => {
+      acc[c.key] = c.visible !== false;
+      return acc;
+    }, {});
+    setColumnVisibility(mergeColumnVisibility(keys, schemaDefaults, null));
   }, [initialColumns]);
 
   const handleResetOrder = useCallback(() => {
@@ -1062,10 +1101,14 @@ export function useTableState(
     setSearch('');
     setColumnWidths(w);
     setColumnVisibility(
-      clean.reduce<Record<string, boolean>>((acc, c) => {
-        acc[c.key] = c.visible !== false;
-        return acc;
-      }, {}),
+      mergeColumnVisibility(
+        clean.map((c) => c.key),
+        clean.reduce<Record<string, boolean>>((acc, c) => {
+          acc[c.key] = c.visible !== false;
+          return acc;
+        }, {}),
+        null,
+      ),
     );
     setColumnOrder(pinAuditColumnsLast(clean.map((c) => c.key)));
     localStorage.removeItem(TABLE_PREFS_KEY);
@@ -1175,6 +1218,7 @@ export function useTableState(
     handleUpdateColumnAggregation,
     handleUpdateColumnProp,
     layoutDirty, layoutSaving, layoutSaveError, layoutChangeSummary, saveLayoutChanges, discardLayoutChanges,
+    adoptFeatureDefaultPageSize,
     handleAddFormulaColumn,
     handleUpdateFormulaColumn,
     conditionalFormats,

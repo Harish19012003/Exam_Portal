@@ -23,11 +23,12 @@ export const DeviceMasterSubRoute = () => {
   if (!isDeviceMasterViewKey(subTab)) {
     return <Navigate to={deviceMasterPath(DEFAULT_DEVICE_MASTER_VIEW)} replace />;
   }
+  // Remount on tab change so each table page shows its skeleton instead of stale chrome.
   if (subTab === DEFAULT_DEVICE_MASTER_VIEW) {
-    return <DeviceMasterPage />;
+    return <DeviceMasterPage key={subTab} />;
   }
   if (subTab === 'center-csr-matching') {
-    return <CenterCsrMatchingPage />;
+    return <CenterCsrMatchingPage key={subTab} />;
   }
-  return <DeviceMasterReportPage view={deviceMasterViewMeta(subTab)} />;
+  return <DeviceMasterReportPage key={subTab} view={deviceMasterViewMeta(subTab)} />;
 };

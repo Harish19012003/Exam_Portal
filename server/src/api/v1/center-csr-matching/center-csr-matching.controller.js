@@ -89,6 +89,10 @@ export const updateRow = handle(async (req) => {
 
 export const deleteRows = handle(async (req) => {
   assertTable(req, TABLE, 'delete');
+  if (req.body?.all) {
+    const examId = examIdFromReq(req);
+    return rowService.deleteAllForExam(examId);
+  }
   const ids = req.body?.ids ?? req.params.id;
   for (const id of Array.isArray(ids) ? ids : [ids]) await loadVisible(req, id);
   return rowService.deleteRows(ids);

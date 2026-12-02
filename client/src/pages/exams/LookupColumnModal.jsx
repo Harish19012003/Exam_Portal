@@ -166,7 +166,11 @@ export const LookupColumnModal = ({ open, initial = null, onClose, onSave }) => 
 
   const closeIfBackdrop = (e) => {
     // Only the dimmed backdrop — not portal dropdown menus rendered on document.body.
-    if (e.target === e.currentTarget) onClose?.();
+    // preventDefault blocks the ghost click from closing Bulk underneath after unmount.
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose?.();
   };
 
   return createPortal(

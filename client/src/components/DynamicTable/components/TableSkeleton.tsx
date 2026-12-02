@@ -1,7 +1,7 @@
 import './TableSkeleton.css';
 
 type TableSkeletonProps = {
-  /** Number of shimmer body rows */
+  /** Number of shimmer body rows (they stretch to fill remaining height). */
   rows?: number;
   /** Approximate column count for header/cell bars */
   columns?: number;
@@ -11,7 +11,7 @@ type TableSkeletonProps = {
 
 /** Placeholder chrome matching DynamicTable while rows/layout load. */
 export function TableSkeleton({
-  rows = 8,
+  rows = 12,
   columns = 5,
   isDarkMode = false,
   className = '',
@@ -49,18 +49,20 @@ export function TableSkeleton({
             />
           ))}
         </div>
-        {Array.from({ length: rows }, (_, r) => (
-          <div key={`r-${r}`} className={`dt-skeleton__row${r % 2 ? ' is-alt' : ''}`}>
-            <div className="dt-skeleton__check dt-skeleton__bar" />
-            {Array.from({ length: cols }, (_, c) => (
-              <div
-                key={`c-${r}-${c}`}
-                className="dt-skeleton__cell dt-skeleton__bar"
-                style={{ width: `${48 + ((r * 11 + c * 19) % 40)}%` }}
-              />
-            ))}
-          </div>
-        ))}
+        <div className="dt-skeleton__body">
+          {Array.from({ length: rows }, (_, r) => (
+            <div key={`r-${r}`} className={`dt-skeleton__row${r % 2 ? ' is-alt' : ''}`}>
+              <div className="dt-skeleton__check dt-skeleton__bar" />
+              {Array.from({ length: cols }, (_, c) => (
+                <div
+                  key={`c-${r}-${c}`}
+                  className="dt-skeleton__cell dt-skeleton__bar"
+                  style={{ width: `${48 + ((r * 11 + c * 19) % 40)}%` }}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

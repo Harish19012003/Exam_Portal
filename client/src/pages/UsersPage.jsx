@@ -1509,7 +1509,6 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
                 : undefined
             }
             onRefresh={fetchUsers}
-            showAddRow={false}
             isDarkMode={isDarkMode}
             usePortalFeatures
             onEditRow={handleTableEdit}

@@ -950,15 +950,23 @@ const copyableCenterKeys = (targetFields, dateShiftKeys) => {
  * Per-date Reached / First T. / Last T. come from `values.__exam_day[dateId]`;
  * status is derived from Requested (live count) vs Reached when Reached exists.
  *
+ * @param {string[]} [dateIds] When set, expand only these exam dates (server-paginated Exam Day).
  * @returns {{ rows: object[], skipped: number, datesUsed: number }}
  */
 export const expandCenterRowsToExamDay = ({
   centerRows = [],
   dateShiftsConfig = null,
   targetFields = [],
+  dateIds = null,
 } = {}) => {
   const cfg = normalizeDateShiftsConfig(dateShiftsConfig);
-  const dates = cfg.dates || [];
+  const allDates = cfg.dates || [];
+  const idFilter = Array.isArray(dateIds)
+    ? new Set(dateIds.map((id) => String(id || '').trim()).filter(Boolean))
+    : null;
+  const dates = idFilter?.size
+    ? allDates.filter((d) => idFilter.has(String(d.id)))
+    : allDates;
   const shifts = cfg.shifts || [];
   if (!dates.length || !shifts.length) {
     return { rows: [], skipped: 0, datesUsed: 0 };
