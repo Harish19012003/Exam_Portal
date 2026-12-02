@@ -189,7 +189,8 @@ export const buildExamTableColumns = (fields = [], options = {}) => {
   const auditFromBuilder = [];
   dynamic.forEach((c) => {
     if (isAuditLikeKey(c.key)) {
-      auditFromBuilder.push(c);
+      // Always lock builder audit-like fields so table chrome can gray them.
+      auditFromBuilder.push({ ...c, editable: false });
       return;
     }
     const src = fieldByKey.get(String(c.key || ''));

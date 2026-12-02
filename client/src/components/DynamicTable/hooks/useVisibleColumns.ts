@@ -28,7 +28,7 @@ export function useVisibleColumns({
   columnWidths,
   enableRowSelection = true,
   enableActionsColumn = true,
-  enableAddColumn = true,
+  enableAddColumn = false,
   enableSubRows = true,
   selectionColumn,
   rowActions,

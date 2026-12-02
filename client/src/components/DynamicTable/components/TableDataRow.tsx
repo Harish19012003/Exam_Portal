@@ -11,19 +11,11 @@ import {
   mergeFormatStyles,
   styleToCss,
 } from '../utils/conditionalFormat';
+import { isAuditColumnKey } from '../utils/prefsStorage';
 import { CellRenderer } from '../renderers';
 import { CellEditor } from '../editors';
 
 import { DynamicIcon } from './DynamicIcon';
-import {
-  TRANSPOSE_ATTR_KEY,
-  TRANSPOSE_AGG_KEY,
-  TRANSPOSE_CHECKBOX_ROW_ID,
-  TRANSPOSE_ACTIONS_ROW_ID,
-  isTransposedRowId,
-  parseTransposedFieldKey,
-  parseTransposedSourceRowId,
-} from '../utils/transposeTable';
 
 interface TableDataRowProps {
   row: DataRow;
@@ -64,6 +56,8 @@ interface TableDataRowProps {
   onSaveBatch: (updates: Record<string, unknown>) => void;
   enableRowSelection?: boolean;
   enableActionsColumn?: boolean;
+  /** Extra width before Actions so it docks to the far right when columns are few. */
+  actionsSpacerWidth?: number;
   enableAddColumn?: boolean;
   selectionColumn?: SelectionColumnConfig;
   rowActions?: RowActionsConfig;
@@ -77,8 +71,6 @@ interface TableDataRowProps {
   onDuplicateRow?: (row: DataRow) => void;
   topOffset?: number;
   bottomOffset?: number;
-  selectedRowIds?: Set<string>;
-  onToggleRowSelectById?: (id: string) => void;
 }
 
 
@@ -120,7 +112,8 @@ function TableDataRowComponent({
   onSaveBatch,
   enableRowSelection = true,
   enableActionsColumn = true,
-  enableAddColumn = true,
+  actionsSpacerWidth = 0,
+  enableAddColumn = false,
   selectionColumn,
   rowActions = { showEdit: true, showDelete: true },
   enableCellEditing = true,
@@ -131,8 +124,6 @@ function TableDataRowComponent({
   onDuplicateRow,
   topOffset = 41,
   bottomOffset = 0,
-  selectedRowIds,
-  onToggleRowSelectById,
 }: TableDataRowProps) {
   const hasSelectionIcon = Boolean(selectionColumn?.iconName || selectionColumn?.renderIcon);
   const selectionMode = selectionColumn?.mode ?? (enableRowSelection ? (hasSelectionIcon ? 'checkbox-and-icon' : 'checkbox') : (hasSelectionIcon ? 'icon-only' : 'none'));
@@ -146,7 +137,6 @@ function TableDataRowComponent({
 
   const isStickyRowTop = row.pinnedDirection === 'top';
   const isStickyRowBottom = row.pinnedDirection === 'bottom';
-  const isTransposedGridRow = isTransposedRowId(row.rowId);
   const stickyRowStyle: React.CSSProperties = isStickyRowTop
     ? { position: 'sticky', top: topOffset, zIndex: 12 }
     : isStickyRowBottom
@@ -158,9 +148,7 @@ function TableDataRowComponent({
       data-row-id={row.rowId}
       data-stripe={stripe ? '1' : '0'}
       style={{ height: rowHeight, maxHeight: rowHeight, ...stickyRowStyle, ...(!isSelected && rowFormatCss ? rowFormatCss : {}) }}
-      className={`group cursor-pointer transition-colors duration-150 ${
-        isTransposedGridRow ? '' : 'animate-in fade-in slide-in-from-bottom-1'
-      }
+      className={`group cursor-pointer transition-colors duration-150 animate-in fade-in slide-in-from-bottom-1
         ${isSelected ? theme.bgRowSelected : `${theme.bgRow} ${theme.bgRowHover}`}
         ${isStickyRowTop || isStickyRowBottom ? (isDarkMode ? '!bg-gray-900 border-b-2 border-teal-500/40 shadow-sm' : '!bg-white border-b-2 border-teal-500/40 shadow-sm') : ''}`}
       onClick={selectionMode === 'checkbox' || selectionMode === 'checkbox-and-icon' ? onToggleSelect : undefined}
@@ -337,24 +325,11 @@ function TableDataRowComponent({
 
       {/* Data cells */}
       {visibleColumns.map(col => {
-        const isTransposedRow = isTransposedRowId(row.rowId);
-        const originalColKey = isTransposedRow ? parseTransposedFieldKey(row.rowId) : col.key;
-        const targetColConfig =
-          col.key === TRANSPOSE_ATTR_KEY || col.key === TRANSPOSE_AGG_KEY
-            ? col
-            : isTransposedRow
-              ? allColumns?.find(c => c.key === originalColKey) || col
-              : col;
+        const targetColConfig = col;
 
         const isComposite = isCompositeColumn(col);
-        const canEdit = isTransposedRow
-          ? enableCellEditing &&
-            col.key !== TRANSPOSE_ATTR_KEY &&
-            col.key !== TRANSPOSE_AGG_KEY &&
-            row.rowId !== TRANSPOSE_ACTIONS_ROW_ID &&
-            row.rowId !== TRANSPOSE_CHECKBOX_ROW_ID &&
-            targetColConfig.editable !== false
-          : enableCellEditing && (isComposite || (isFieldColumn(col) && col.editable !== false));
+        const canEdit =
+          enableCellEditing && (isComposite || (isFieldColumn(col) && col.editable !== false));
 
         const colWidth = columnWidths[col.key] ?? col.width;
         const offset = stickyOffsets[col.key];
@@ -409,6 +384,15 @@ function TableDataRowComponent({
         const isLeftPinned = offset?.left !== undefined;
         const isRightPinned = offset?.right !== undefined;
         const isPinned = isLeftPinned || isRightPinned;
+        // Only Created/Modify audit columns get the muted gray strip (not every editable:false field).
+        const isReadonlyCol = isAuditColumnKey(col.key);
+        // Distinct gray so read-only columns are obvious vs white / lavender stripe.
+        const readonlyBg =
+          isReadonlyCol && !isSelected && !isHighlighted && !isHiding
+            ? isDarkMode
+              ? '#323846'
+              : '#eceef2'
+            : undefined;
         const accentHex = /^#[0-9a-f]{6}$/i.test(String(col.accentColor || ''))
           ? String(col.accentColor)
           : '';
@@ -421,17 +405,17 @@ function TableDataRowComponent({
               left: offset.left,
               backgroundColor: formatCss.backgroundColor
                 ? undefined
-                : accentBg || getStickyCellBackground(isDarkMode, { isSelected }),
+                : accentBg || readonlyBg || getStickyCellBackground(isDarkMode, { isSelected }),
             }
           : isRightPinned
             ? {
                 right: offset.right,
                 backgroundColor: formatCss.backgroundColor
                   ? undefined
-                  : accentBg || getStickyCellBackground(isDarkMode, { isSelected }),
+                  : accentBg || readonlyBg || getStickyCellBackground(isDarkMode, { isSelected }),
               }
-            : accentBg
-              ? { backgroundColor: accentBg }
+            : accentBg || readonlyBg
+              ? { backgroundColor: accentBg || readonlyBg }
               : {};
 
         return (
@@ -439,7 +423,8 @@ function TableDataRowComponent({
             id={`cell-${row.rowId}-${col.key}`}
             key={col.key}
             data-col-key={col.key}
-            data-col-accent={accentHex ? '' : undefined}
+            data-col-accent={accentHex && !isReadonlyCol ? '' : undefined}
+            data-readonly-col={isReadonlyCol ? '1' : undefined}
             style={
               {
                 width: actualW,
@@ -449,7 +434,7 @@ function TableDataRowComponent({
                 paddingRight: isHiding ? 0 : undefined,
                 opacity: isHiding ? 0 : 1,
                 '--target-width': `${colWidth}px`,
-                ...(accentHex
+                ...(accentHex && !isReadonlyCol
                   ? ({
                       '--dt-col-accent': accentHex,
                       '--dt-col-accent-bg': accentBg,
@@ -457,9 +442,12 @@ function TableDataRowComponent({
                   : null),
                 ...stickyStyle,
                 ...formatCss,
+                // After formatCss so conditional formats don't wipe the read-only fill.
+                ...(readonlyBg ? { backgroundColor: readonlyBg } : null),
               } as React.CSSProperties
             }
             className={`px-2 border-b overflow-hidden whitespace-nowrap ${theme.borderRow} ${isHiding ? 'transition-all duration-300 ease-in-out' : isShowing ? 'animate-expand' : ''} ${highlightBg}
+              ${isReadonlyCol && !isSelected && !isHighlighted ? (isDarkMode ? '!bg-gray-700/80 !text-gray-400' : '!bg-[#eceef2] !text-gray-500') : ''}
               ${isPinned && !isHighlighted && !isHiding && !formatCss.backgroundColor
                 ? getStickyCellClassName(isRightPinned ? 'right' : 'left', { isSelected })
                 : 'dt-scroll-cell'}
@@ -522,94 +510,21 @@ function TableDataRowComponent({
                 </div>
               ) : (
                 <div className="w-full min-w-0 flex items-center">
-                  {(() => {
-                    if (row.rowId === TRANSPOSE_CHECKBOX_ROW_ID && parseTransposedSourceRowId(col.key)) {
-                      const targetRecordId = parseTransposedSourceRowId(col.key)!;
-                      const isRecordSelected = selectedRowIds?.has(targetRecordId) ?? false;
-                      return (
-                        <div className="flex items-center justify-center w-full">
-                          <input
-                            type="checkbox"
-                            checked={isRecordSelected}
-                            onChange={e => {
-                              e.stopPropagation();
-                              onToggleRowSelectById?.(targetRecordId);
-                            }}
-                            className="w-4 h-4 rounded border-gray-300 text-[#13C296] focus:ring-[#13C296] cursor-pointer"
-                          />
-                        </div>
-                      );
+                  <CellRenderer
+                    value={isComposite ? undefined : row.values[col.key]}
+                    row={row}
+                    column={allColumns?.find(c => c.key === col.key) || col}
+                    allColumns={allColumns}
+                    isDarkMode={isDarkMode}
+                    onDirectEdit={
+                      canEdit
+                        ? val =>
+                            isEditingThisRow
+                              ? onRowDraftChange(col.key, val)
+                              : onCellSave(col.key, val)
+                        : undefined
                     }
-
-                    if (row.rowId === TRANSPOSE_ACTIONS_ROW_ID && parseTransposedSourceRowId(col.key)) {
-                      const targetRecord = row.values[col.key] as DataRow;
-                      if (!targetRecord) return <span className="text-gray-400 text-xs">—</span>;
-                      const customBtns = rowActions?.customButtons?.filter(b => b.enabled) || [
-                        { id: 'edit', label: 'Edit', action: 'edit', iconName: 'pencil', color: '#13C296', enabled: true },
-                        { id: 'delete', label: 'Delete', action: 'delete', iconName: 'trash-2', color: '#f43f5e', enabled: true },
-                      ];
-
-                      return (
-                        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto py-0.5">
-                          {customBtns.map(btn => (
-                            <button
-                              key={btn.id}
-                              type="button"
-                              onClick={e => {
-                                e.stopPropagation();
-                                if (btn.action === 'edit' || btn.action === 'open-modal' || btn.action === 'sidebar-drawer') {
-                                  onOpenRecordSidebar?.(targetRecord);
-                                } else if (btn.action === 'delete') {
-                                  onDeleteRow(targetRecord.rowId);
-                                } else if (btn.action === 'share') {
-                                  const title = String(
-                                    targetRecord.values.full_name ||
-                                      targetRecord.values.name ||
-                                      targetRecord.rowId,
-                                  );
-                                  navigator.clipboard?.writeText(window.location.href);
-                                  alert(`Shared record "${title}" (Link copied to clipboard!)`);
-                                } else if ((btn.action as string) === 'copy-value') {
-                                  navigator.clipboard?.writeText(JSON.stringify(targetRecord.values));
-                                }
-                              }}
-                              style={{ color: btn.color || '#13C296' }}
-                              className="px-2 py-0.5 rounded-lg border border-current/20 hover:bg-current/10 transition-all flex items-center gap-1 text-[11px] font-bold flex-shrink-0 cursor-pointer"
-                              title={btn.label}
-                            >
-                              <DynamicIcon iconName={btn.iconName || 'star'} className="w-3 h-3 flex-shrink-0" />
-                              <span>{btn.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      );
-                    }
-
-                    const fieldKey = isTransposedRowId(row.rowId)
-                      ? parseTransposedFieldKey(row.rowId)
-                      : col.key;
-                    const renderColConfig =
-                      col.key === TRANSPOSE_ATTR_KEY || col.key === TRANSPOSE_AGG_KEY
-                        ? col
-                        : allColumns?.find(c => c.key === fieldKey) || col;
-                    return (
-                      <CellRenderer
-                        value={isComposite ? undefined : row.values[col.key]}
-                        row={row}
-                        column={renderColConfig}
-                        allColumns={allColumns}
-                        isDarkMode={isDarkMode}
-                        onDirectEdit={
-                          canEdit
-                            ? val =>
-                                isEditingThisRow
-                                  ? onRowDraftChange(col.key, val)
-                                  : onCellSave(col.key, val)
-                            : undefined
-                        }
-                      />
-                    );
-                  })()}
+                  />
                 </div>
               )}
             </div>
@@ -622,6 +537,23 @@ function TableDataRowComponent({
         <td
           style={{ width: 44, minWidth: 44, maxWidth: 44 }}
           className={`border-b ${theme.borderRow}`}
+        />
+      )}
+
+      {/* Spacer — fills leftover width so sticky Actions docks to the far right. */}
+      {enableActionsColumn && actionsWidth > 0 && (
+        <td
+          data-col-key="__actions_spacer"
+          aria-hidden="true"
+          className={`border-b ${theme.borderRow} p-0`}
+          style={{
+            width: Math.max(0, actionsSpacerWidth),
+            minWidth: Math.max(0, actionsSpacerWidth),
+            maxWidth: Math.max(0, actionsSpacerWidth),
+            ...(!isSelected && rowFormatCss?.backgroundColor
+              ? { backgroundColor: String(rowFormatCss.backgroundColor) }
+              : null),
+          }}
         />
       )}
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ExamDayImportChecklist from './ExamDayImportChecklist.jsx';
-import { AlertCircle, CheckCircle2, Check, ChevronDown, Copy, CornerDownRight, CalendarDays, Download, GripVertical, Info, Link2, ListPlus, Network, Pin, PinOff, Plus, Rows3, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, Copy, CalendarDays, Download, GripVertical, Info, Link2, ListPlus, Pin, PinOff, Plus, Rows3, Search, Sparkles, Trash2, X } from 'lucide-react';
 import {
   CENTER_CSR_LOOKUP_DEFAULT_MATCH,
   DEFAULT_EXAM_VIEW,
@@ -309,15 +309,17 @@ const rowFromField = (f) => {
 
 /** Only choice types can read from a Config list or another table; Tags are always typed. */
 const effectiveSource = (r) => {
+  // Smart pick is always a table row picker (not a typed / Config list / tags source).
+  if (r?.dataType === 'smartPick') return 'table';
   if (!OPTIONS_FIELD_TYPES.has(r.dataType)) return 'manual';
   if (!CHOICE_FIELD_TYPES.has(r.dataType)) return 'manual';
   return r.optionsSource || 'manual';
 };
 
-/** Dropdown/status table lookup, or phone exact-match lookup — can own Linked value fields. */
+/** Smart pick / dropdown table lookup, or phone exact-match — can own Linked value fields. */
 const isLookupSourceRow = (r) =>
   Boolean(r?.lookupTable && r?.lookupColumn) &&
-  (effectiveSource(r) === 'table' || r.dataType === 'phone');
+  (r.dataType === 'phone' || r.dataType === 'smartPick' || effectiveSource(r) === 'table');
 
 const optionsPart = (r) => {
   const source = effectiveSource(r);
@@ -591,9 +593,9 @@ const validateRows = (rows, existingFields, extraReserved, removedIds = []) => {
     if (row.dataType === 'linked') {
       const src = rows.find((x) => x.rid === row.linkedRid);
       if (!src || src.rid === row.rid || !isLookupSourceRow(src)) {
-        errors.optionsText = 'Pick the field it depends on';
+        errors.optionsText = 'Fix this link in Groups';
       } else if (!row.linkedColumn) {
-        errors.optionsText = 'Pick a column';
+        errors.optionsText = 'Fix this link in Groups';
       }
     }
 
@@ -741,13 +743,13 @@ const TYPE_WORDS = BULK_TYPES.map((t) => {
 });
 
 const SAMPLE_CSV = [
-  ['Label', 'Key', 'Type', 'Options', 'Auto-fill', 'Required'],
-  ['Roll No', 'roll_no', 'text', '', 'none', 'yes'],
-  ['Candidate Name', 'candidate_name', 'text', '', 'none', 'yes'],
-  ['Marks', 'marks', 'number', '', 'none', 'no'],
-  ['Exam Date', 'exam_date', 'date', '', 'today', 'no'],
-  ['Center', 'center', 'dropdown', 'Lucknow, Delhi, Noida', 'none', 'no'],
-  ['Present', 'present', 'yes/no', '', 'none', 'no'],
+  ['Label', 'Key', 'Type', 'Options', 'Required'],
+  ['Roll No', 'roll_no', 'text', '', 'yes'],
+  ['Candidate Name', 'candidate_name', 'text', '', 'yes'],
+  ['Marks', 'marks', 'number', '', 'no'],
+  ['Exam Date', 'exam_date', 'date', '', 'no'],
+  ['Center', 'center', 'dropdown', 'Lucknow, Delhi, Noida', 'no'],
+  ['Present', 'present', 'yes/no', '', 'no'],
 ]
   .map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(','))
   .join('\r\n');
@@ -859,7 +861,7 @@ export const BulkFieldsModal = ({
   const tableRef = useRef(null);
   const focusRidRef = useRef(null);
 
-  const [tab, setTab] = useState('fields'); // 'fields' | 'dateShifts' | 'deps'
+  const [tab, setTab] = useState('fields'); // 'fields' | 'dateShifts'
   /** Filter Bulk fields table by label / key / type. */
   const [fieldSearch, setFieldSearch] = useState('');
   const showDateShifts =
@@ -2065,184 +2067,9 @@ export const BulkFieldsModal = ({
     onAdd(newDefs, updated, skipFieldPayload ? [] : removedIds, order, meta);
   };
 
-  /* ---------- Dependencies: lookup fields and the Linked values that follow them ---------- */
+  /* Linked / table labels (Groups owns linking; Bulk only displays existing linked fields). */
   const columnsOf = (tableKey) => lookupSources.find((t) => t.table === tableKey)?.columns || [];
   const columnLabel = (tableKey, column) => columnsOf(tableKey).find((c) => c.key === column)?.label || column;
-  const tableLabelOf = (tableKey) => lookupSources.find((t) => t.table === tableKey)?.label || tableKey;
-
-  const linkedRows = rows.filter((r) => r.dataType === 'linked');
-  const sourceRows = rows.filter((r) => r.dataType !== 'linked' && isLookupSourceRow(r));
-  const orphanRows = linkedRows.filter((l) => !sourceRows.some((s) => s.rid === l.linkedRid));
-
-  const LINK_TARGET_NEW = '__new__';
-
-  const removeLinked = (row) => {
-    if (row.existingId) setRemovedIds((prev) => (prev.includes(row.existingId) ? prev : [...prev, row.existingId]));
-    setRows((prev) => prev.filter((r) => r.rid !== row.rid));
-  };
-
-  const snapshotBeforeLink = (row) =>
-    row.preLinkedSnapshot || {
-      dataType: row.dataType,
-      optionsSource: row.optionsSource,
-      lookupTable: row.lookupTable,
-      lookupColumn: row.lookupColumn,
-      lookupDetail: row.lookupDetail,
-      optionsText: row.optionsText,
-      configListId: row.configListId,
-      userTagIds: row.userTagIds,
-      formula: row.formula,
-    };
-
-  const revertFromLinked = (row) => {
-    const snap = row.preLinkedSnapshot;
-    if (snap && typeof snap === 'object') {
-      return {
-        ...row,
-        dataType: snap.dataType || 'text',
-        optionsSource: snap.optionsSource || 'manual',
-        lookupTable: snap.lookupTable || '',
-        lookupColumn: snap.lookupColumn || '',
-        lookupDetail: snap.lookupDetail || '',
-        optionsText: snap.optionsText || '',
-        configListId: snap.configListId || '',
-        userTagIds: snap.userTagIds || [],
-        formula: snap.formula || '',
-        linkedRid: '',
-        linkedColumn: '',
-        preLinkedSnapshot: undefined,
-      };
-    }
-    return {
-      ...row,
-      dataType: 'text',
-      linkedRid: '',
-      linkedColumn: '',
-      preLinkedSnapshot: undefined,
-    };
-  };
-
-  /** Dedicated autofill field (not a converted existing column). */
-  const isDedicatedLinked = (row) =>
-    row?.dataType === 'linked' &&
-    !row.preLinkedSnapshot &&
-    !(row.existingId && row.orig?.dataType && row.orig.dataType !== 'linked');
-
-  const insertLinkedRow = (source, column, intoRows) => {
-    const label = columnLabel(source.lookupTable, column);
-    const taken = new Set([...intoRows.map((r) => r.key), ...fields.map((f) => f.key)].filter(Boolean));
-    const row = {
-      ...newRow('linked'),
-      label,
-      key: suggestKey(label, taken),
-      keyTouched: true,
-      linkedRid: source.rid,
-      linkedColumn: column,
-    };
-    const at = intoRows.findIndex((r) => r.rid === source.rid);
-    if (at < 0) return [...intoRows, row];
-    let end = at;
-    intoRows.forEach((r, i) => {
-      if (r.dataType === 'linked' && r.linkedRid === source.rid) end = Math.max(end, i);
-    });
-    const next = [...intoRows];
-    next.splice(end + 1, 0, row);
-    return next;
-  };
-
-  /** Fields that can show a SeqView/Vendor column (existing) or stay as insert-new. */
-  const eligibleLinkTargets = (source, currentLinked) =>
-    rows.filter((r) => {
-      if (!r || r.rid === source.rid) return false;
-      if (
-        r.dataType === 'fromExam' ||
-        r.dataType === 'combined' ||
-        r.dataType === 'summary' ||
-        r.dataType === 'lookup' ||
-        r.dataType === 'formula'
-      ) {
-        return false;
-      }
-      if (r.dataType === 'phone') return false;
-      if (r.dataType === 'linked' && r.rid !== currentLinked?.rid) return false;
-      // Same-table row pickers (e.g. SeqrView Name) can be reused as phone-match targets.
-      if (isLookupSourceRow(r) && r.lookupTable !== source.lookupTable) return false;
-      if (!r.label?.trim() && !r.key?.trim() && !r.existingId) return false;
-      return true;
-    });
-
-  /**
-   * Map a ticked source column onto either a new Linked field or an existing field
-   * (converted to Linked). Pass LINK_TARGET_NEW to insert/keep a dedicated field.
-   */
-  const setLinkedTarget = (source, column, currentLinked, targetRid) => {
-    if (!source || !column || !currentLinked) return;
-    const wantNew = !targetRid || targetRid === LINK_TARGET_NEW;
-    const cur = rows.find((r) => r.rid === currentLinked.rid);
-    if (!cur || cur.dataType !== 'linked') return;
-
-    if (wantNew) {
-      if (isDedicatedLinked(cur)) return;
-      setRows((prev) => {
-        let next = prev.map((r) => (r.rid === cur.rid ? revertFromLinked(r) : r));
-        if (!next.some((r) => r.dataType === 'linked' && r.linkedRid === source.rid && r.linkedColumn === column)) {
-          next = insertLinkedRow(source, column, next);
-        }
-        return next;
-      });
-      return;
-    }
-
-    if (targetRid === cur.rid) return;
-    const target = rows.find((r) => r.rid === targetRid);
-    if (!target || target.rid === source.rid) return;
-
-    if (isDedicatedLinked(cur) && cur.existingId) {
-      setRemovedIds((ids) => (ids.includes(cur.existingId) ? ids : [...ids, cur.existingId]));
-    }
-
-    setRows((prev) => {
-      let next = [...prev];
-      const liveCur = next.find((r) => r.rid === cur.rid);
-      if (!liveCur) return prev;
-
-      if (isDedicatedLinked(liveCur)) {
-        next = next.filter((r) => r.rid !== liveCur.rid);
-      } else {
-        next = next.map((r) => (r.rid === liveCur.rid ? revertFromLinked(r) : r));
-      }
-
-      return next.map((r) =>
-        r.rid === target.rid
-          ? {
-              ...r,
-              dataType: 'linked',
-              linkedRid: source.rid,
-              linkedColumn: column,
-              preLinkedSnapshot: snapshotBeforeLink(r),
-              lookupTable: '',
-              lookupColumn: '',
-              lookupDetail: '',
-              optionsSource: 'manual',
-            }
-          : r,
-      );
-    });
-  };
-
-  /** Tick / untick one column of a lookup field's table as a Linked value. */
-  const toggleLinked = (source, column) => {
-    const existing = rows.find((r) => r.dataType === 'linked' && r.linkedRid === source.rid && r.linkedColumn === column);
-    if (existing) {
-      if (!isDedicatedLinked(existing)) {
-        setRows((prev) => prev.map((r) => (r.rid === existing.rid ? revertFromLinked(r) : r)));
-        return;
-      }
-      removeLinked(existing);
-      return;
-    }
-    setRows((prev) => insertLinkedRow(source, column, prev));
-  };
 
   // Pinned columns need real widths for their `left` offsets (fixed table layout stretches them).
   useLayoutEffect(() => {
@@ -2339,11 +2166,21 @@ export const BulkFieldsModal = ({
     };
   }, [lookupEditRid, rows]);
 
+  const nestedModalOpen = importOpen || summaryOpen || lookupOpen;
+
   return createPortal(
-    <div className="exams-bulk-overlay" onClick={requestClose}>
+    <div
+      className="exams-bulk-overlay"
+      onMouseDown={(e) => {
+        if (nestedModalOpen) return;
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        requestClose();
+      }}
+    >
       <form
         className="exams-bulk-modal"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
         role="dialog"
         aria-modal="true"
@@ -2389,17 +2226,6 @@ export const BulkFieldsModal = ({
             <span className="exams-bulk-tab-count">{filledShiftCount}</span>
           </button>
           )}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'deps'}
-            className={`exams-bulk-tab${tab === 'deps' ? ' active' : ''}`}
-            onClick={() => setTab('deps')}
-          >
-            <Network size={14} /> Dependencies
-            <span className="exams-bulk-tab-count">{linkedRows.length}</span>
-            {orphanRows.length > 0 && <span className="exams-bulk-tab-warn" title="Needs attention" aria-label="Needs attention" />}
-          </button>
         </div>
 
         {tab === 'fields' && (
@@ -2426,7 +2252,7 @@ export const BulkFieldsModal = ({
           </label>
           <span
             className="exams-bulk-tip"
-            title={`Columns: Label · Key · Type · Options · Auto-fill · Required${allowUnique ? ' · Unique' : ''}. Existing fields are listed first and can be edited in place; a new row's key fills in from its label.`}
+            title={`Columns: Label · Key · Type · Options · Required${allowUnique ? ' · Unique' : ''}. Existing fields are listed first and can be edited in place; a new row's key fills in from its label.`}
           >
             <Info size={14} aria-hidden="true" />
             <span className="exams-bulk-tip-text">Paste rows from Excel or Sheets into any cell.</span>
@@ -3074,227 +2900,6 @@ export const BulkFieldsModal = ({
           </div>
         )}
 
-        {tab === 'deps' && (
-          <div className="exams-bulk-body exams-bulk-deps">
-            {(() => {
-              const phoneSources = sourceRows.filter((r) => r.dataType === 'phone');
-              const pickSources = sourceRows.filter((r) => r.dataType !== 'phone');
-              const phoneTables = new Set(phoneSources.map((r) => r.lookupTable).filter(Boolean));
-
-              const renderDepCard = (src, { phone } = {}) => {
-                const linkedOf = linkedRows.filter((l) => l.linkedRid === src.rid);
-                return (
-                  <section
-                    key={src.rid}
-                    className={`exams-dep-card${phone ? ' is-phone-match' : ''}`}
-                    aria-label={`Dependencies of ${src.label || 'field'}`}
-                  >
-                    <header className="exams-dep-head">
-                      <div className="exams-dep-head-main">
-                        <strong>{src.label.trim() || 'Untitled field'}</strong>
-                        {phone ? (
-                          <span className="exams-dep-mode">Phone match</span>
-                        ) : (
-                          <span className="exams-dep-mode is-pick">Row picker</span>
-                        )}
-                      </div>
-                      <span className="exams-dep-source">
-                        {tableLabelOf(src.lookupTable)} › {columnLabel(src.lookupTable, src.lookupColumn)}
-                      </span>
-                    </header>
-
-                    <p className="exams-dep-hint">
-                      {phone
-                        ? `Type a number in “${src.label.trim() || 'this field'}”. If it matches one ${tableLabelOf(src.lookupTable)} row on ${columnLabel(src.lookupTable, src.lookupColumn)}, tick columns below. For each, choose Use existing (your field) or Insert new.`
-                        : `User picks a ${tableLabelOf(src.lookupTable)} row here. Tick columns, then choose Use existing or Insert new for each.`}
-                    </p>
-
-                    {!phone && phoneTables.has(src.lookupTable) && (
-                      <p className="exams-dep-hint is-warn">
-                        Same table as a phone match above. If this should fill from the phone number, clear Table/Column
-                        on this field in Fields, then tick the column under the phone card instead.
-                      </p>
-                    )}
-
-                    <span className="exams-dep-sub">
-                      {phone ? 'Auto-fill these columns (locked)' : 'Also show these columns'}
-                    </span>
-                    <div className="exams-dep-chips" role="group" aria-label="Columns to show">
-                      {columnsOf(src.lookupTable)
-                        .filter((c) => c.key !== src.lookupColumn)
-                        .map((c) => {
-                          const on = linkedOf.some((l) => l.linkedColumn === c.key);
-                          return (
-                            <button
-                              key={c.key}
-                              type="button"
-                              aria-pressed={on}
-                              className={`exams-dep-chip${on ? ' on' : ''}`}
-                              onClick={() => toggleLinked(src, c.key)}
-                            >
-                              {on ? <Check size={13} /> : <Plus size={13} />} {c.label}
-                            </button>
-                          );
-                        })}
-                    </div>
-
-                    {linkedOf.length > 0 && (
-                      <ul className="exams-dep-list">
-                        {linkedOf.map((l) => {
-                          const colName = columnLabel(src.lookupTable, l.linkedColumn);
-                          const dedicated = isDedicatedLinked(l);
-                          const targetValue = dedicated ? LINK_TARGET_NEW : l.rid;
-                          const targetOptions = [
-                            { value: LINK_TARGET_NEW, label: '＋ Insert new field' },
-                            ...eligibleLinkTargets(src, l).map((r) => ({
-                              value: r.rid,
-                              label: `Use existing · ${r.label.trim() || r.key || 'Untitled'}`,
-                            })),
-                          ];
-                          // Keep current selection visible even if filters would hide it.
-                          if (!dedicated && !targetOptions.some((o) => o.value === l.rid)) {
-                            targetOptions.splice(1, 0, {
-                              value: l.rid,
-                              label: `Use existing · ${l.label.trim() || l.key || 'Untitled'}`,
-                            });
-                          }
-                          return (
-                            <li
-                              key={l.rid}
-                              className={`exams-dep-item exams-dep-item-map${dedicated ? '' : ' is-existing'}`}
-                            >
-                              <CornerDownRight size={14} aria-hidden="true" />
-                              <SearchableSelect
-                                className="exams-bulk-select exams-dep-target"
-                                portal
-                                value={targetValue}
-                                options={targetOptions}
-                                searchThreshold={6}
-                                ariaLabel={`Field that shows ${colName}`}
-                                onChange={(next) => setLinkedTarget(src, l.linkedColumn, l, next)}
-                              />
-                              {dedicated ? (
-                                <input
-                                  type="text"
-                                  value={l.label}
-                                  onChange={(e) => update(l.rid, { label: e.target.value })}
-                                  aria-label={`Name of the new field showing ${colName}`}
-                                  className={cellError(rows.indexOf(l), 'label') ? 'invalid' : ''}
-                                  placeholder="New field name"
-                                />
-                              ) : null}
-                              <span className="exams-dep-col">shows {colName}</span>
-                              <button
-                                type="button"
-                                className="exams-bulk-remove"
-                                onClick={() => {
-                                  if (!dedicated) {
-                                    setRows((prev) => prev.map((r) => (r.rid === l.rid ? revertFromLinked(r) : r)));
-                                    return;
-                                  }
-                                  removeLinked(l);
-                                }}
-                                aria-label={`Remove ${l.label || 'linked value'}`}
-                                title="Remove this mapping"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </section>
-                );
-              };
-
-              return (
-                <>
-                  <p className="exams-bulk-deps-intro">
-                    Two kinds of links: <strong>Phone match</strong> (type a number → fill locked fields) and{' '}
-                    <strong>Row picker</strong> (search and pick a row). Tick columns on the card you actually use.
-                  </p>
-
-                  {sourceRows.length === 0 && orphanRows.length === 0 && (
-                    <div className="exams-bulk-deps-empty">
-                      <Network size={22} aria-hidden="true" />
-                      <strong>No lookup fields yet</strong>
-                      <span>
-                        For phone auto-fill: in Fields set the Phone field’s Table + match Column (e.g. SeqView ›
-                        Mobile). It appears here so you can tick Name, Status, etc.
-                      </span>
-                      <button type="button" className="exams-btn secondary compact" onClick={() => setTab('fields')}>
-                        Go to Fields
-                      </button>
-                    </div>
-                  )}
-
-                  {phoneSources.length > 0 && (
-                    <div className="exams-bulk-deps-group">
-                      <h3 className="exams-bulk-deps-group-title">Phone match</h3>
-                      <div className="exams-bulk-deps-grid">
-                        {phoneSources.map((src) => renderDepCard(src, { phone: true }))}
-                      </div>
-                    </div>
-                  )}
-
-                  {pickSources.length > 0 && (
-                    <div className="exams-bulk-deps-group">
-                      <h3 className="exams-bulk-deps-group-title">Row pickers</h3>
-                      <p className="exams-bulk-deps-group-hint">
-                        These fields open a search list. They are not filled by typing a phone number.
-                      </p>
-                      <div className="exams-bulk-deps-grid">
-                        {pickSources.map((src) => renderDepCard(src, { phone: false }))}
-                      </div>
-                    </div>
-                  )}
-
-                  {orphanRows.length > 0 && (
-                    <div className="exams-bulk-deps-grid">
-                      <section className="exams-dep-card exams-dep-warn" aria-label="Linked values that need attention">
-                        <header className="exams-dep-head">
-                          <strong>Needs attention</strong>
-                          <span className="exams-dep-source">Their lookup field is missing</span>
-                        </header>
-                        <ul className="exams-dep-list">
-                          {orphanRows.map((l) => (
-                            <li key={l.rid} className="exams-dep-item exams-dep-item-stack">
-                              <span className="exams-dep-orphan-name">{l.label || 'Linked value'}</span>
-                              <SearchableSelect
-                                className="exams-bulk-select"
-                                portal
-                                value=""
-                                options={sourceRows.map((r) => ({
-                                  value: r.rid,
-                                  label: r.label.trim() || r.key || 'Untitled field',
-                                }))}
-                                placeholder="Move to field…"
-                                searchThreshold={8}
-                                disabled={sourceRows.length === 0}
-                                ariaLabel={`Move ${l.label || 'linked value'} to another lookup field`}
-                                onChange={(next) => update(l.rid, { linkedRid: next, linkedColumn: '' })}
-                              />
-                              <button
-                                type="button"
-                                className="exams-bulk-remove"
-                                onClick={() => removeLinked(l)}
-                                aria-label={`Remove ${l.label || 'linked value'}`}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-        )}
-
         {tab === 'fields' && (
         <div
           className="exams-bulk-body"
@@ -3310,7 +2915,7 @@ export const BulkFieldsModal = ({
             ref={tableRef}
             className="exams-bulk-table"
             style={{
-              width: `max(100%, ${2070 + (allowUnique ? 90 : 0) + (enableApiHeader ? 180 : 0)}px)`,
+              width: `max(100%, ${1860 + (allowUnique ? 90 : 0) + (enableApiHeader ? 180 : 0)}px)`,
             }}
           >
             <colgroup>
@@ -3324,7 +2929,6 @@ export const BulkFieldsModal = ({
               <col style={{ width: 150 }} />
               <col style={{ width: 180 }} />
               <col style={{ width: 280 }} />
-              <col style={{ width: 210 }} />
               <col style={{ width: 90 }} />
               {allowUnique && <col style={{ width: 90 }} />}
               <col style={{ width: 96 }} />
@@ -3381,7 +2985,6 @@ export const BulkFieldsModal = ({
                 <th>Table</th>
                 <th>Column</th>
                 <th>Options</th>
-                <th>Auto-fill</th>
                 <th className="col-req">Required</th>
                 {allowUnique && (
                   <th className="col-req" title="No two records can share a value in this field">
@@ -3394,7 +2997,7 @@ export const BulkFieldsModal = ({
             <tbody>
               {visibleFieldRows.length === 0 ? (
                 <tr className="exams-bulk-empty-search">
-                  <td colSpan={14}>
+                  <td colSpan={13 + (allowUnique ? 1 : 0) + (enableApiHeader ? 1 : 0)}>
                     {fieldSearchQ
                       ? `No fields match “${fieldSearch.trim()}”.`
                       : 'No fields yet.'}
@@ -3718,15 +3321,12 @@ export const BulkFieldsModal = ({
                           onChange={(next) => update(row.rid, { scheduleRole: next })}
                         />
                       ) : row.dataType === 'linked' ? (
-                        <button
-                          type="button"
-                          className="exams-bulk-dep-link"
-                          onClick={() => setTab('deps')}
-                          title="Manage in the Dependencies tab"
+                        <span
+                          className="exams-bulk-static-chip"
+                          title="Linked columns are managed in Groups"
                         >
-                          <CornerDownRight size={13} aria-hidden="true" />
-                          {rows.find((r) => r.rid === row.linkedRid)?.label.trim() || 'Pick a field'}
-                        </button>
+                          {rows.find((r) => r.rid === row.linkedRid)?.label.trim() || 'Linked field'}
+                        </span>
                       ) : row.dataType === 'combined' ? (
                         <span
                           className="exams-bulk-static-chip"
@@ -3771,9 +3371,16 @@ export const BulkFieldsModal = ({
                       ) : isPhone ? (
                         <span
                           className="exams-bulk-static-chip"
-                          title="Exact-match a source table by this phone number, then fill Linked values from Dependencies"
+                          title="Exact-match a source table by this phone number. Link fill columns in Groups."
                         >
                           Phone match
+                        </span>
+                      ) : row.dataType === 'smartPick' ? (
+                        <span
+                          className="exams-bulk-static-chip"
+                          title="Smart pick always reads rows from a table; set Table and Column"
+                        >
+                          Table lookup
                         </span>
                       ) : needsOptions && CHOICE_FIELD_TYPES.has(row.dataType) && !row.lockOptions ? (
                         <SearchableSelect
@@ -3792,9 +3399,9 @@ export const BulkFieldsModal = ({
                     <td data-label="Table">
                       {isPhone ||
                       (needsOptions &&
-                        CHOICE_FIELD_TYPES.has(row.dataType) &&
                         !row.lockOptions &&
-                        effectiveSource(row) === 'table') ? (
+                        effectiveSource(row) === 'table' &&
+                        (CHOICE_FIELD_TYPES.has(row.dataType) || row.dataType === 'smartPick')) ? (
                         <SearchableSelect
                           className="exams-bulk-select"
                           portal
@@ -3818,9 +3425,9 @@ export const BulkFieldsModal = ({
                     <td data-label="Column">
                       {isPhone ||
                       (needsOptions &&
-                        CHOICE_FIELD_TYPES.has(row.dataType) &&
                         !row.lockOptions &&
-                        effectiveSource(row) === 'table') ? (
+                        effectiveSource(row) === 'table' &&
+                        (CHOICE_FIELD_TYPES.has(row.dataType) || row.dataType === 'smartPick')) ? (
                         <SearchableSelect
                           className="exams-bulk-select"
                           portal
@@ -3848,16 +3455,14 @@ export const BulkFieldsModal = ({
                     </td>
                     <td data-label="Options" className="exams-bulk-options-cell">
                       {row.dataType === 'linked' ? (
-                        <button
-                          type="button"
-                          className={`exams-bulk-dep-link${cellError(i, 'optionsText') ? ' invalid' : ''}`}
-                          onClick={() => setTab('deps')}
-                          title="Manage in the Dependencies tab"
+                        <span
+                          className={`exams-bulk-static-chip${cellError(i, 'optionsText') ? ' invalid' : ''}`}
+                          title="Edit this link in Groups"
                         >
                           {row.linkedColumn
                             ? columnLabel(rows.find((r) => r.rid === row.linkedRid)?.lookupTable, row.linkedColumn)
-                            : 'Pick a column'}
-                        </button>
+                            : 'Set in Groups'}
+                        </span>
                       ) : needsOptions && !row.lockOptions && effectiveSource(row) === 'config' ? (
                         <>
                           <SearchableSelect
@@ -3885,14 +3490,12 @@ export const BulkFieldsModal = ({
                         </>
                       ) : isPhone && row.lookupTable ? (
                         <>
-                          <button
-                            type="button"
-                            className={`exams-bulk-dep-link${cellError(i, 'optionsText') ? ' invalid' : ''}`}
-                            onClick={() => setTab('deps')}
-                            title="Choose which columns to auto-fill in Dependencies"
+                          <span
+                            className="exams-bulk-static-chip"
+                            title="Link fill columns with Groups after this phone match is set"
                           >
-                            Auto-fill in Dependencies
-                          </button>
+                            Link via Groups
+                          </span>
                           {cellError(i, 'optionsText') && (
                             <span className="exams-bulk-err">{cellError(i, 'optionsText')}</span>
                           )}
@@ -3944,17 +3547,6 @@ export const BulkFieldsModal = ({
                         <span className="exams-bulk-err">{cellError(i, 'optionsText')}</span>
                       )}
                     </td>
-                    <td data-label="Auto-fill">
-                      <SearchableSelect
-                        className="exams-bulk-select"
-                        portal
-                        value={row.autoFill}
-                        options={AUTO_FILL_OPTIONS}
-                        searchThreshold={8}
-                        ariaLabel={`Row ${i + 1} auto-fill`}
-                        onChange={(next) => update(row.rid, { autoFill: next })}
-                      />
-                    </td>
                     <td className="col-req" data-label="Required">
                       <input
                         type="checkbox"
@@ -3962,6 +3554,11 @@ export const BulkFieldsModal = ({
                         disabled={row.autoFill !== 'none'}
                         onChange={(e) => update(row.rid, { required: e.target.checked })}
                         aria-label={`Row ${i + 1} required`}
+                        title={
+                          row.autoFill !== 'none'
+                            ? 'Required is off while Auto-fill is set (edit Auto-fill on the field card)'
+                            : undefined
+                        }
                       />
                     </td>
                     {allowUnique && (
@@ -3982,7 +3579,7 @@ export const BulkFieldsModal = ({
                         className="exams-bulk-remove"
                         onClick={() => duplicateRow(row.rid)}
                         aria-label={`Duplicate row ${i + 1}`}
-                        title="Duplicate row (type, options, auto-fill)"
+                        title="Duplicate row (type, options)"
                       >
                         <Copy size={14} />
                       </button>
@@ -4027,7 +3624,7 @@ export const BulkFieldsModal = ({
               ))}
             </ul>
             <p className="exams-bulk-typeinfo-foot">
-              Required: <code>yes</code> / <code>no</code> · Auto-fill: <code>none</code>, <code>currentUser</code>, <code>today</code>, <code>timestamp</code>, <code>dash</code>
+              Required: <code>yes</code> / <code>no</code>
             </p>
           </div>
         )}

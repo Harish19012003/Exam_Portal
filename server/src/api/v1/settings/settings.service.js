@@ -98,26 +98,15 @@ const assertTableId = (tableId) => {
   return tableId;
 };
 
-/** Resolve layout: user override → org default → null */
-export const getTableLayout = async (tableId, userId) => {
+/**
+ * Resolve layout: org default only (shared for every user).
+ * Per-user overrides are ignored so the whole portal sees one layout.
+ */
+export const getTableLayout = async (tableId, _userId) => {
   const id = assertTableId(tableId);
-  const userRow = userId
-    ? await preferencesRepository.getUserPreference(userId, tableLayoutUserKey(id))
-    : null;
-  const userLayout = normalizeTableLayout(parseJsonValue(userRow?.pref_value));
-
   const orgRow = await settingsRepository.getSetting(tableLayoutDefaultKey(id));
   const orgLayout = normalizeTableLayout(parseJsonValue(orgRow?.setting_value));
 
-  if (userLayout) {
-    return {
-      layout: userLayout,
-      source: 'user',
-      hasUserOverride: true,
-      hasOrgDefault: Boolean(orgLayout),
-      orgDefault: orgLayout,
-    };
-  }
   if (orgLayout) {
     return {
       layout: orgLayout,
@@ -193,7 +182,6 @@ const DEFAULT_EXAM_TABLE_FEATURES = {
   enableAddColumn: false,
   enableAddRow: false,
   enableSubRows: false,
-  enableTranspose: false,
   enableSettings: false,
   enableOpenDetail: true,
   summaryChips: [],

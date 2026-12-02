@@ -18,31 +18,21 @@ const emptyBundle = () => ({
   orgDefault: null,
 });
 
-/** Current user layout for any table (user → org default → null) */
+/** Shared layout for any table (org default → null). Per-user overrides are ignored. */
 export const fetchTableLayout = async (tableId) => {
   if (!tableId) return emptyBundle();
   const { data } = await apiClient.get(`/settings/table-layout/${encodeURIComponent(tableId)}`);
   return unwrap(data) || emptyBundle();
 };
 
-/** Persist personal layout override for this table */
-export const saveUserTableLayout = async (tableId, layout) => {
-  const { data } = await apiClient.put(
-    `/settings/table-layout/${encodeURIComponent(tableId)}`,
-    layout,
-  );
-  return unwrap(data);
-};
+/** @deprecated Personal layouts removed — use saveOrgTableLayoutDefault. */
+export const saveUserTableLayout = async (tableId, layout) =>
+  saveOrgTableLayoutDefault(tableId, layout);
 
-/** Drop personal override → fall back to org default for this table */
-export const clearUserTableLayout = async (tableId) => {
-  const { data } = await apiClient.delete(
-    `/settings/table-layout/${encodeURIComponent(tableId)}`,
-  );
-  return unwrap(data);
-};
+/** @deprecated Personal layouts removed — no-op reload of shared layout. */
+export const clearUserTableLayout = async (tableId) => fetchTableLayout(tableId);
 
-/** Super admin: set org-wide default layout for this table */
+/** Admins: set org-wide shared layout for this table (everyone). */
 export const saveOrgTableLayoutDefault = async (tableId, layout) => {
   const { data } = await apiClient.put(
     `/settings/table-layout/${encodeURIComponent(tableId)}/default`,
@@ -51,14 +41,19 @@ export const saveOrgTableLayoutDefault = async (tableId, layout) => {
   return unwrap(data);
 };
 
-export const isSuperAdminUser = (user = null) => {
-  let u = user;
-  if (!u) {
-    try {
-      u = JSON.parse(localStorage.getItem('user') || '{}');
-    } catch {
-      u = {};
-    }
+const readUser = (user = null) => {
+  if (user) return user;
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}');
+  } catch {
+    return {};
   }
-  return u?.role === 'super_admin';
+};
+
+export const isSuperAdminUser = (user = null) => readUser(user)?.role === 'super_admin';
+
+/** Who may publish the shared table layout for everyone. */
+export const canSaveSharedTableLayout = (user = null) => {
+  const role = readUser(user)?.role;
+  return role === 'super_admin' || role === 'global_admin' || role === 'admin';
 };

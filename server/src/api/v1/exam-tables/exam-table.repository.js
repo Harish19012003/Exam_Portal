@@ -143,20 +143,13 @@ export const dropTableForExam = async (examId) => {
   }
 };
 
-export const listFields = async (tableId, view = DEFAULT_EXAM_VIEW) => {
-  const em = getEm();
-  const table = await em.findOne(ExamTable, { id: String(tableId) });
-  if (!table) return [];
-  const configs = readViewConfigs(table);
-  return normalizeFieldList(configs[view]?.fields);
-};
+/** Field defs for one view from an already-loaded table snapshot (no DB). */
+export const fieldsForViewFromTableSnapshot = (table, view = DEFAULT_EXAM_VIEW) =>
+  normalizeFieldList(table?.viewConfigs?.[view]?.fields);
 
-/** Union of field defs across every tab (first occurrence wins for type decode). */
-export const listAllFields = async (tableId) => {
-  const em = getEm();
-  const table = await em.findOne(ExamTable, { id: String(tableId) });
-  if (!table) return [];
-  const configs = readViewConfigs(table);
+/** Union of field defs across every tab from a table snapshot (no DB). */
+export const allFieldsFromTableSnapshot = (table) => {
+  const configs = table?.viewConfigs || {};
   const byKey = new Map();
   Object.values(configs).forEach((cfg) => {
     normalizeFieldList(cfg?.fields).forEach((f) => {
@@ -164,6 +157,21 @@ export const listAllFields = async (tableId) => {
     });
   });
   return [...byKey.values()];
+};
+
+export const listFields = async (tableId, view = DEFAULT_EXAM_VIEW) => {
+  const em = getEm();
+  const table = await em.findOne(ExamTable, { id: String(tableId) });
+  if (!table) return [];
+  return fieldsForViewFromTableSnapshot({ viewConfigs: readViewConfigs(table) }, view);
+};
+
+/** Union of field defs across every tab (first occurrence wins for type decode). */
+export const listAllFields = async (tableId) => {
+  const em = getEm();
+  const table = await em.findOne(ExamTable, { id: String(tableId) });
+  if (!table) return [];
+  return allFieldsFromTableSnapshot({ viewConfigs: readViewConfigs(table) });
 };
 
 /** Field keys used by any tab other than `view`. */
@@ -252,20 +260,30 @@ const loadUsers = async (em, ids) => {
   return new Map(users.map((u) => [String(u._id), u]));
 };
 
-const decodeRowValues = (raw, fields) => {
-  const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
+const EMPTY_USER_MAP = new Map();
+
+const buildFieldIndex = (fields) => {
+  const list = Array.isArray(fields) ? fields : [];
+  const fieldByKey = new Map(list.map((f) => [f.key, f]));
+  return { fieldByKey, fieldKeys: list.map((f) => f.key) };
+};
+
+const decodeRowValuesWithIndex = (raw, fieldIndex) => {
   const values = {};
+  const stored = raw.values || {};
   // Decode every known field; also keep any extra stored keys so other tabs' data stays available.
-  const keys = new Set([...(fields || []).map((f) => f.key), ...Object.keys(raw.values || {})]);
+  const keys = new Set([...fieldIndex.fieldKeys, ...Object.keys(stored)]);
   keys.forEach((key) => {
-    const field = fieldByKey.get(key);
-    if (field) values[key] = decodeCellValue(raw.values?.[key], effectiveType(field));
-    else if (Object.prototype.hasOwnProperty.call(raw.values || {}, key)) values[key] = raw.values[key];
+    const field = fieldIndex.fieldByKey.get(key);
+    if (field) values[key] = decodeCellValue(stored[key], effectiveType(field));
+    else if (Object.prototype.hasOwnProperty.call(stored, key)) values[key] = stored[key];
   });
   return values;
 };
 
-const mapRow = (raw, fields, userMap) => {
+const decodeRowValues = (raw, fields) => decodeRowValuesWithIndex(raw, buildFieldIndex(fields));
+
+const mapRow = (raw, fields, userMap, fieldIndex = null) => {
   const created = userMap.get(String(raw.sys_created_by || ''));
   const updated = userMap.get(String(raw.sys_updated_by || ''));
   const createdLabel = created
@@ -273,13 +291,38 @@ const mapRow = (raw, fields, userMap) => {
     : '';
   return {
     id: String(raw.id ?? raw._id),
-    values: decodeRowValues(raw, fields),
+    values: fieldIndex
+      ? decodeRowValuesWithIndex(raw, fieldIndex)
+      : decodeRowValues(raw, fields),
     createdAt: raw.sys_created_at,
     updatedAt: raw.sys_updated_at,
     createdByLabel: createdLabel,
     updatedByLabel: updated
       ? userLabel(updated.first_name, updated.last_name, updated.email) || createdLabel
       : createdLabel,
+  };
+};
+
+const mapRows = (rawList, fields, userMap = EMPTY_USER_MAP) => {
+  const fieldIndex = buildFieldIndex(fields);
+  return (rawList || []).map((r) => mapRow(r, fields, userMap, fieldIndex));
+};
+
+/** One Mongo round-trip: total count + page slice. */
+const countAndPageRows = async (em, match, page, limit) => {
+  const offset = (page - 1) * limit;
+  const [facet] = await em.aggregate(ExamRow, [
+    { $match: match },
+    {
+      $facet: {
+        meta: [{ $count: 'total' }],
+        rows: [{ $sort: { sys_created_at: -1 } }, { $skip: offset }, { $limit: limit }],
+      },
+    },
+  ]);
+  return {
+    total: Number(facet?.meta?.[0]?.total) || 0,
+    raw: Array.isArray(facet?.rows) ? facet.rows : [],
   };
 };
 
@@ -320,7 +363,8 @@ const normalizeLimit = (limit) =>
  */
 export const listRows = async (tableId, fields, options = {}) => {
   const em = getEm();
-  const examId = await resolveExamId(tableId);
+  // Prefer caller-supplied examId (service already loaded the table) — skip extra ExamTable round-trip.
+  const examId = options.examId != null ? String(options.examId) : await resolveExamId(tableId);
   if (!examId) {
     return { rows: [], total: 0, page: 1, limit: DEFAULT_PAGE_SIZE, totalPages: 0 };
   }
@@ -351,6 +395,11 @@ export const listRows = async (tableId, fields, options = {}) => {
     ];
   }
 
+  const pageOpts = () => ({
+    page: normalizePage(options.page),
+    limit: normalizeLimit(options.limit),
+  });
+
   // Prefer Mongo-side filter + page (header filters / search) — avoid hydrating the full exam.
   if (wantsQuery) {
     const mongoExtra = buildValuesMongoMatch(query);
@@ -362,23 +411,17 @@ export const listRows = async (tableId, fields, options = {}) => {
           em,
           raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
         );
-        const rows = raw.map((r) => mapRow(r, fields, userMap));
+        const rows = mapRows(raw, fields, userMap);
         return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
       }
-      const total = await em.count(ExamRow, fullMatch);
-      const page = normalizePage(options.page);
-      const limit = normalizeLimit(options.limit);
-      const raw = await em.find(ExamRow, fullMatch, {
-        orderBy: { sys_created_at: 'DESC' },
-        limit,
-        offset: (page - 1) * limit,
-      });
+      const { page, limit } = pageOpts();
+      const { total, raw } = await countAndPageRows(em, fullMatch, page, limit);
       const userMap = await loadUsers(
         em,
         raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
       );
       return {
-        rows: raw.map((r) => mapRow(r, fields, userMap)),
+        rows: mapRows(raw, fields, userMap),
         total,
         page,
         limit,
@@ -387,12 +430,13 @@ export const listRows = async (tableId, fields, options = {}) => {
     }
   }
 
-  // Fallback / Unique import `all`: scan in memory; only join users for returned rows.
+  // Fallback / Unique import `all`: scan in memory; join users only for the returned page.
   if (wantsQuery || fetchAll) {
+    const fieldIndex = buildFieldIndex(fields);
     const raw = await em.find(ExamRow, match, { orderBy: { sys_created_at: 'DESC' } });
     const matched = wantsQuery
       ? raw.filter((r) => {
-          const values = decodeRowValues(r, fields);
+          const values = decodeRowValuesWithIndex(r, fieldIndex);
           if (options.excludeCallingHidden && values?.[CALLING_HIDDEN_KEY] === true) return false;
           return rowMatchesQuery(values || {}, query);
         })
@@ -403,11 +447,10 @@ export const listRows = async (tableId, fields, options = {}) => {
         em,
         matched.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
       );
-      const rows = matched.map((r) => mapRow(r, fields, userMap));
+      const rows = matched.map((r) => mapRow(r, fields, userMap, fieldIndex));
       return { rows, total, page: 1, limit: total, totalPages: 1 };
     }
-    const page = normalizePage(options.page);
-    const limit = normalizeLimit(options.limit);
+    const { page, limit } = pageOpts();
     const offset = (page - 1) * limit;
     const pageRaw = matched.slice(offset, offset + limit);
     const userMap = await loadUsers(
@@ -415,7 +458,7 @@ export const listRows = async (tableId, fields, options = {}) => {
       pageRaw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
     );
     return {
-      rows: pageRaw.map((r) => mapRow(r, fields, userMap)),
+      rows: pageRaw.map((r) => mapRow(r, fields, userMap, fieldIndex)),
       total,
       page,
       limit,
@@ -423,24 +466,14 @@ export const listRows = async (tableId, fields, options = {}) => {
     };
   }
 
-  const total = await em.count(ExamRow, match);
-  const page = normalizePage(options.page);
-  const limit = normalizeLimit(options.limit);
-  const rows = await em.find(
-    ExamRow,
-    match,
-    {
-      orderBy: { sys_created_at: 'DESC' },
-      limit,
-      offset: (page - 1) * limit,
-    },
-  );
+  const { page, limit } = pageOpts();
+  const { total, raw } = await countAndPageRows(em, match, page, limit);
   const userMap = await loadUsers(
     em,
-    rows.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
+    raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
   );
   return {
-    rows: rows.map((r) => mapRow(r, fields, userMap)),
+    rows: mapRows(raw, fields, userMap),
     total,
     page,
     limit,

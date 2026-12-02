@@ -70,7 +70,7 @@ import {
   parseExamDayRowId,
   splitExamDayPersistPatch,
 } from './exams/examDayExpand';
-import { getStorageKey, loadTablePrefs } from '../components/DynamicTable/utils/prefsStorage';
+import { getStorageKey } from '../components/DynamicTable/utils/prefsStorage';
 import {
   listExamPresets,
   updateExamPreset,
@@ -150,9 +150,7 @@ const tableFeaturesFor = (saved) => ({
   ...DEFAULT_EXAM_TABLE_FEATURES,
   ...(saved || {}),
   enableAddColumn: false,
-  enableAddRow: false,
   enableSubRows: false,
-  enableTranspose: false,
   rowActions: (() => {
     const rowActions = {
       ...DEFAULT_EXAM_TABLE_FEATURES.rowActions,
@@ -276,7 +274,9 @@ export const ExamExplorePage = () => {
   const [features, setFeatures] = useState(() => tableFeaturesFor(null));
   const { invalidateRows, setRows: setRowsCache } = useInvalidateExams();
   const [rowsPage, setRowsPage] = useState(1);
-  const [rowsPageSize, setRowsPageSize] = useState(15);
+  const [rowsPageSize, setRowsPageSize] = useState(
+    () => Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) || 20,
+  );
   /** Toolbar search (immediate). Debounced value drives API / unique-row filtering. */
   const [rowsSearchInput, setRowsSearchInput] = useState('');
   const [rowsSearch, setRowsSearch] = useState('');
@@ -494,7 +494,7 @@ export const ExamExplorePage = () => {
   // Honor Feature Builder “Rows shown per page” for server-paginated fetches.
   useEffect(() => {
     const next = Number(features?.defaultPageSize);
-    if (![10, 15, 25, 50, 100, 200, 500].includes(next)) return;
+    if (![10, 15, 20, 25, 50, 100, 200, 500].includes(next)) return;
     setRowsPageSize(next);
     setRowsPage(1);
   }, [features?.defaultPageSize]);
@@ -602,17 +602,13 @@ export const ExamExplorePage = () => {
     }
     return [];
   }, [centerTableQuery.data?.fields, centerListPreset]);
-  /** Center-list columnVisibility (saved layout + browser draft) → hidden shift ids for Exam Day. */
+  /** Center-list columnVisibility (saved org layout) → hidden shift ids for Exam Day. */
   const hiddenExamDayShiftIds = useMemo(() => {
     if (!examDayLive) return new Set();
-    const fromServer =
+    const columnVisibility =
       (centerListLayoutPrefs && typeof centerListLayoutPrefs === 'object'
         ? centerListLayoutPrefs.columnVisibility
         : null) || {};
-    const fromDraft =
-      (centerListLayoutTableId ? loadTablePrefs(centerListLayoutTableId)?.columnVisibility : null) ||
-      {};
-    const columnVisibility = { ...fromServer, ...fromDraft };
     return hiddenShiftIdsFromCenterVisibility({
       dateShiftsConfig: centerListDateShifts,
       centerListFields,
@@ -621,7 +617,6 @@ export const ExamExplorePage = () => {
   }, [
     examDayLive,
     centerListLayoutPrefs,
-    centerListLayoutTableId,
     centerListDateShifts,
     centerListFields,
   ]);
@@ -891,8 +886,8 @@ export const ExamExplorePage = () => {
     let cancelled = false;
     const snapshot = snapshotFeatureStores();
     featuresSyncReadyRef.current = false;
-    // Switching between an exam's tabs remounts this page: cached data renders without a spinner.
-    if (!queryClient.getQueryData(queryKeys.exams.detail(examId))) setStatus('loading');
+    // Always show table skeleton when switching exam or tab (even if React Query has a cache hit).
+    setStatus('loading');
     setTableError('');
 
     (async () => {
@@ -2575,18 +2570,7 @@ export const ExamExplorePage = () => {
     </button>
   );
 
-  if (status === 'loading') {
-    return (
-      <PageShell className="exams-page exams-page--table exam-explore-page">
-        <PageHeading leading={backButton} title={viewTitle} />
-        <div className="exams-table-panel">
-          <TableSkeleton isDarkMode={isDarkMode} columns={6} rows={14} />
-        </div>
-      </PageShell>
-    );
-  }
-
-  if (status !== 'ready') {
+  if (status === 'missing' || status === 'error') {
     return (
       <PageShell className="exams-page exams-page--table exam-explore-page">
         <PageHeading leading={backButton} title={viewTitle} />
@@ -2597,6 +2581,7 @@ export const ExamExplorePage = () => {
     );
   }
 
+  const pageLoading = status === 'loading';
   const hasTable = Boolean(tableInfo);
   const shiftVisGroups =
     view === DEFAULT_EXAM_VIEW
@@ -2612,7 +2597,7 @@ export const ExamExplorePage = () => {
         leading={backButton}
         title={viewTitle}
         actions={
-          hasTable ? (
+          !pageLoading && hasTable ? (
             <>
               {canFocusExamDate && (
                 <label className="exam-explore-focus-date">
@@ -2939,6 +2924,7 @@ export const ExamExplorePage = () => {
       )}
 
       {view === DEFAULT_EXAM_VIEW &&
+        !pageLoading &&
         shiftVisBarOpen &&
         canToggleShiftColumns &&
         hasTable &&
@@ -2954,7 +2940,13 @@ export const ExamExplorePage = () => {
       )}
 
       <div className="exams-table-panel">
-        {!hasTable ? (
+        {pageLoading || (hasTable && fields.length > 0 && (rowsLoading || !layoutReady)) ? (
+          <TableSkeleton
+            isDarkMode={isDarkMode}
+            columns={Math.max(4, fields.length || 6)}
+            rows={14}
+          />
+        ) : !hasTable ? (
           <div className="exam-explore-state">
             <div className="exam-explore-empty-icon" aria-hidden="true">
               <Table2 size={22} strokeWidth={1.75} />
@@ -3005,8 +2997,6 @@ export const ExamExplorePage = () => {
               />
             )}
           </div>
-        ) : rowsLoading || !layoutReady ? (
-          <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, fields.length || 5)} />
         ) : (
           <div className="exams-dynamic-table-wrap">
             <DynamicTable
@@ -3019,7 +3009,7 @@ export const ExamExplorePage = () => {
               initialRows={displayTableRows}
               onRefresh={examDayLive ? handleRefreshExamDayView : loadRows}
               layoutPrefs={layoutPrefs}
-              defaultDensity="compact"
+              defaultDensity="extra-compact"
               visibilityApiRef={view === DEFAULT_EXAM_VIEW ? tableVisibilityApiRef : undefined}
               onVisibilityApiReady={
                 view === DEFAULT_EXAM_VIEW
@@ -3042,7 +3032,6 @@ export const ExamExplorePage = () => {
               importDefaultMatchKey={importDefaultMatchKey}
               importExistingRows={importExistingRows}
               importAllowReplaceAll={!examDayLive}
-              showAddRow={false}
               permissions={tablePerms}
               enableFeatureBuilder={isAdmin}
               onFeaturesChange={isAdmin ? handleFeaturesChange : undefined}

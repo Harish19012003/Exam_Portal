@@ -26,16 +26,12 @@ function loadState(): QuickFiltersStoreState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_STATE, values: {} };
     const parsed = JSON.parse(raw) as Partial<QuickFiltersStoreState>;
+    // Only bar show/hide is global. Field keys / values / enabled come from each
+    // page's Feature Builder hydrate — persisting them leaked Vendor ↔ Consignee.
     return {
-      enabled: Boolean(parsed.enabled),
-      fieldKeys: Array.isArray(parsed.fieldKeys)
-        ? parsed.fieldKeys.filter((k): k is string => typeof k === 'string')
-        : [],
+      ...DEFAULT_STATE,
+      values: {},
       visible: parsed.visible !== false,
-      values:
-        parsed.values && typeof parsed.values === 'object' && !Array.isArray(parsed.values)
-          ? (parsed.values as Record<string, FilterValue>)
-          : {},
     };
   } catch {
     return { ...DEFAULT_STATE, values: {} };
@@ -44,7 +40,10 @@ function loadState(): QuickFiltersStoreState {
 
 function saveState(state: QuickFiltersStoreState) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ visible: state.visible }),
+    );
   } catch {
     // Quota / private mode — ignore
   }
@@ -90,10 +89,16 @@ export function subscribeQuickFilters(listener: () => void): () => void {
 /** Replace quick-filter portal config (hydrate / restore). Keeps session values when possible. */
 export function replaceQuickFiltersState(next: Partial<QuickFiltersStoreState>): void {
   setState({
-    enabled: typeof next.enabled === 'boolean' ? next.enabled : DEFAULT_STATE.enabled,
-    fieldKeys: Array.isArray(next.fieldKeys) ? next.fieldKeys : [],
-    visible: next.visible !== false,
-    values: next.values && typeof next.values === 'object' ? next.values : {},
+    enabled: typeof next.enabled === 'boolean' ? next.enabled : state.enabled,
+    fieldKeys: Array.isArray(next.fieldKeys) ? next.fieldKeys : state.fieldKeys,
+    // Prefer last UI show/hide; only overwrite when explicitly provided.
+    visible: typeof next.visible === 'boolean' ? next.visible : state.visible,
+    values:
+      next.values && typeof next.values === 'object' && !Array.isArray(next.values)
+        ? next.values
+        : next.values === undefined
+          ? state.values
+          : {},
   });
 }
 

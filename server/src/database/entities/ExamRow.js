@@ -22,5 +22,10 @@ export const ExamRowSchema = new EntitySchema({
     sys_created_at: { type: 'Date', onCreate: () => new Date() },
     sys_updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
-  indexes: [{ properties: ['exam_id'] }, { properties: ['exam_id', 'row_view'] }],
+  indexes: [
+    { properties: ['exam_id'] },
+    { properties: ['exam_id', 'row_view'] },
+    /** Paginated center-list: filter exam + sort newest-first. */
+    { properties: ['exam_id', 'sys_created_at'] },
+  ],
 });

@@ -803,29 +803,50 @@ export const ImportFieldsFromTabModal = ({
     onClose?.();
   };
 
+  const dismissOverlay = (e) => {
+    // Close on backdrop mousedown + preventDefault so the ghost click cannot
+    // hit a modal underneath (e.g. Bulk add fields) after this one unmounts.
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose?.();
+  };
+
   return createPortal(
-    <div className="import-fields-overlay" onClick={onClose} role="presentation">
+    <div
+      className="import-fields-overlay"
+      onMouseDown={dismissOverlay}
+      role="presentation"
+    >
       <div
-        className="import-fields-modal"
+        className={`import-fields-modal${uniqueMode ? ' is-unique' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={presetMode ? 'Import fields from another preset' : 'Import fields from another tab'}
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="import-fields-header">
-          <div>
+          <div className="import-fields-header-title">
             <h2 className="import-fields-title">
               {presetMode ? 'Import fields from another preset' : 'Import fields from another tab'}
               <InfoTip title="About importing" label="About importing fields">
-                Unique import: pick group-by keys (e.g. State · City · Vendor), then map Count / Sum onto
-                columns on this page. Sum sources like Final Mock are chosen in Calculations — they are not
-                unique keys. Or turn Unique import off and tick fields to copy columns, or combine 2+ into one.
+                Unique import: group by keys (State · City · Vendor), then map Count / Sum onto this page.
+                Sum sources belong in Calculations, not keys. Or turn Unique import off to copy or combine columns.
               </InfoTip>
             </h2>
           </div>
-          <button type="button" className="import-fields-close" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+          {!uniqueMode && sourceFields.length > 6 ? (
+            <label className="import-fields-search import-fields-header-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search fields…"
+                aria-label="Search fields"
+              />
+            </label>
+          ) : null}
         </header>
 
         <div className="import-fields-controls">
@@ -877,19 +898,6 @@ export const ImportFieldsFromTabModal = ({
             />
             <span>Unique import</span>
           </label>
-
-          {!uniqueMode && sourceFields.length > 6 && (
-            <label className="import-fields-search">
-              <Search size={14} aria-hidden="true" />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search fields…"
-                aria-label="Search fields"
-              />
-            </label>
-          )}
         </div>
 
         {error && (
@@ -967,8 +975,7 @@ export const ImportFieldsFromTabModal = ({
                     Group by (unique keys)
                   </h3>
                   <p className="import-fields-step-hint">
-                    One row per combination — e.g. State · City · Vendor. Do not add Final Mock or other
-                    values you want to sum here.
+                    One row per combination (e.g. State · City · Vendor). Put sums in Calculations.
                   </p>
                 </div>
               </header>
@@ -1056,8 +1063,7 @@ export const ImportFieldsFromTabModal = ({
                     Calculations
                   </h3>
                   <p className="import-fields-step-hint">
-                    Map Count / Sum onto columns on this page. Optional <strong>Where</strong> counts only
-                    matching centers (e.g. Final Mock equals Yes).
+                    Map Count / Sum onto this page. Optional Where filters matching rows.
                   </p>
                 </div>
                 <div className="import-fields-agg-actions">
@@ -1082,8 +1088,7 @@ export const ImportFieldsFromTabModal = ({
 
               {!aggregateRules.length ? (
                 <p className="import-fields-skip">
-                  Optional. Example: Count where Mock Done equals Yes → Mock Done · Sum of Final Mock → a
-                  number column.
+                  Optional — e.g. Count where Mock Done = Yes, or Sum of Final Mock.
                 </p>
               ) : (
                 <div className="import-fields-calc-list" role="list" aria-label="Calculation mappings">
@@ -1288,28 +1293,26 @@ export const ImportFieldsFromTabModal = ({
               )}
               {!combineMode && alreadyHere.length > 0 && (
                 <p className="import-fields-skip">
-                  Fields marked <strong>rename key</strong> keep your label; the key gets a source prefix
-                  (e.g. <code>frisking_vendor_name</code>).
+                  <strong>rename key</strong> keeps your label; key gets a source prefix (e.g.{' '}
+                  <code>frisking_vendor_name</code>).
                 </p>
               )}
             </div>
 
-            {(selectedOrder.length >= 1 || alreadyHere.length > 0) && (
+            {selectedOrder.length >= 2 && (
               <div className="import-fields-combine">
-                {selectedOrder.length >= 2 && (
-                  <label className="import-fields-combine-toggle">
-                    <input
-                      type="checkbox"
-                      checked={combineMode}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        setCombineMode(on);
-                        if (on) setUniqueMode(false);
-                      }}
-                    />
-                    <span>Combine into one column</span>
-                  </label>
-                )}
+                <label className="import-fields-combine-toggle">
+                  <input
+                    type="checkbox"
+                    checked={combineMode}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setCombineMode(on);
+                      if (on) setUniqueMode(false);
+                    }}
+                  />
+                  <span>Combine into one column</span>
+                </label>
                 {combineMode && (
                   <>
                     <label className="import-fields-source">

@@ -66,7 +66,7 @@ const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
       hasFeatures: Boolean(cfg?.features),
     };
   });
-  const fields = await repo.listFields(table.id, viewKey);
+  const fields = repo.fieldsForViewFromTableSnapshot(table, viewKey);
   const features = configs[viewKey]?.features ?? (viewKey === DEFAULT_EXAM_VIEW ? table.features : null);
   return {
     exists: true,
@@ -83,7 +83,7 @@ export const getTable = (examId, view) => withMeta(() => snapshot(examId, view))
 export const listAllFields = (examId) =>
   withMeta(async () => {
     const table = await requireTable(examId);
-    return repo.listAllFields(table.id);
+    return repo.allFieldsFromTableSnapshot(table);
   });
 
 /** Copy a preset's fields (and features) into one tab's config. */
@@ -347,13 +347,18 @@ export const cleanRowValues = (fields, input) => {
 
 const tableAndAllFields = async (examId) => {
   const table = await requireTable(examId);
-  return { table, fields: await repo.listAllFields(table.id) };
+  return { table, fields: repo.allFieldsFromTableSnapshot(table) };
 };
 
 const tableAndViewFields = async (examId, view) => {
   const viewKey = normalizeView(view);
   const table = await requireTable(examId);
-  return { table, view: viewKey, fields: await repo.listFields(table.id, viewKey), allFields: await repo.listAllFields(table.id) };
+  return {
+    table,
+    view: viewKey,
+    fields: repo.fieldsForViewFromTableSnapshot(table, viewKey),
+    allFields: repo.allFieldsFromTableSnapshot(table),
+  };
 };
 
 const assertUniqueCenterCode = async (tableId, allFields, values, excludeRowId = null, view = DEFAULT_EXAM_VIEW) => {
@@ -404,7 +409,7 @@ const assertUniqueCenterDate = async (tableId, fields, values, excludeRowId = nu
 export const listRows = (examId, options = {}) =>
   withMeta(async () => {
     const viewKey = normalizeView(options.view);
-    const { fields } = await tableAndAllFields(examId);
+    const { table, fields } = await tableAndAllFields(examId);
     const includeHidden =
       options.includeHidden === true ||
       options.includeHidden === 1 ||
@@ -412,14 +417,19 @@ export const listRows = (examId, options = {}) =>
       String(options.includeHidden || '').toLowerCase() === 'true';
 
     if (isOperatorGuardCallingView(viewKey)) {
-      return callingRepo.listRows(examId, fields, {
+      const result = await callingRepo.listRows(examId, fields, {
         ...options,
         ...(includeHidden ? {} : { excludeCallingHidden: true }),
       });
+      return { ...result, fields };
     }
 
-    const table = await requireTable(examId);
-    return repo.listRows(table.id, fields, { ...options, view: viewKey });
+    const result = await repo.listRows(table.id, fields, {
+      ...options,
+      view: viewKey,
+      examId: table.examId || examId,
+    });
+    return { ...result, fields };
   });
 
 export const getRow = (examId, rowId) =>

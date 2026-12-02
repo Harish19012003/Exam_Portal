@@ -43,12 +43,14 @@ export const SearchableSelect = ({
   const [highlight, setHighlight] = useState(0);
 
   // Duplicate values break React list identity and make search look broken.
+  // Empty string is allowed (e.g. Default value → “None”).
   const uniqueOptions = useMemo(() => {
     const seen = new Set();
     const out = [];
     for (const opt of options) {
-      const v = String(opt?.value ?? '');
-      if (!v || seen.has(v)) continue;
+      if (opt == null || opt.value === undefined || opt.value === null) continue;
+      const v = String(opt.value);
+      if (seen.has(v)) continue;
       seen.add(v);
       out.push(opt);
     }

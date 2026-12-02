@@ -533,37 +533,22 @@ function ListView({
         })}
       </div>
 
-      {(canSaveLayoutAsDefault || (hasUserLayoutOverride && onResetLayoutToDefault)) && (
+      {canSaveLayoutAsDefault && onSaveLayoutAsDefault && (
         <div className={`p-4 border-t flex flex-col gap-2 ${isDarkMode ? 'border-gray-700' : 'border-gray-200'}`}>
           <p className={`text-[11px] leading-snug ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-            Layout for this table saves automatically. Super admins can publish it as the default for everyone.
+            Layout is per table (this page only). Save publishes widths, order, and density for everyone on this table.
           </p>
-          {hasUserLayoutOverride && onResetLayoutToDefault && (
-            <button
-              type="button"
-              disabled={layoutBusy}
-              onClick={() => runLayoutAction(onResetLayoutToDefault)}
-              className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-sm font-medium border transition-colors
-                ${isDarkMode
-                  ? 'border-gray-600 text-gray-300 hover:bg-white/5 disabled:opacity-50'
-                  : 'border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-50'}`}
-            >
-              Reset to default layout
-            </button>
-          )}
-          {canSaveLayoutAsDefault && onSaveLayoutAsDefault && (
-            <button
-              type="button"
-              disabled={layoutBusy}
-              onClick={() => runLayoutAction(onSaveLayoutAsDefault)}
-              className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold transition-colors
-                ${isDarkMode
-                  ? 'bg-[#13C296] text-white hover:bg-[#10a87f] disabled:opacity-50'
-                  : 'bg-[#13C296] text-white hover:bg-[#0ea978] disabled:opacity-50'}`}
-            >
-              Save as default for everyone
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={layoutBusy}
+            onClick={() => runLayoutAction(onSaveLayoutAsDefault)}
+            className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-sm font-semibold transition-colors
+              ${isDarkMode
+                ? 'bg-[#13C296] text-white hover:bg-[#10a87f] disabled:opacity-50'
+                : 'bg-[#13C296] text-white hover:bg-[#0ea978] disabled:opacity-50'}`}
+          >
+            Save layout for everyone
+          </button>
         </div>
       )}
     </div>

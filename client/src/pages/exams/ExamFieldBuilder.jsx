@@ -41,6 +41,7 @@ import {
   KeyRound,
   Asterisk,
   Wand2,
+  Sparkles,
 } from 'lucide-react';
 import {
   EXAM_FIELD_TYPES,
@@ -77,7 +78,7 @@ import { isCombinedField } from './examCombinedFields';
 import { isSummaryField, summaryChipText } from './examSummaryFields';
 import { FIELD_GROUP_ALL, FIELD_GROUP_DETAILS, buildFieldGroups } from './fieldGroups';
 import { SCHEDULE_ROLE_OPTIONS } from './examDateWindow';
-import { isLinkedField, isTableSourceField, linkedFieldsOf, listLookupSources } from './tableLookupApi';
+import { isLinkedField, isTableSourceField, listLookupSources } from './tableLookupApi';
 import { SearchableSelect } from './SearchableSelect';
 import { BulkFieldsModal } from './BulkFieldsModal';
 import { ColumnGroupsModal } from './ColumnGroupsModal';
@@ -122,6 +123,7 @@ const TYPE_ICONS = {
 const GROUP_ICONS = {
   all: LayoutGrid,
   own: FileText,
+  smartPick: Sparkles,
   source: Link2,
   dependency: GitBranch,
   phone: Phone,
@@ -136,47 +138,6 @@ const GROUP_ICONS = {
   same: Wand2,
   unique: KeyRound,
   required: Asterisk,
-};
-
-/**
- * Keep the Linked value fields of one table-column field in step with its ticked columns:
- * add one (right after the field) for each newly ticked column, drop the ones unticked.
- * Linked fields hold no data of their own, so removing one loses nothing.
- */
-const syncLinkedFields = (list, source, wantedColumns, columnLabels) => {
-  const wanted =
-    source.dataType === 'smartPick' || source.optionsSource === 'table' ? wantedColumns : [];
-  const kept = list.filter((f) => !(isLinkedField(f) && f.linkedFrom.fieldKey === source.key && !wanted.includes(f.linkedFrom.column)));
-  const have = new Set(linkedFieldsOf(kept, source.key).map((f) => f.linkedFrom.column));
-  const taken = new Set(kept.map((f) => f.key));
-  const added = wanted
-    .filter((column) => !have.has(column))
-    .map((column) => {
-      let key = normalizeFieldKey(`${source.key}_${column}`).slice(0, 60) || 'linked';
-      for (let n = 2; taken.has(key); n += 1) key = `${key.replace(/_\d+$/, '')}_${n}`;
-      taken.add(key);
-      return {
-        id: `fld_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        label: columnLabels[column] || column,
-        key,
-        dataType: 'linked',
-        required: false,
-        options: [],
-        optionsSource: 'manual',
-        configListId: '',
-        allowMultiple: false,
-        autoFill: 'none',
-        layout: 'full',
-        sameAsFieldKey: '',
-        sameAsDefaultOn: true,
-        linkedFrom: { fieldKey: source.key, column },
-      };
-    });
-  if (added.length === 0 && kept.length === list.length) return list;
-  const at = kept.findIndex((f) => f.id === source.id);
-  const lastLinked = kept.reduce((n, f, i) => (isLinkedField(f) && f.linkedFrom.fieldKey === source.key ? i : n), at);
-  const result = [...kept.slice(0, Math.max(at, lastLinked) + 1), ...added, ...kept.slice(Math.max(at, lastLinked) + 1)];
-  return result.map((f, i) => ({ ...f, order: i + 1 }));
 };
 
 export const ExamFieldBuilder = ({
@@ -266,19 +227,11 @@ export const ExamFieldBuilder = ({
   const rootRef = useRef(null);
   const [splitEl, setSplitEl] = useState(null);
 
-  // Page mode: size the rail + list to exactly fill the visible area down to the Save bar / footer.
+  // Page mode: grow the list so Save sits flush above the app Support strip.
   useLayoutEffect(() => {
     const host = rootRef.current;
     if (!isPage || !splitEl || !host) return undefined;
-    const findScroller = (el) => {
-      for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
-        const { overflowY } = getComputedStyle(n);
-        if ((overflowY === 'auto' || overflowY === 'scroll') && n.scrollHeight > 0) return n;
-      }
-      return null;
-    };
-    const scroller = findScroller(host);
-    const page = host.closest('.settings-page') || host.parentElement;
+    const saveBar = host.querySelector('.exams-drawer-footer');
     let frame = 0;
     const fit = () => {
       cancelAnimationFrame(frame);
@@ -287,36 +240,29 @@ export const ExamFieldBuilder = ({
           host.style.removeProperty('--efb-split-max');
           return;
         }
-        const split = splitEl.getBoundingClientRect();
-        // Everything that must stay visible under the list: Save bar, card border, page padding.
-        const pageBottom = page ? page.getBoundingClientRect().bottom : split.bottom;
-        let viewTop = 0;
-        let viewHeight = window.innerHeight;
-        let scrollTop = window.scrollY;
-        let padBottom = 0;
-        if (scroller) {
-          const r = scroller.getBoundingClientRect();
-          viewTop = r.top;
-          viewHeight = scroller.clientHeight;
-          scrollTop = scroller.scrollTop;
-          padBottom = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
-        }
-        const topInContent = split.top - viewTop + scrollTop;
-        const below = Math.max(0, pageBottom - split.bottom) + padBottom;
-        const avail = Math.floor(viewHeight - topInContent - below);
+        const splitTop = splitEl.getBoundingClientRect().top;
+        const saveH = saveBar ? saveBar.getBoundingClientRect().height : 64;
+        const appFooter = document.querySelector('.app-footer');
+        const floor = appFooter
+          ? appFooter.getBoundingClientRect().top
+          : window.innerHeight;
+        // Fill to the Support strip (or viewport bottom), leaving room for Cancel / Save.
+        const avail = Math.floor(floor - splitTop - saveH);
         host.style.setProperty('--efb-split-max', `${Math.max(360, avail)}px`);
       });
     };
     fit();
     window.addEventListener('resize', fit);
+    window.addEventListener('scroll', fit, true);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     if (ro) {
-      if (scroller) ro.observe(scroller);
-      if (page) ro.observe(page);
+      ro.observe(host);
+      if (saveBar) ro.observe(saveBar);
     }
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit, true);
       ro?.disconnect();
       host.style.removeProperty('--efb-split-max');
     };
@@ -421,19 +367,19 @@ export const ExamFieldBuilder = ({
         }
       }
     };
-    if (!isPage) document.body.style.overflow = 'hidden';
+    const lockScroll = !isPage || editorOpen;
+    if (lockScroll) document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      if (!isPage) document.body.style.overflow = '';
+      if (lockScroll) document.body.style.overflow = '';
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, editorOpen, bulkOpen, onClose, isPage]);
 
-  // Page mode: bring the inline field editor into view where it opened (list stays in place).
+  // Page mode: focus the field editor modal when it opens.
   useEffect(() => {
     if (!isPage || !open || !editorOpen) return;
-    const el = rootRef.current?.querySelector('.efb-inline-editor');
-    el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    const el = document.querySelector('.efb-field-modal');
     el?.querySelector('input:not([type="hidden"]), select, textarea')?.focus({ preventScroll: true });
   }, [isPage, open, editorOpen, form.id]);
 
@@ -542,11 +488,7 @@ export const ExamFieldBuilder = ({
     if (field.dataType === 'lookup' && field.lookupFrom) {
       parts.push(`lookup · ${field.lookupFrom.view}.${field.lookupFrom.column}`);
     }
-    if (isSharedImportedField(field)) {
-      parts.push(
-        `Shared from ${importedSourceLabel(field, { presets: presetSources, preferredService: currentServiceValue })}`,
-      );
-    }
+    // Source name lives on the import badge (tooltip) — skip repeating “Shared from …” here.
     if (isCombinedField(field)) {
       const src = importedSourceLabel(field, {
         presets: presetSources,
@@ -784,7 +726,6 @@ export const ExamFieldBuilder = ({
       lookupTable: field.tableSource?.table || '',
       lookupColumn: field.tableSource?.column || '',
       lookupDetail: field.tableSource?.detailColumn || '',
-      fillColumns: linkedFieldsOf(fields, field.key).map((f) => f.linkedFrom.column),
       linkedFieldKey: field.linkedFrom?.fieldKey || '',
       linkedColumn: field.linkedFrom?.column || '',
       examFieldKey: field.examFieldKey || '',
@@ -1161,23 +1102,8 @@ export const ExamFieldBuilder = ({
           : f,
       );
     }
-    // Table-column / phone-match fields can fill other fields from the same source row (Linked values).
-    const phoneLookupColumns =
-      form.dataType === 'phone'
-        ? lookupSources.find((t) => t.table === form.lookupTable)?.columns || []
-        : lookupColumns;
-    const columnLabels = Object.fromEntries(phoneLookupColumns.map((c) => [c.key, c.label]));
-    const canSyncLinked =
-      optionsSource === 'table' &&
-      (form.dataType === 'smartPick' ||
-        form.dataType === 'phone' ||
-        isChoiceField ||
-        form.dataType === 'tags');
-    onChange(
-      form.dataType === 'linked'
-        ? base
-        : syncLinkedFields(base, savedField, canSyncLinked ? form.fillColumns || [] : [], columnLabels),
-    );
+    // Linked / “fill from same row” fields are managed in Groups — not from this editor.
+    onChange(base);
     closeEditor();
   };
 
@@ -1249,116 +1175,156 @@ export const ExamFieldBuilder = ({
     onChange(copy.map((f, i) => ({ ...f, order: i + 1 })));
   };
 
-  // Field form. Drawer: replaces the list. Page: renders inline under the edited row (or at the
-  // top of the list for a new field) so the rail and list never go away.
+  // Field form. Drawer: replaces the list. Page: opens in a modal over the list.
   const fieldEditor = (
     <form className="exams-drawer-form" onSubmit={handleSave}>
       <div className="exams-drawer-body">
         {error && <div className="exams-form-error">{error}</div>}
 
-        <div className="exams-form-group">
-          <label htmlFor={`${formId}-label`}>Label</label>
-          <input
-            id={`${formId}-label`}
-            type="text"
-            value={form.label}
-            onChange={(e) => {
-              const nextLabel = e.target.value;
-              setForm((p) => {
-                const next = { ...p, label: nextLabel };
-                // Auto-fill key from label until the user edits the key (create only)
-                if (!isEditing && !p.keyTouched) {
-                  next.key = slugifyKey(nextLabel);
-                }
-                return next;
-              });
-              if (error) setError('');
-            }}
-            placeholder="e.g. Exam Type"
-            required
-            autoFocus
-          />
+        <div className="efb-field-pair">
+          <div className="exams-form-group">
+            <label htmlFor={`${formId}-label`}>Label</label>
+            <input
+              id={`${formId}-label`}
+              type="text"
+              value={form.label}
+              onChange={(e) => {
+                const nextLabel = e.target.value;
+                setForm((p) => {
+                  const next = { ...p, label: nextLabel };
+                  // Auto-fill key from label until the user edits the key (create only)
+                  if (!isEditing && !p.keyTouched) {
+                    next.key = slugifyKey(nextLabel);
+                  }
+                  return next;
+                });
+                if (error) setError('');
+              }}
+              placeholder="e.g. Exam Type"
+              required
+              autoFocus
+            />
+          </div>
+
+          <div className="exams-form-group">
+            <label htmlFor={`${formId}-key`}>
+              Key{!isEditing ? ' *' : ''}
+            </label>
+            <input
+              id={`${formId}-key`}
+              type="text"
+              value={form.key}
+              onChange={(e) => {
+                if (isEditing) return;
+                // Allow typing underscores; full normalize runs on save
+                const raw = e.target.value
+                  .toLowerCase()
+                  .replace(/[^a-z0-9_]/g, '_')
+                  .slice(0, 40);
+                setForm((p) => ({
+                  ...p,
+                  key: raw,
+                  keyTouched: true,
+                }));
+                if (error) setError('');
+              }}
+              placeholder="e.g. exam_type"
+              required={!isEditing}
+              readOnly={isEditing}
+              disabled={isEditing}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={!isEditing ? `${formId}-key-hint` : undefined}
+              title={isEditing ? 'Key is locked after create' : undefined}
+            />
+            {!isEditing ? (
+              <p id={`${formId}-key-hint`} className="exams-field-key-hint">
+                Letters, numbers, underscore. Auto-filled from label.
+              </p>
+            ) : null}
+          </div>
         </div>
 
-        <div className="exams-form-group">
-          <label htmlFor={`${formId}-key`}>
-            Key{!isEditing ? ' *' : ''}
-          </label>
-          <input
-            id={`${formId}-key`}
-            type="text"
-            value={form.key}
-            onChange={(e) => {
-              if (isEditing) return;
-              // Allow typing underscores; full normalize runs on save
-              const raw = e.target.value
-                .toLowerCase()
-                .replace(/[^a-z0-9_]/g, '_')
-                .slice(0, 40);
+        <div className="efb-field-pair efb-field-pair--type">
+          <SearchableSelect
+            portal
+            id={`${formId}-type`}
+            label="Field type"
+            value={form.dataType}
+            options={EXAM_FIELD_TYPES}
+            searchPlaceholder="Search field types…"
+            onChange={(next) => {
               setForm((p) => ({
                 ...p,
-                key: raw,
-                keyTouched: true,
+                dataType: next,
+                allowMultiple:
+                  next === 'multiselect' || next === 'tags'
+                    ? true
+                    : next === 'dropdown' || next === 'status' || next === 'smartPick'
+                      ? false
+                      : p.allowMultiple,
+                ...(next === 'smartPick'
+                  ? { optionsSource: 'table', allowMultiple: false }
+                  : p.dataType === 'smartPick' && next !== 'smartPick'
+                    ? { optionsSource: 'manual' }
+                    : {}),
+                ...(next === 'sequence'
+                  ? {
+                      sequence: normalizeSequenceConfig(p.sequence || emptySequenceConfig()),
+                      unique: true,
+                      required: false,
+                      autoFill: 'none',
+                    }
+                  : {}),
+                sameAsFieldKey: DATE_LINK_TYPES.has(next) ? p.sameAsFieldKey : '',
+                phoneValidation:
+                  next === 'phone'
+                    ? p.phoneValidation || emptyPhoneValidation()
+                    : emptyPhoneValidation(),
               }));
               if (error) setError('');
             }}
-            placeholder="e.g. exam_type"
-            required={!isEditing}
-            readOnly={isEditing}
-            disabled={isEditing}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={`${formId}-key-hint`}
           />
-          <p id={`${formId}-key-hint`} className="exams-field-key-hint">
-            {isEditing
-              ? 'Key is locked after create (used in SQL form values).'
-              : 'Stable id for SQL — letters, numbers, underscore. Auto-filled from label.'}
-          </p>
-        </div>
 
-        <SearchableSelect
-          id={`${formId}-type`}
-          label="Field type"
-          value={form.dataType}
-          options={EXAM_FIELD_TYPES}
-          searchPlaceholder="Search field types…"
-          onChange={(next) => {
-            setForm((p) => ({
-              ...p,
-              dataType: next,
-              allowMultiple:
-                next === 'multiselect' || next === 'tags'
-                  ? true
-                  : next === 'dropdown' || next === 'status' || next === 'smartPick'
-                    ? false
-                    : p.allowMultiple,
-              ...(next === 'smartPick'
-                ? { optionsSource: 'table', allowMultiple: false }
-                : p.dataType === 'smartPick' && next !== 'smartPick'
-                  ? { optionsSource: 'manual' }
-                  : {}),
-              ...(next === 'sequence'
-                ? {
-                    sequence: normalizeSequenceConfig(p.sequence || emptySequenceConfig()),
-                    unique: true,
-                    required: false,
-                    autoFill: 'none',
-                  }
-                : {}),
-              sameAsFieldKey: DATE_LINK_TYPES.has(next) ? p.sameAsFieldKey : '',
-              phoneValidation:
-                next === 'phone'
-                  ? p.phoneValidation || emptyPhoneValidation()
-                  : emptyPhoneValidation(),
-            }));
-            if (error) setError('');
-          }}
-        />
+          <div className="efb-field-checks" role="group" aria-label="Field settings">
+            {(!form.autoFill || form.autoFill === 'none') &&
+              form.dataType !== 'linked' &&
+              form.dataType !== 'fromExam' &&
+              form.dataType !== 'sequence' && (
+                <label className="exams-check-row efb-field-check">
+                  <input
+                    type="checkbox"
+                    checked={form.required}
+                    onChange={(e) => setForm((p) => ({ ...p, required: e.target.checked }))}
+                  />
+                  <span>Required on create</span>
+                </label>
+              )}
+
+            {allowUnique && form.dataType === 'sequence' && (
+              <label className="exams-check-row efb-field-check">
+                <input type="checkbox" checked disabled readOnly />
+                <span>Unique (always on)</span>
+              </label>
+            )}
+
+            {allowUnique && form.dataType !== 'sequence' && UNIQUE_FIELD_TYPES.has(form.dataType) && (
+              <label className="exams-check-row efb-field-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.unique)}
+                  onChange={(e) => setForm((p) => ({ ...p, unique: e.target.checked }))}
+                />
+                <span>Unique values</span>
+              </label>
+            )}
+          </div>
+        </div>
 
         {form.dataType === 'phone' && (
           <div className="exams-options-block">
             <SearchableSelect
+              portal
               id={`${formId}-phone-validation`}
               label="Phone validation"
               value={form.phoneValidation?.mode || 'none'}
@@ -1430,6 +1396,7 @@ export const ExamFieldBuilder = ({
               </>
             )}
             <SearchableSelect
+              portal
               id={`${formId}-phone-lookup-table`}
               label="Match from table (optional)"
               value={form.lookupTable || ''}
@@ -1444,13 +1411,13 @@ export const ExamFieldBuilder = ({
                   lookupTable: next,
                   lookupColumn: '',
                   lookupDetail: '',
-                  fillColumns: [],
                 }))
               }
             />
             {form.lookupTable ? (
               <>
                 <SearchableSelect
+                  portal
                   id={`${formId}-phone-lookup-column`}
                   label="Match column (phone number)"
                   value={form.lookupColumn || ''}
@@ -1458,35 +1425,18 @@ export const ExamFieldBuilder = ({
                   searchPlaceholder="Search columns…"
                   onChange={(next) => setForm((p) => ({ ...p, lookupColumn: next }))}
                 />
-                {form.lookupColumn ? (
-                  <div className="exams-fill-columns">
-                    <span className="exams-audit-label">Also fill from the same row (locked)</span>
-                    <p className="exams-config-empty-hint">
-                      When the number matches one row, these Linked values fill automatically and stay
-                      live from the source table.
-                    </p>
-                    <div className="exams-fill-grid">
-                      {lookupColumns
-                        .filter((c) => c.key !== form.lookupColumn)
-                        .map((c) => (
-                          <label key={c.key} className="exams-check-row">
-                            <input
-                              type="checkbox"
-                              checked={(form.fillColumns || []).includes(c.key)}
-                              onChange={(e) =>
-                                setForm((p) => ({
-                                  ...p,
-                                  fillColumns: e.target.checked
-                                    ? [...(p.fillColumns || []), c.key]
-                                    : (p.fillColumns || []).filter((k) => k !== c.key),
-                                }))
-                              }
-                            />
-                            <span>{c.label}</span>
-                          </label>
-                        ))}
-                    </div>
-                  </div>
+                {form.lookupColumn && isPage ? (
+                  <button
+                    type="button"
+                    className="exams-text-add-btn"
+                    onClick={() => {
+                      closeEditor();
+                      setGroupsOpen(true);
+                    }}
+                  >
+                    <Link2 size={13} />
+                    Open Groups
+                  </button>
                 ) : null}
               </>
             ) : null}
@@ -1605,12 +1555,15 @@ export const ExamFieldBuilder = ({
           </div>
         ) : null}
 
+
+
         {/* Auto-fill is a create-form option — not used by Field presets (page mode). */}
         {!isPage &&
         form.dataType !== 'linked' &&
         form.dataType !== 'fromExam' &&
         form.dataType !== 'sequence' ? (
           <SearchableSelect
+            portal
             id={`${formId}-autofill`}
             label="Auto-fill"
             value={form.autoFill || 'none'}
@@ -1626,41 +1579,10 @@ export const ExamFieldBuilder = ({
           />
         ) : null}
 
-        {(!form.autoFill || form.autoFill === 'none') &&
-          form.dataType !== 'linked' &&
-          form.dataType !== 'fromExam' &&
-          form.dataType !== 'sequence' && (
-            <label className="exams-check-row">
-              <input
-                type="checkbox"
-                checked={form.required}
-                onChange={(e) => setForm((p) => ({ ...p, required: e.target.checked }))}
-              />
-              <span>Required on create form</span>
-            </label>
-          )}
-
-        {allowUnique && form.dataType === 'sequence' && (
-          <label className="exams-check-row">
-            <input type="checkbox" checked disabled readOnly />
-            <span>Unique (always on for Sequence)</span>
-          </label>
-        )}
-
-        {allowUnique && form.dataType !== 'sequence' && UNIQUE_FIELD_TYPES.has(form.dataType) && (
-          <label className="exams-check-row">
-            <input
-              type="checkbox"
-              checked={Boolean(form.unique)}
-              onChange={(e) => setForm((p) => ({ ...p, unique: e.target.checked }))}
-            />
-            <span>Unique: no two records can have the same value</span>
-          </label>
-        )}
-
         {isDateLinkable && (
           <div className="exams-options-block">
             <SearchableSelect
+              portal
               id={`${formId}-schedule-role`}
               label="Date chips (Exam management)"
               value={form.scheduleRole || ''}
@@ -1673,6 +1595,7 @@ export const ExamFieldBuilder = ({
               Map this field as Schedule start or Schedule end for Upcoming / Today / Last 7 days. One of each.
             </p>
             <SearchableSelect
+              portal
               id={`${formId}-same-as`}
               label="Same as date field"
               value={form.sameAsFieldKey || ''}
@@ -1710,12 +1633,6 @@ export const ExamFieldBuilder = ({
 
         {needsOptions && (
           <div className="exams-options-block">
-            {isSmartPick && (
-              <p className="exams-config-empty-hint">
-                Smart pick: choose a row from another table. Related fields can fill from that same row.
-              </p>
-            )}
-
             {(isChoiceField || form.dataType === 'tags') && !isSmartPick && (
               <div className="exams-form-group">
                 <span className="exams-audit-label">Options source</span>
@@ -1772,21 +1689,11 @@ export const ExamFieldBuilder = ({
                 <span>Allow multiple selection</span>
               </label>
             )}
-            {form.dataType === 'dropdown' && (
-              <p className="exams-config-empty-hint">
-                Dropdown allows one option only. Use Multiselect dropdown to pick several.
-                To pick from Vendors / Consignees and auto-fill related fields, use Smart pick.
-              </p>
-            )}
-            {form.dataType === 'multiselect' && form.optionsSource === 'userTags' && (
-              <p className="exams-config-empty-hint">
-                Multiselect: one center row can be assigned to several people (e.g. 2 VMs + 1 ZM).
-                Assigned people see that row; empty means no extra restriction.
-              </p>
-            )}
 
             {form.optionsSource === 'userTags' && !isSmartPick ? (
               <TagMultiPicker
+                label="User tags"
+                hint=""
                 value={form.userTagIds || []}
                 onChange={(next) => {
                   setForm((p) => ({ ...p, userTagIds: next }));
@@ -1796,6 +1703,7 @@ export const ExamFieldBuilder = ({
             ) : isSmartPick || form.optionsSource === 'table' ? (
               <>
                 <SearchableSelect
+                  portal
                   id={`${formId}-lookup-table`}
                   label="Read from table"
                   value={form.lookupTable}
@@ -1810,6 +1718,7 @@ export const ExamFieldBuilder = ({
                 {form.lookupTable && (
                   <>
                     <SearchableSelect
+                      portal
                       id={`${formId}-lookup-column`}
                       label="Show this column"
                       value={form.lookupColumn}
@@ -1822,6 +1731,7 @@ export const ExamFieldBuilder = ({
                       }}
                     />
                     <SearchableSelect
+                      portal
                       id={`${formId}-lookup-detail`}
                       label="Also show (optional)"
                       value={form.lookupDetail}
@@ -1835,39 +1745,19 @@ export const ExamFieldBuilder = ({
                     />
                   </>
                 )}
-                {form.lookupTable && form.lookupColumn && (
-                  <div className="exams-fill-columns">
-                    <span className="exams-audit-label">Also fill from the same row</span>
-                    <p className="exams-config-empty-hint">
-                      Each ticked column becomes a read-only field that shows that column of the row picked here.
-                    </p>
-                    <div className="exams-fill-grid">
-                      {lookupColumns
-                        .filter((c) => c.key !== form.lookupColumn)
-                        .map((c) => (
-                          <label key={c.key} className="exams-check-row">
-                            <input
-                              type="checkbox"
-                              checked={(form.fillColumns || []).includes(c.key)}
-                              onChange={(e) =>
-                                setForm((p) => ({
-                                  ...p,
-                                  fillColumns: e.target.checked
-                                    ? [...(p.fillColumns || []), c.key]
-                                    : (p.fillColumns || []).filter((k) => k !== c.key),
-                                }))
-                              }
-                            />
-                            <span>{c.label}</span>
-                          </label>
-                        ))}
-                    </div>
-                  </div>
-                )}
-                <p className="exams-config-empty-hint">
-                  Read live from that table each time the form opens. The field stores only the row, so a
-                  rename there shows up here. Nothing is copied.
-                </p>
+                {form.lookupTable && form.lookupColumn && isPage ? (
+                  <button
+                    type="button"
+                    className="exams-text-add-btn"
+                    onClick={() => {
+                      closeEditor();
+                      setGroupsOpen(true);
+                    }}
+                  >
+                    <Link2 size={13} />
+                    Open Groups
+                  </button>
+                ) : null}
               </>
             ) : (form.optionsSource || 'manual') === 'manual' ? (
               <div className="exams-form-group">
@@ -1890,6 +1780,7 @@ export const ExamFieldBuilder = ({
             ) : (
               <>
                 <SearchableSelect
+                  portal
                   id={`${formId}-config-list`}
                   label="Config dropdown list"
                   value={form.configListId || ''}
@@ -1901,18 +1792,6 @@ export const ExamFieldBuilder = ({
                     if (error) setError('');
                   }}
                 />
-                {previewConfigOptions.length > 0 && (
-                  <div className="exams-config-preview">
-                    <span className="exams-audit-label">Live options (follows Config)</span>
-                    <div className="exams-options-chips">
-                      {previewConfigOptions.map((opt) => (
-                        <span key={opt} className="exams-option-chip">
-                          {opt}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </>
             )}
 
@@ -1920,6 +1799,7 @@ export const ExamFieldBuilder = ({
               form.optionsSource !== 'userTags' &&
               !(form.autoFill && form.autoFill !== 'none') && (
                 <SearchableSelect
+                  portal
                   id={`${formId}-default-value`}
                   label="Default value"
                   value={
@@ -1936,13 +1816,6 @@ export const ExamFieldBuilder = ({
                   onChange={(next) => setForm((p) => ({ ...p, defaultValue: next }))}
                 />
               )}
-            {(form.optionsSource || 'manual') !== 'table' &&
-              form.optionsSource !== 'userTags' &&
-              !(form.autoFill && form.autoFill !== 'none') && (
-                <p className="exams-config-empty-hint">
-                  Prefills the create form. Leave None to start empty.
-                </p>
-              )}
           </div>
         )}
 
@@ -1955,6 +1828,7 @@ export const ExamFieldBuilder = ({
             ) : (
               <>
                 <SearchableSelect
+                  portal
                   id={`${formId}-linked-field`}
                   label="Read from field"
                   value={form.linkedFieldKey}
@@ -1968,6 +1842,7 @@ export const ExamFieldBuilder = ({
                 />
                 {linkSource && (
                   <SearchableSelect
+                    portal
                     id={`${formId}-linked-column`}
                     label="Show this column"
                     value={form.linkedColumn}
@@ -1998,6 +1873,7 @@ export const ExamFieldBuilder = ({
             ) : (
               <>
                 <SearchableSelect
+                  portal
                   id={`${formId}-exam-field`}
                   label="Exam field to show"
                   value={form.examFieldKey}
@@ -2034,17 +1910,54 @@ export const ExamFieldBuilder = ({
         )}
       </div>
 
-      <div className={isPage ? 'exams-drawer-footer exams-drawer-footer-compact efb-inline-editor-foot' : footerClass}>
-        <button type="button" className="exams-btn secondary compact" onClick={closeEditor}>
+      <div className={isPage ? 'exams-drawer-footer efb-field-modal-foot' : footerClass}>
+        <button type="button" className="exams-btn secondary efb-field-modal-btn" onClick={closeEditor}>
           Cancel
         </button>
-        <button type="submit" className="exams-btn primary compact">
-          <Plus size={14} />
-          <span>{isEditing ? 'Save' : 'Create'}</span>
+        <button type="submit" className="exams-btn primary efb-field-modal-btn">
+          {isEditing ? 'Save changes' : 'Create field'}
         </button>
       </div>
     </form>
   );
+
+  const fieldEditorModal =
+    isPage && editorOpen
+      ? createPortal(
+          <div
+            className="efb-field-modal-overlay"
+            onClick={closeEditor}
+            role="presentation"
+          >
+            <div
+              className="efb-field-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={isEditing ? `Edit ${form.label || 'field'}` : 'New field'}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="efb-field-modal-head">
+                <div className="efb-field-modal-title">
+                  {isEditing ? <Pencil size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+                  <span>
+                    {isEditing ? (
+                      <>
+                        Editing <strong>{form.label || 'field'}</strong>
+                      </>
+                    ) : (
+                      <>
+                        New <strong>{typeLabel(form.dataType)}</strong> field
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+              {fieldEditor}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <>
@@ -2097,15 +2010,6 @@ export const ExamFieldBuilder = ({
                 {rail}
                 <div className={isPage ? 'efb-detail' : 'efb-flow'}>
                 {(!isPage || showDetails) && topSlot}
-                {isPage && editorOpen && !isEditing && !showDetails && (
-                  <div className="efb-inline-editor efb-inline-editor--new">
-                    <div className="efb-inline-editor-head">
-                      <Plus size={13} aria-hidden="true" />
-                      <span>New <strong>{typeLabel(form.dataType)}</strong> field</span>
-                    </div>
-                    {fieldEditor}
-                  </div>
-                )}
                 {!showDetails && fields.length > 0 && (
                   <div className="exams-fields-panel">
                     <div className="exams-field-section-bar">
@@ -2232,11 +2136,10 @@ export const ExamFieldBuilder = ({
                           const isDragOver = dragOverFieldId === field.id && dragFieldId !== field.id;
                           const canReorder = !isFiltered;
                           const users = field.key ? usedBy.get(field.key) || [] : [];
-                          const isEditingRow = isPage && editorOpen && isEditing && form.id === field.id;
                           return (
                             <React.Fragment key={field.id}>
                             <li
-                              className={`exams-field-row${isEditingRow ? ' is-editing' : ''}${selectMode && selectedIds.has(field.id) ? ' is-selected' : ''}${isDragging ? ' is-dragging' : ''}${isDragOver ? ' is-drag-over' : ''}`}
+                              className={`exams-field-row${selectMode && selectedIds.has(field.id) ? ' is-selected' : ''}${isDragging ? ' is-dragging' : ''}${isDragOver ? ' is-drag-over' : ''}`}
                               onDragOver={
                                 canReorder
                                   ? (e) => {
@@ -2326,9 +2229,9 @@ export const ExamFieldBuilder = ({
                                           aria-label={src ? `Imported · from ${src}` : 'Imported'}
                                         >
                                           <Link2 size={12} strokeWidth={2.25} aria-hidden="true" />
-                                          {(isPage ? src : abbr) ? (
+                                          {abbr ? (
                                             <span className="exams-field-imported-abbr" aria-hidden="true">
-                                              {isPage ? src : abbr}
+                                              {abbr}
                                             </span>
                                           ) : null}
                                         </span>
@@ -2377,15 +2280,6 @@ export const ExamFieldBuilder = ({
                                 </button>
                               </div>
                             </li>
-                            {isEditingRow && (
-                              <li className="efb-inline-editor" aria-label={`Edit ${field.label}`}>
-                                <div className="efb-inline-editor-head">
-                                  <Pencil size={13} aria-hidden="true" />
-                                  <span>Editing <strong>{field.label}</strong></span>
-                                </div>
-                                {fieldEditor}
-                              </li>
-                            )}
                             </React.Fragment>
                           );
                         })}
@@ -2454,6 +2348,7 @@ export const ExamFieldBuilder = ({
           )}
         </Shell>
       </div>
+      {fieldEditorModal}
       {groupsOpen && (
         <ColumnGroupsModal
           fields={fields}

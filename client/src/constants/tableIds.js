@@ -8,7 +8,8 @@
  */
 export const TABLE_IDS = Object.freeze({
   EXAMS: 'exam_management_v1',
-  VENDORS: 'vendor_master_data_v4',
+  // v5: Consignees briefly reused the Vendors tableId and polluted local drafts — bump to reset.
+  VENDORS: 'vendor_master_data_v5',
   CONSIGNEES: 'consignee_master_data_v1',
   DEVICES: 'device_master_v1',
   CENTER_CSR_MATCHING: 'center_csr_matching_v1',

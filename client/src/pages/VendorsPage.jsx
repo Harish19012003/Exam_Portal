@@ -418,7 +418,6 @@ export const VendorsPage = () => {
             importDefaultMatchKey={importDefaultMatchKey}
             importExistingRows={importExistingRows}
             importAllowReplaceAll
-            showAddRow={false}
             permissions={tablePerms}
             isDarkMode={isDarkMode}
             usePortalFeatures

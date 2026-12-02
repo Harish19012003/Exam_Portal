@@ -53,13 +53,14 @@ router.get('/integrations/push', requireSuperAdmin, pushIntegrationController.ge
 router.put('/integrations/push', requireSuperAdmin, pushIntegrationController.putPush);
 router.post('/integrations/push/test', requireSuperAdmin, pushIntegrationController.testPush);
 
-/** Table layout: user prefs + org default (super admin sets default) */
+/** Table layout: shared org default for every user (admins publish). */
 router.get('/table-layout/:tableId', settingsController.getTableLayout);
+/** Legacy personal endpoints — kept for older clients; server resolve ignores user overrides. */
 router.put('/table-layout/:tableId', settingsController.putUserTableLayout);
 router.delete('/table-layout/:tableId', settingsController.deleteUserTableLayout);
 router.put(
   '/table-layout/:tableId/default',
-  authorize([ROLES.SUPER_ADMIN]),
+  authorize([ROLES.SUPER_ADMIN, ROLES.GLOBAL_ADMIN, ROLES.ADMIN]),
   settingsController.putOrgTableLayoutDefault,
 );
 

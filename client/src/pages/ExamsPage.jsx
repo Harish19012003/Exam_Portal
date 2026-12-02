@@ -57,20 +57,12 @@ import {
   tablePermissions,
 } from '../hooks/useAccess';
 import { TABLE_IDS } from '../constants/tableIds';
-import {
-  getSharedViewFeatures,
-  replaceSharedViewFeatures,
-} from '../components/DynamicData/sharedViewFeaturesStore';
-import {
-  getSummaryChipsState,
-  replaceSummaryChipsState,
-} from '../components/DynamicData/summaryChipsStore';
-import {
-  getQuickFiltersState,
-  replaceQuickFiltersState,
-} from '../components/DynamicData/quickFiltersStore';
+import { getSharedViewFeatures } from '../components/DynamicData/sharedViewFeaturesStore';
+import { getSummaryChipsState } from '../components/DynamicData/summaryChipsStore';
+import { getQuickFiltersState } from '../components/DynamicData/quickFiltersStore';
 import {
   hydrateFeatureStores,
+  restoreFeatureStores,
   buildEmptyForm,
   mergeDraftIntoForm,
   validateFormFields,
@@ -334,11 +326,7 @@ export const ExamsPage = () => {
       featuresSyncReadyRef.current = false;
       if (publishTimerRef.current) clearTimeout(publishTimerRef.current);
       const snap = storeSnapshotRef.current;
-      if (snap) {
-        replaceSharedViewFeatures(snap.shared);
-        replaceSummaryChipsState(snap.chips);
-        replaceQuickFiltersState(snap.quick);
-      }
+      if (snap) restoreFeatureStores(snap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examConfigQuery.isPending, examConfigQuery.data, examsListQuery.data]);
@@ -347,7 +335,6 @@ export const ExamsPage = () => {
     ...DEFAULT_EXAM_TABLE_FEATURES,
     ...features,
     enableAddColumn: false,
-    enableAddRow: false,
     enableSubRows: false,
     quickFilterFieldKeys: Array.isArray(features.quickFilterFieldKeys)
       ? features.quickFilterFieldKeys
@@ -887,7 +874,6 @@ export const ExamsPage = () => {
               importDefaultMatchKey={importDefaultMatchKey}
               importExistingRows={importExistingRows}
               importAllowReplaceAll
-              showAddRow={false}
               permissions={tablePerms}
               enableFeatureBuilder={canConfigure}
               onFeaturesChange={canConfigure ? handleFeaturesChange : undefined}
@@ -898,9 +884,7 @@ export const ExamsPage = () => {
                 ...DEFAULT_EXAM_TABLE_FEATURES,
                 ...tableFeatures,
                 enableAddColumn: false,
-                enableAddRow: false,
                 enableSubRows: false,
-                enableTranspose: false,
                 rowActions: {
                   ...DEFAULT_EXAM_TABLE_FEATURES.rowActions,
                   ...(tableFeatures?.rowActions || {}),

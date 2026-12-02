@@ -48,6 +48,15 @@ export const getExam = async (id) => {
   return examLinkService.withLinkedIds(exam);
 };
 
+/** Fast ACL-only exam load for table routes (no labels / links / settings). */
+export const getExamForAccess = async (id) => {
+  const exam = await examRepository.findAccessRow(id);
+  if (!exam) {
+    throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+  return exam;
+};
+
 export const createExam = async ({ values, fields, id }, userId) => {
   const examId =
     typeof id === 'string' && id.trim()

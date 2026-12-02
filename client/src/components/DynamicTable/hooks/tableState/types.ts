@@ -137,7 +137,8 @@ export interface TableStateHandlers {
   /** What differs from the saved layout, e.g. ['column widths', 'footer totals']. */
   layoutChangeSummary: string[];
   saveLayoutChanges: () => Promise<boolean>;
-  discardLayoutChanges: () => void;
+  discardLayoutChanges: () => number | void;
+  adoptFeatureDefaultPageSize: (nextSize: number) => void;
 
   // Custom Column Properties
   handleUpdateColumnProp: (colKey: string, prop: string, value: unknown) => void;

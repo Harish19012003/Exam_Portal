@@ -1,6 +1,7 @@
 import type { AggregationType, ColumnConfig, SavedView, Density, ConditionalFormatRule } from '../types';
 
-export const TABLE_PREFS_KEY = 'dynamic_table_prefs_v7';
+/** Legacy global key (factory reset only). Per-table drafts use getStorageKey(). */
+export const TABLE_PREFS_KEY = 'dynamic_table_prefs_v8';
 
 export interface TablePrefs {
   columns?: ColumnConfig[];
@@ -23,12 +24,18 @@ export interface TablePrefs {
 }
 
 export function getStorageKey(tableId?: string): string {
-  return tableId ? `dynamic_table_prefs_${tableId}_v7` : TABLE_PREFS_KEY;
+  // Layout drafts are always per-table — never fall back to a global key (that leaked
+  // Vendor ↔ Consignee density / page size when tableId was briefly missing).
+  if (!tableId) return '';
+  // v8: stop restoring sticky drafts written while the table was actually clean.
+  return `dynamic_table_prefs_${tableId}_v8`;
 }
 
 export function loadTablePrefs(tableId?: string): TablePrefs | null {
   try {
-    const saved = localStorage.getItem(getStorageKey(tableId));
+    const key = getStorageKey(tableId);
+    if (!key) return null;
+    const saved = localStorage.getItem(key);
     if (!saved) return null;
     return JSON.parse(saved) as TablePrefs;
   } catch {
@@ -38,9 +45,22 @@ export function loadTablePrefs(tableId?: string): TablePrefs | null {
 
 export function saveTablePrefs(prefs: TablePrefs, tableId?: string): void {
   try {
-    localStorage.setItem(getStorageKey(tableId), JSON.stringify(prefs));
+    const key = getStorageKey(tableId);
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify(prefs));
   } catch {
     // Ignore quota / private-mode failures
+  }
+}
+
+/** Drop the browser layout draft for this table (clean / Discard / after Save). */
+export function clearTablePrefs(tableId?: string): void {
+  try {
+    const key = getStorageKey(tableId);
+    if (!key) return;
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore private-mode failures
   }
 }
 

@@ -336,8 +336,6 @@ interface ConstructionSidebarProps {
   onUpdateCustomRowActionButton?: (id: string, updates: Partial<CustomRowActionButton>) => void;
   onOpenIconPickerForActionButton?: (id: string) => void;
   onOpenColorPickerForActionButton?: (id: string) => void;
-  isTransposed?: boolean;
-  onToggleTranspose?: () => void;
   /** Portal admin: persist Feature Builder for all members */
   onSaveFeatures?: () => void | Promise<void>;
   isSavingFeatures?: boolean;
@@ -833,8 +831,6 @@ export function ConstructionSidebar({
   onUpdateCustomRowActionButton,
   onOpenIconPickerForActionButton,
   onOpenColorPickerForActionButton: _onOpenColorPickerForActionButton,
-  isTransposed: _isTransposed = false,
-  onToggleTranspose: _onToggleTranspose,
   onSaveFeatures,
   isSavingFeatures = false,
   featuresDirty = false,

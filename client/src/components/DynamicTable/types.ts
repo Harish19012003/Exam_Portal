@@ -473,22 +473,28 @@ const clampLinePx = (n: unknown, fallback: number) => {
   return Math.min(GRID_LINE_MAX_PX, Math.max(GRID_LINE_MIN_PX, v));
 };
 
-/** Defaults: row lines on (1px), column lines off. */
+/** Defaults: horizontal + vertical lines on (1px) with soft gray strokes. */
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const DEFAULT_GRID_LINE_HORIZONTAL_COLOR = '#D6D6D6';
+export const DEFAULT_GRID_LINE_VERTICAL_COLOR = '#D6D6D6';
 
-const resolveLine = (l: GridLineConfig | undefined, show: boolean): Required<GridLineConfig> => {
+const resolveLine = (
+  l: GridLineConfig | undefined,
+  show: boolean,
+  defaultColor: string,
+): Required<GridLineConfig> => {
   const opacity = Math.round(Number(l?.opacity ?? 100));
   return {
     show: l?.show ?? show,
     width: clampLinePx(l?.width, 1),
-    color: l?.color && HEX_COLOR.test(l.color) ? l.color : '',
+    color: l?.color && HEX_COLOR.test(l.color) ? l.color : defaultColor,
     opacity: Number.isFinite(opacity) ? Math.min(100, Math.max(0, opacity)) : 100,
   };
 };
 
 export const resolveGridLines = (g?: GridLinesConfig): { horizontal: Required<GridLineConfig>; vertical: Required<GridLineConfig> } => ({
-  horizontal: resolveLine(g?.horizontal, true),
-  vertical: resolveLine(g?.vertical, false),
+  horizontal: resolveLine(g?.horizontal, true, DEFAULT_GRID_LINE_HORIZONTAL_COLOR),
+  vertical: resolveLine(g?.vertical, true, DEFAULT_GRID_LINE_VERTICAL_COLOR),
 });
 
 /** Colours for one theme mode. Empty = keep the built-in look. */
@@ -511,8 +517,8 @@ export interface TableColorsConfig {
 }
 
 /** Rows-per-page choices shared by the footer picker and the Feature Builder default. */
-export const PAGE_SIZE_OPTIONS = [10, 15, 25, 50, 100, 200, 500] as const;
-export const DEFAULT_PAGE_SIZE = 15;
+export const PAGE_SIZE_OPTIONS = [10, 15, 20, 25, 50, 100, 200, 500] as const;
+export const DEFAULT_PAGE_SIZE = 20;
 
 export const ROW_HEIGHT_MIN_PX = 28;
 export const ROW_HEIGHT_MAX_PX = 200;
@@ -555,7 +561,6 @@ export interface TableFeaturesConfig {
   enableImport?: boolean;
   enableSavedViews?: boolean;
   enableFullScreen?: boolean;
-  enableTranspose?: boolean;
   enableSettings?: boolean;
   enableBulkActions?: boolean;
   enableColumnPinning?: boolean;
@@ -599,8 +604,8 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   summaryChips?: SummaryChipConfig[];
 } = {
   gridLines: {
-    horizontal: { show: true, width: 1, color: '', opacity: 100 },
-    vertical: { show: false, width: 1, color: '', opacity: 100 },
+    horizontal: { show: true, width: 1, color: '#D6D6D6', opacity: 100 },
+    vertical: { show: true, width: 1, color: '#D6D6D6', opacity: 100 },
   },
   rowHeight: 0,
   defaultPageSize: DEFAULT_PAGE_SIZE,
@@ -620,19 +625,20 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
     showDelete: true,
     showExplore: false,
     showDuplicate: false,
+    showLabel: true,
+    label: 'Actions',
     widthPreset: DEFAULT_ACTIONS_COLUMN_WIDTH_PRESET,
     width: ACTIONS_COLUMN_WIDTH_PRESETS[DEFAULT_ACTIONS_COLUMN_WIDTH_PRESET],
     renderCustomActions: undefined,
   },
-  enableSearch: false,
+  enableSearch: true,
   enableAddRow: true,
-  enableRefresh: false,
-  enableDensity: false,
-  enableExport: false,
+  enableRefresh: true,
+  enableDensity: true,
+  enableExport: true,
   enableImport: true,
   enableSavedViews: true,
-  enableFullScreen: false,
-  enableTranspose: true,
+  enableFullScreen: true,
   enableSettings: true,
   enableBulkActions: true,
   enableColumnPinning: true,
@@ -640,7 +646,7 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   enableColumnFiltering: true,
   enableColumnResizing: true,
   enableColumnReorder: true,
-  enableAddColumn: true,
+  enableAddColumn: false,
   enableCellEditing: true,
   enableContextMenu: true,
   enableFooter: true,

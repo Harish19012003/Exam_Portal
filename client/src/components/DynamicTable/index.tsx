@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 // Dynamic Table Root Component
 
 import { ChevronDown, ChevronUp, Copy, Loader2 } from 'lucide-react';
-import { TransposeIcon } from './icons/TransposeIcon';
 import { COLUMN_CONFIG, MOCK_ROWS } from './tableData';
 import { useTableState } from './hooks/useTableState';
 import { TableChangesBar } from './components/TableChangesBar';
@@ -25,13 +24,6 @@ import {
 } from './export';
 import { ImportDataModal } from './components/ImportDataModal';
 import { buildCalculationsClipboardText } from './utils/formatAggregation';
-import {
-  transposeTable,
-  isTransposedRowId,
-  parseTransposedFieldKey,
-  parseTransposedSourceRowId,
-  isTransposedSyntheticRow,
-} from './utils/transposeTable';
 import { getTableTheme } from './utils/tableTheme';
 import { TableToolbar } from './components/TableToolbar';
 import { TableHeader } from './components/TableHeader';
@@ -68,7 +60,7 @@ import { useTableFeatureConfig } from './hooks/useTableFeatureConfig';
 
 import type { ColumnConfig, RowActionsConfig, RowData, TableFeaturesConfig, DataRow, FilterValue } from './types';
 import { resolveTableColors, tableColorStyle } from './utils/tableColors';
-import { DEFAULT_FEATURES, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_PX, ROW_HEIGHT_MIN_PX, lineColorValue, resolveActionsColumnWidthPx, resolveGridLines, resolveHeaderTextWrap } from './types';
+import { DEFAULT_FEATURES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_PX, ROW_HEIGHT_MIN_PX, lineColorValue, resolveActionsColumnWidthPx, resolveGridLines, resolveHeaderTextWrap } from './types';
 
 interface DynamicTableProps {
   isDarkMode: boolean;
@@ -98,11 +90,11 @@ interface DynamicTableProps {
   layoutPrefs?: import('./utils/prefsStorage').TablePrefs | null;
   /** Fallback density when no saved layout density exists (e.g. center list → compact). */
   defaultDensity?: import('./types').Density;
-  /** Saves the personal layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
+  /** Publishes the shared layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
   onLayoutPrefsChange?: (prefs: import('./utils/prefsStorage').TablePrefs) => void | Promise<unknown>;
-  /** Super admin: publish current layout as org default. */
+  /** Admin: same as Save — persist shared layout for everyone. */
   onSaveLayoutAsDefault?: (prefs: import('./utils/prefsStorage').TablePrefs) => void | Promise<void>;
-  /** Clear personal override and reload org default. */
+  /** @deprecated Personal overrides removed — unused. */
   onResetLayoutToDefault?: () => void | Promise<void>;
   canSaveLayoutAsDefault?: boolean;
   hasUserLayoutOverride?: boolean;
@@ -285,18 +277,36 @@ export function DynamicTable({
     if (typeof showAddRow === 'boolean') {
       base.enableAddRow = showAddRow;
     }
+    // Add Column removed from Feature Builder and table chrome.
+    base.enableAddColumn = false;
     return base;
   }, [features, showAddRow]);
 
   const resolvedInitialColumns = initialColumns ?? COLUMN_CONFIG;
+  const featureDefaultPageSize =
+    Number(resolvedFeatures.defaultPageSize) > 0
+      ? Number(resolvedFeatures.defaultPageSize)
+      : DEFAULT_PAGE_SIZE;
   const state = useTableState(
     resolvedInitialColumns,
     (initialRows as DataRow[]) ?? MOCK_ROWS,
-    { tableId, shareState, layoutPrefs, defaultDensity, onLayoutPrefsChange, onRowUpdate, onRowDelete, onDeleteRowRequest, onBulkUpdate, onRefresh },
+    {
+      tableId,
+      shareState,
+      layoutPrefs,
+      defaultDensity,
+      featureDefaultPageSize,
+      onLayoutPrefsChange,
+      onRowUpdate,
+      onRowDelete,
+      onDeleteRowRequest,
+      onBulkUpdate,
+      onRefresh,
+    },
   );
 
-  // Personal layout changes are kept as a browser draft (they survive a reload), but Feature Builder
-  // changes are not — warn before the tab closes or reloads with unpublished feature changes.
+  // Warn before refresh/close when Feature Builder changes are unpublished.
+  // Layout dirty uses the same browser prompt from useTableState (and clears any draft on leave).
   useEffect(() => {
     if (!featuresDirty) return undefined;
     const warn = (event: BeforeUnloadEvent) => {
@@ -530,19 +540,14 @@ export function DynamicTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseFeatures, permissionKey]);
 
-  // Apply the Feature Builder's default rows per page when it changes (and on first load).
-  // Personal/org saved layout pageSize wins over Feature Builder default.
+  // Apply Feature Builder default rows/page when it changes — without a false "unsaved" bar.
+  // Personal/org saved layout pageSize still wins (adoptFeatureDefaultPageSize no-ops then).
   const defaultPageSize = Number(activeFeatures.defaultPageSize);
   useEffect(() => {
     if (!(PAGE_SIZE_OPTIONS as readonly number[]).includes(defaultPageSize)) return;
     if (layoutPrefs?.pageSize) return;
-    if (serverPagination) {
-      serverPagination.onPageSizeChange(defaultPageSize);
-      state.setPageSize(defaultPageSize);
-      return;
-    }
-    state.setPageSize(defaultPageSize);
-    state.setPage(1);
+    state.adoptFeatureDefaultPageSize(defaultPageSize);
+    if (serverPagination) serverPagination.onPageSizeChange(defaultPageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultPageSize, layoutPrefs?.pageSize]);
 
@@ -712,69 +717,24 @@ export function DynamicTable({
     state.setContextMenu(null);
   }, [state.setOpenFilterKey, state.setContextMenu]);
 
-  // Transpose the current page: each record becomes a column (keeps wide tables usable).
-  const { transposedColumns, transposedRows } = useMemo(() => {
-    if (!featureConfig.isTransposed) {
-      return { transposedColumns: [], transposedRows: [] };
-    }
-    return transposeTable(state.columns, paginatedRows, {
-      columnVisibility: state.columnVisibility,
-      columnOrder: state.columnOrder,
-      // View-only: no selection/actions rows, no summary column.
-      enableActionsColumn: false,
-      enableRowSelection: false,
-      includeSummaryColumn: false,
-    });
-  }, [
-    featureConfig.isTransposed,
-    state.columns,
-    paginatedRows,
-    state.columnVisibility,
-    state.columnOrder,
-  ]);
-
-  const activePaginatedRows = useMemo(() => {
-    return featureConfig.isTransposed ? transposedRows : paginatedRows;
-  }, [featureConfig.isTransposed, transposedRows, paginatedRows]);
-
-  const topStickyOffsets = useMemo(() => {
-    if (!featureConfig.isTransposed) return {};
-    // No sticky thead in transpose — offsets start at 0.
-    const offsets: Record<string, number> = {};
-    let currentTop = 0;
-    transposedRows.forEach(r => {
-      if (r.pinnedDirection === 'top') {
-        offsets[r.rowId] = currentTop;
-        currentTop += rowHeight;
-      }
-    });
-    return offsets;
-  }, [featureConfig.isTransposed, transposedRows, rowHeight]);
-
-  // Export always uses original (filtered) records — not the transposed grid shape.
   const activeExportRows = filteredRows;
 
   const { scrollWrapperRef, virtualRows, paddingTop, paddingBottom, handleScroll } =
-    useVirtualRows({ paginatedRows: activePaginatedRows, rowHeight, onScrollExtra });
-
-  const targetColumns = featureConfig.isTransposed ? transposedColumns : state.columns;
-  const targetColumnOrder = useMemo(() => {
-    return featureConfig.isTransposed ? transposedColumns.map(c => c.key) : state.columnOrder;
-  }, [featureConfig.isTransposed, transposedColumns, state.columnOrder]);
+    useVirtualRows({ paginatedRows, rowHeight, onScrollExtra });
 
   const { visibleColumns, stickyOffsets, totalWidth, CHECKBOX_WIDTH, ACTIONS_WIDTH } =
     useVisibleColumns({
-      columns: targetColumns,
-      columnOrder: targetColumnOrder,
-      columnVisibility: featureConfig.isTransposed ? {} : state.columnVisibility,
+      columns: state.columns,
+      columnOrder: state.columnOrder,
+      columnVisibility: state.columnVisibility,
       transitioningCols: state.transitioningCols,
       columnWidths: effectiveColumnWidths,
-      enableRowSelection: featureConfig.isTransposed ? false : activeFeatures.enableRowSelection,
-      enableActionsColumn: featureConfig.isTransposed ? false : activeFeatures.enableActionsColumn,
-      enableAddColumn: featureConfig.isTransposed ? false : activeFeatures.enableAddColumn,
-      enableSubRows: featureConfig.isTransposed ? false : activeFeatures.enableSubRows,
-      selectionColumn: featureConfig.isTransposed ? { mode: 'none' } : activeFeatures.selectionColumn,
-      rowActions: featureConfig.isTransposed ? undefined : activeFeatures.rowActions,
+      enableRowSelection: activeFeatures.enableRowSelection,
+      enableActionsColumn: activeFeatures.enableActionsColumn,
+      enableAddColumn: activeFeatures.enableAddColumn,
+      enableSubRows: activeFeatures.enableSubRows,
+      selectionColumn: activeFeatures.selectionColumn,
+      rowActions: activeFeatures.rowActions,
     });
 
   const displayColumns = visibleColumns;
@@ -794,7 +754,6 @@ export function DynamicTable({
    */
   const importColumns = useMemo(() => {
     if (Array.isArray(importModalColumns) && importModalColumns.length) return importModalColumns;
-    if (featureConfig.isTransposed) return state.columns;
     const shown = new Set(visibleColumns.map((c) => c.key));
     const rest = state.columnOrder
       .map((key) => state.columns.find((c) => c.key === key))
@@ -802,7 +761,7 @@ export function DynamicTable({
     const restKeys = new Set(rest.map((c) => c.key));
     const orphans = state.columns.filter((c) => !shown.has(c.key) && !restKeys.has(c.key));
     return [...visibleColumns, ...rest, ...orphans];
-  }, [importModalColumns, featureConfig.isTransposed, visibleColumns, state.columnOrder, state.columns]);
+  }, [importModalColumns, visibleColumns, state.columnOrder, state.columns]);
 
   const handleOpenFilter = useCallback(
     (key: string, rect: DOMRect) => {
@@ -814,24 +773,21 @@ export function DynamicTable({
 
 
   const handlePinColumn = useCallback((key: string, pin: 'left' | 'right' | null) => {
-    if (featureConfig.isTransposed) return;
     state.handlePinColumn(key, pin);
-  }, [featureConfig.isTransposed, state.handlePinColumn]);
+  }, [state.handlePinColumn]);
 
   const handlePinColumnsUntil = useCallback((key: string) => {
-    if (featureConfig.isTransposed) return;
     state.handlePinColumnsUntil(key);
-  }, [featureConfig.isTransposed, state.handlePinColumnsUntil]);
+  }, [state.handlePinColumnsUntil]);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, rowId: string) => {
       e.preventDefault();
-      if (featureConfig.isTransposed) return;
       if (activeFeatures.enableContextMenu !== false) {
         state.setContextMenu({ x: e.clientX, y: e.clientY, rowId });
       }
     },
-    [featureConfig.isTransposed, activeFeatures.enableContextMenu, state.setContextMenu],
+    [activeFeatures.enableContextMenu, state.setContextMenu],
   );
 
   const handleContextEdit = useCallback(() => {
@@ -875,7 +831,7 @@ export function DynamicTable({
   const actionsWidthPresetKey = `${activeFeatures.rowActions?.widthPreset ?? ''}:${activeFeatures.rowActions?.width ?? ''}:${activeFeatures.enableActionsColumn ? 1 : 0}`;
   const actionsWidthSyncRef = useRef<string | null>(null);
   useEffect(() => {
-    if (featureConfig.isTransposed || activeFeatures.enableActionsColumn === false) return;
+    if (activeFeatures.enableActionsColumn === false) return;
     const nextW = resolveActionsColumnWidthPx(activeFeatures.rowActions);
     const cur = state.columnWidths['__actions'];
     const prevKey = actionsWidthSyncRef.current;
@@ -887,7 +843,7 @@ export function DynamicTable({
     actionsWidthSyncRef.current = actionsWidthPresetKey;
     if (cur !== nextW) state.handleColumnWidthChange('__actions', nextW);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when feature Actions width changes; ignore live drag
-  }, [actionsWidthPresetKey, featureConfig.isTransposed, activeFeatures.enableActionsColumn]);
+  }, [actionsWidthPresetKey, activeFeatures.enableActionsColumn]);
 
   const handleCopyCalculations = () => {
     const text = buildCalculationsClipboardText(state.columns, aggregations);
@@ -914,7 +870,7 @@ export function DynamicTable({
     scrollWrapperRef,
     focusedCell: state.focusedCell,
     editingRowIds: state.editingRowIds,
-    paginatedRows: activePaginatedRows,
+    paginatedRows,
     visibleColumns,
     setFocusedCell: state.setFocusedCell,
     setEditingCell: state.setEditingCell,
@@ -939,12 +895,34 @@ export function DynamicTable({
 
   const hasFirstCol = Boolean(activeFeatures.enableRowSelection || activeFeatures.enableSubRows || activeFeatures.selectionColumn?.customIconElements?.some(e => e.enabled));
 
-  const colSpan = featureConfig.isTransposed
-    ? displayColumns.length
-    : visibleColumns.length +
-      (hasFirstCol ? 1 : 0) +
-      (activeFeatures.enableActionsColumn ? 1 : 0) +
-      (activeFeatures.enableAddColumn ? 1 : 0);
+  const showActionsCol =
+    Boolean(activeFeatures.enableActionsColumn) && ACTIONS_WIDTH > 0;
+  // Extra width before Actions so the sticky column sits on the container’s right edge
+  // when there are few data columns (matches the reference “empty middle + ACTIONS right”).
+  const [actionsSpacerWidth, setActionsSpacerWidth] = useState(0);
+  useEffect(() => {
+    if (!showActionsCol) {
+      setActionsSpacerWidth(0);
+      return undefined;
+    }
+    const el = scrollWrapperRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const gap = Math.max(0, Math.floor(el.clientWidth - totalWidth));
+      setActionsSpacerWidth((prev) => (prev === gap ? prev : gap));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showActionsCol, totalWidth, scrollWrapperRef]);
+
+  const colSpan =
+    visibleColumns.length +
+    (hasFirstCol ? 1 : 0) +
+    (activeFeatures.enableActionsColumn ? 1 : 0) +
+    (activeFeatures.enableAddColumn ? 1 : 0) +
+    (showActionsCol ? 1 : 0);
 
   return (
     <div
@@ -1022,14 +1000,18 @@ export function DynamicTable({
           onLoadView={state.handleLoadView}
           onDeleteView={state.handleDeleteView}
           features={activeFeatures}
-          isTransposed={featureConfig.isTransposed}
-          onToggleTranspose={featureConfig.toggleTranspose}
         />
 
-        {(summaryChipsStore.enabled || quickFiltersStore.enabled) && (
+        {(() => {
+          const showSummaryChrome =
+            summaryChipsStore.enabled && summaryChipsStore.visible;
+          const showQuickFiltersChrome =
+            quickFiltersStore.enabled && quickFiltersStore.visible;
+          // Hide the whole strip (and its padding) when both bars are toggled off.
+          if (!showSummaryChrome && !showQuickFiltersChrome) return null;
+          return (
             <div className="flex flex-col gap-2 px-3 sm:px-4 pt-1 pb-2 flex-shrink-0 min-w-0">
-              {summaryChipsStore.enabled &&
-                summaryChipsStore.visible &&
+              {showSummaryChrome &&
                 summaryChipsStore.chips.length > 0 && (
                   <SummaryChipsBar
                     chips={summaryChipsStore.chips}
@@ -1040,17 +1022,14 @@ export function DynamicTable({
                     hideToggle
                   />
                 )}
-              {summaryChipsStore.enabled &&
-                summaryChipsStore.visible &&
-                summaryChipsStore.chips.length === 0 && (
+              {showSummaryChrome && summaryChipsStore.chips.length === 0 && (
                   <p
                     className={`text-[12px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}
                   >
                     Summary Chips is on — open Feature Builder → Summary Chips (gear) to add chips.
                   </p>
                 )}
-              {quickFiltersStore.enabled &&
-                quickFiltersStore.visible &&
+              {showQuickFiltersChrome &&
                 quickFiltersStore.fieldKeys.length > 0 && (
                   <QuickFiltersBar
                     columns={state.columns}
@@ -1058,8 +1037,7 @@ export function DynamicTable({
                     isDarkMode={isDarkMode}
                   />
                 )}
-              {quickFiltersStore.enabled &&
-                quickFiltersStore.visible &&
+              {showQuickFiltersChrome &&
                 quickFiltersStore.fieldKeys.length === 0 && (
                   <p
                     className={`text-[12px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}
@@ -1068,29 +1046,9 @@ export function DynamicTable({
                   </p>
                 )}
             </div>
-        )}
+          );
+        })()}
         </SummaryChipsChromeProvider>
-
-        {featureConfig.isTransposed && (
-          <div className={`mx-4 mt-3 px-4 py-2 rounded-lg border flex items-center justify-between gap-3 ${
-            isDarkMode ? 'bg-[#182d27]/80 border-[#13C296]/30 text-[#13C296]' : 'bg-teal-50/80 border-[#13C296]/25 text-teal-900'
-          }`}>
-            <div className="flex items-center gap-2 text-xs">
-              <TransposeIcon className="w-3.5 h-3.5 text-[#13C296] flex-shrink-0" />
-              <span>
-                Transposed view (read-only) — fields as rows, current page records as columns
-                {paginatedRows.length > 0 ? ` (${paginatedRows.length} shown)` : ''}.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={featureConfig.toggleTranspose}
-              className="px-2.5 py-1 rounded-md bg-[#13C296] text-white text-xs font-medium hover:bg-[#0f9f7a] transition-colors cursor-pointer flex-shrink-0"
-            >
-              Exit
-            </button>
-          </div>
-        )}
 
         <div
           ref={scrollWrapperRef}
@@ -1107,10 +1065,10 @@ export function DynamicTable({
               ['--dt-v-width' as string]: `${gridLines.vertical.show ? gridLines.vertical.width : 0}px`,
               ['--dt-h-color' as string]: lineColorValue(gridLines.horizontal, isDarkMode),
               ['--dt-v-color' as string]: lineColorValue(gridLines.vertical, isDarkMode),
-              // Exact px sum — avoid width:100% with table-layout:fixed, which stretches
-              // columns past template / reset widths when the viewport is wider.
-              width: totalWidth,
-              minWidth: totalWidth,
+              // Exact column widths + optional spacer before Actions so the sticky
+              // Actions column docks to the far right when the viewport is wider.
+              width: totalWidth + actionsSpacerWidth,
+              minWidth: totalWidth + actionsSpacerWidth,
               height: '100%',
               borderCollapse: 'separate',
               borderSpacing: 0,
@@ -1127,54 +1085,59 @@ export function DynamicTable({
                 const w = effectiveColumnWidths[col.key] ?? col.width ?? 180;
                 return <col key={`col-${col.key}`} data-col-key={col.key} style={{ width: w }} />;
               })}
-              {activeFeatures.enableAddColumn && !featureConfig.isTransposed ? (
+              {activeFeatures.enableAddColumn ? (
                 <col data-col-key="__add_column" style={{ width: 44 }} />
               ) : null}
-              {ACTIONS_WIDTH > 0 && !featureConfig.isTransposed ? (
+              {showActionsCol ? (
+                <col
+                  data-col-key="__actions_spacer"
+                  style={{ width: Math.max(actionsSpacerWidth, 0) }}
+                />
+              ) : null}
+              {showActionsCol ? (
                 <col data-col-key="__actions" style={{ width: ACTIONS_WIDTH }} />
               ) : null}
             </colgroup>
-            {!featureConfig.isTransposed && (
-              <TableHeader
-                columns={displayColumns}
-                columnWidths={effectiveColumnWidths}
-                stickyOffsets={stickyOffsets}
-                sort={state.sort}
-                filters={displayFilters}
-                allColumnsSelected={allSelected}
-                someRowsSelected={someSelected}
-                onSelectAll={() => state.handleSelectAll(allRowIds)}
-                onSort={state.handleSort}
-                onSetSortDirection={state.handleSetSortDirection}
-                onOpenFilter={handleOpenFilter}
-                onColumnWidthChange={state.handleColumnWidthChange}
-                onColumnWidthsChange={state.handleColumnWidthsChange}
-                onColumnReorder={state.handleColumnReorder}
-                onPinColumn={handlePinColumn}
-                onPinColumnsUntil={handlePinColumnsUntil}
-                onDeleteCompositeColumn={state.handleDeleteCompositeColumn}
-                onHideColumn={(key) => state.handlePatchColumnVisibility({ [key]: false })}
-                dragColKey={state.dragColKey}
-                setDragColKey={state.setDragColKey}
-                highlightedColKey={state.highlightedColKey}
-                transitioningCols={state.transitioningCols}
-                isDarkMode={isDarkMode}
-                enableRowSelection={activeFeatures.enableRowSelection}
-                enableActionsColumn={activeFeatures.enableActionsColumn}
-                enableAddColumn={activeFeatures.enableAddColumn}
-                enableSubRows={activeFeatures.enableSubRows}
-                selectionColumn={activeFeatures.selectionColumn}
-                rowActions={activeFeatures.rowActions}
-                checkboxWidth={CHECKBOX_WIDTH}
-                actionsWidth={ACTIONS_WIDTH}
-                rows={state.rows}
-                headerTextWrap={resolveHeaderTextWrap(activeFeatures.headerTextWrap)}
-                onAddColumn={() => {
-                  state.setActiveSidebar('columns');
-                  state.setOpenFilterKey(null);
-                }}
-              />
-            )}
+            <TableHeader
+              columns={displayColumns}
+              columnWidths={effectiveColumnWidths}
+              stickyOffsets={stickyOffsets}
+              sort={state.sort}
+              filters={displayFilters}
+              allColumnsSelected={allSelected}
+              someRowsSelected={someSelected}
+              onSelectAll={() => state.handleSelectAll(allRowIds)}
+              onSort={state.handleSort}
+              onSetSortDirection={state.handleSetSortDirection}
+              onOpenFilter={handleOpenFilter}
+              onColumnWidthChange={state.handleColumnWidthChange}
+              onColumnWidthsChange={state.handleColumnWidthsChange}
+              onColumnReorder={state.handleColumnReorder}
+              onPinColumn={handlePinColumn}
+              onPinColumnsUntil={handlePinColumnsUntil}
+              onDeleteCompositeColumn={state.handleDeleteCompositeColumn}
+              onHideColumn={(key) => state.handlePatchColumnVisibility({ [key]: false })}
+              dragColKey={state.dragColKey}
+              setDragColKey={state.setDragColKey}
+              highlightedColKey={state.highlightedColKey}
+              transitioningCols={state.transitioningCols}
+              isDarkMode={isDarkMode}
+              enableRowSelection={activeFeatures.enableRowSelection}
+              enableActionsColumn={activeFeatures.enableActionsColumn}
+              enableAddColumn={activeFeatures.enableAddColumn}
+              enableSubRows={activeFeatures.enableSubRows}
+              selectionColumn={activeFeatures.selectionColumn}
+              rowActions={activeFeatures.rowActions}
+              checkboxWidth={CHECKBOX_WIDTH}
+              actionsWidth={ACTIONS_WIDTH}
+              actionsSpacerWidth={actionsSpacerWidth}
+              rows={state.rows}
+              headerTextWrap={resolveHeaderTextWrap(activeFeatures.headerTextWrap)}
+              onAddColumn={() => {
+                state.setActiveSidebar('columns');
+                state.setOpenFilterKey(null);
+              }}
+            />
 
             <tbody>
               {paddingTop > 0 && (
@@ -1202,6 +1165,7 @@ export function DynamicTable({
                       highlightedColKey={state.highlightedColKey}
                       checkboxWidth={CHECKBOX_WIDTH}
                       actionsWidth={ACTIONS_WIDTH}
+                      actionsSpacerWidth={actionsSpacerWidth}
                       isSelected={state.selectedRows.has(row.rowId)}
                       hasSubRows={rowHasSubRows}
                       isExpanded={isExpanded}
@@ -1241,55 +1205,16 @@ export function DynamicTable({
                           state.handleDeleteRow(targetRowId);
                           return;
                         }
-                        // In transpose, field-rows are attributes — never delete a column via row delete.
-                        if (featureConfig.isTransposed && isTransposedRowId(row.rowId)) return;
                         state.handleDeleteRow(row.rowId);
                       }}
                       onCellSave={(colKey, value) => {
-                        if (
-                          featureConfig.isTransposed &&
-                          isTransposedRowId(row.rowId) &&
-                          !isTransposedSyntheticRow(row.rowId)
-                        ) {
-                          const realRowId = parseTransposedSourceRowId(colKey);
-                          const realColKey = parseTransposedFieldKey(row.rowId);
-                          if (realRowId) {
-                            state.handleCellSave(realRowId, realColKey, value);
-                            return;
-                          }
-                        }
                         state.handleCellSave(row.rowId, colKey, value);
                       }}
                       onRowDraftChange={(colKey, value) => {
-                        if (
-                          featureConfig.isTransposed &&
-                          isTransposedRowId(row.rowId) &&
-                          !isTransposedSyntheticRow(row.rowId)
-                        ) {
-                          const realRowId = parseTransposedSourceRowId(colKey);
-                          const realColKey = parseTransposedFieldKey(row.rowId);
-                          if (realRowId) {
-                            state.handleRowDraftChange(realRowId, realColKey, value);
-                            return;
-                          }
-                        }
                         state.handleRowDraftChange(row.rowId, colKey, value);
                       }}
                       onSaveBatch={updates => {
                         const editingRow = state.editingRowIds.has(row.rowId);
-                        if (
-                          featureConfig.isTransposed &&
-                          isTransposedRowId(row.rowId) &&
-                          !isTransposedSyntheticRow(row.rowId)
-                        ) {
-                          Object.entries(updates).forEach(([k, v]) => {
-                            const realRowId = parseTransposedSourceRowId(k);
-                            const realColKey = parseTransposedFieldKey(row.rowId);
-                            if (realRowId) state.handleCellSave(realRowId, realColKey, v);
-                          });
-                          state.setEditingCell(null);
-                          return;
-                        }
                         if (editingRow) {
                           Object.entries(updates).forEach(([k, v]) => state.handleRowDraftChange(row.rowId, k, v));
                           state.setEditingCell(null);
@@ -1297,17 +1222,15 @@ export function DynamicTable({
                         }
                         state.handleCellsSave(row.rowId, updates);
                       }}
-                      enableRowSelection={featureConfig.isTransposed ? false : activeFeatures.enableRowSelection}
-                      enableActionsColumn={featureConfig.isTransposed ? false : activeFeatures.enableActionsColumn}
-                      enableAddColumn={featureConfig.isTransposed ? false : activeFeatures.enableAddColumn}
-                      enableSubRows={featureConfig.isTransposed ? false : activeFeatures.enableSubRows}
-                      selectedRowIds={state.selectedRows}
-                      onToggleRowSelectById={state.handleToggleRowSelect}
-                      topOffset={topStickyOffsets[row.rowId] ?? (featureConfig.isTransposed ? 0 : 41)}
+                      enableRowSelection={activeFeatures.enableRowSelection}
+                      enableActionsColumn={activeFeatures.enableActionsColumn}
+                      enableAddColumn={activeFeatures.enableAddColumn}
+                      enableSubRows={activeFeatures.enableSubRows}
+                      topOffset={41}
                       selectionColumn={activeFeatures.selectionColumn}
                       rowActions={activeFeatures.rowActions}
-                      enableCellEditing={featureConfig.isTransposed ? false : activeFeatures.enableCellEditing}
-                      enableContextMenu={featureConfig.isTransposed ? false : activeFeatures.enableContextMenu}
+                      enableCellEditing={activeFeatures.enableCellEditing}
+                      enableContextMenu={activeFeatures.enableContextMenu}
                     />
                     {isExpanded && rowHasSubRows && (
                       <SubRowNestedPanel
@@ -1386,7 +1309,7 @@ export function DynamicTable({
               )}
             </tbody>
 
-            {activeFeatures.enableFooter && isFooterExpanded && !featureConfig.isTransposed && (
+            {activeFeatures.enableFooter && isFooterExpanded && (
               <tfoot
                 data-dt-agg-footer
                 className={`sticky bottom-0 z-20 ${isDarkMode ? 'bg-gray-900 border-t border-gray-800' : 'bg-gray-50 border-t border-gray-200'} shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]`}
@@ -1442,6 +1365,18 @@ export function DynamicTable({
                       className={`px-3 py-3 border-r ${theme.borderRow}`}
                     />
                   )}
+                  {showActionsCol && (
+                    <td
+                      data-col-key="__actions_spacer"
+                      aria-hidden="true"
+                      style={{
+                        width: Math.max(0, actionsSpacerWidth),
+                        minWidth: Math.max(0, actionsSpacerWidth),
+                        maxWidth: Math.max(0, actionsSpacerWidth),
+                      }}
+                      className={`px-0 py-3 ${theme.borderRow}`}
+                    />
+                  )}
                   {activeFeatures.enableActionsColumn && (
                     <td
                       data-col-key="__actions"
@@ -1475,7 +1410,7 @@ export function DynamicTable({
           </table>
         </div>
 
-        {activeFeatures.enableFooter && !featureConfig.isTransposed && (
+        {activeFeatures.enableFooter && (
           <div className="absolute bottom-[52px] left-1/2 -translate-x-1/2 translate-y-1/2 z-30 pointer-events-none">
             <button
               type="button"
@@ -1589,8 +1524,6 @@ export function DynamicTable({
           onRemoveCustomRowActionButton={featureConfig.removeCustomRowActionButton}
           onUpdateCustomRowActionButton={featureConfig.updateCustomRowActionButton}
           onOpenIconPickerForActionButton={(id) => setIconPickerTarget(`btn_${id}`)}
-          isTransposed={featureConfig.isTransposed}
-          onToggleTranspose={featureConfig.toggleTranspose}
           onSaveFeatures={
             onSaveFeatures
               ? () =>

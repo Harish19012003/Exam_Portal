@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { CustomIconElement, CustomRowActionButton, DataRow, DetailViewMode, RowActionType, RowActionsConfig, SelectionColumnConfig, GridLinesConfig, SummaryChipConfig, TableColorsConfig, TableFeaturesConfig } from '../types';
 import { resolveGridLines } from '../types';
 
@@ -8,7 +8,6 @@ export const FEATURE_TOGGLE_ITEMS: { key: keyof TableFeaturesConfig; label: stri
   { key: 'enableSubRows', label: 'Nested Sub-Table' },
   { key: 'enableRowSelection', label: 'Select Column' },
   { key: 'enableActionsColumn', label: 'Actions Column' },
-  { key: 'enableAddColumn', label: 'Add Column Button' },
   { key: 'enableSearch', label: 'Search Input' },
   { key: 'enableAddRow', label: 'Add Row Button' },
   { key: 'enableExport', label: 'Export Menu' },
@@ -30,16 +29,15 @@ const DEFAULT_CUSTOM_FEATURES: TableFeaturesConfig = {
   enableRowSelection: false,
   enableActionsColumn: false,
   enableAddColumn: false,
-  enableSearch: false,
+  enableSearch: true,
   enableAddRow: false,
-  enableRefresh: false,
-  enableDensity: false,
-  enableExport: false,
+  enableRefresh: true,
+  enableDensity: true,
+  enableExport: true,
   enableImport: true,
-  enableSavedViews: false,
-  enableFullScreen: false,
-  enableTranspose: true,
-  enableSettings: false,
+  enableSavedViews: true,
+  enableFullScreen: true,
+  enableSettings: true,
   enableBulkActions: true,
   enableFooter: false,
   enableSummaryChips: false,
@@ -155,18 +153,10 @@ export function useTableFeatureConfig({
   const [showSubRowCount, setShowSubRowCount] = useState(() => savedSelection?.showSubRowCount !== false);
   const [actionsAlwaysVisible, setActionsAlwaysVisible] = useState(() => savedRowActions?.showOnHover === false);
   const [chosenIconName, setChosenIconName] = useState(() => savedSelection?.iconName || 'external-link');
-  const [isTransposed, setIsTransposed] = useState(false);
   const [customFeatures, setCustomFeatures] = useState<TableFeaturesConfig>(() => ({
     ...DEFAULT_CUSTOM_FEATURES,
     ...initialFeatures,
   }));
-
-  const toggleTranspose = useCallback(() => {
-    // Keep the click responsive — rebuilding the flipped grid is expensive.
-    startTransition(() => {
-      setIsTransposed(prev => !prev);
-    });
-  }, []);
 
   const toggleActionsAlwaysVisible = useCallback(() => {
     setActionsAlwaysVisible(prev => !prev);
@@ -408,9 +398,6 @@ export function useTableFeatureConfig({
     toggleActionsAlwaysVisible,
     chosenIconName,
     selectIcon,
-    isTransposed,
-    toggleTranspose,
-    setIsTransposed,
     customFeatures,
     toggleFeature,
     patchRowActions,

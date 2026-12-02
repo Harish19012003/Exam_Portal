@@ -82,7 +82,7 @@ const snapshot = (form) =>
     : '';
 
 /**
- * Settings → Config → Device Preset → Edit / New.
+ * Settings → Config → Device preset → Edit / New.
  * URL: ?section=device-presets&edit=<id|new>
  */
 export const DevicePresetEditorPage = ({
@@ -318,7 +318,7 @@ export const DevicePresetEditorPage = ({
         <div className="fpe-head">
           <button type="button" className="fpe-back" onClick={exit}>
             <ArrowLeft size={16} aria-hidden="true" />
-            <span>Device Preset</span>
+            <span>Device preset</span>
           </button>
         </div>
         <div className="fpe-state" role={missing ? 'alert' : 'status'}>
@@ -326,7 +326,7 @@ export const DevicePresetEditorPage = ({
           <p>{missing ? 'This preset no longer exists. It may have been deleted.' : 'Loading preset…'}</p>
           {missing && (
             <button type="button" className="exams-btn secondary compact" onClick={exit}>
-              Back to Device Preset
+              Back to Device preset
             </button>
           )}
         </div>
@@ -353,11 +353,11 @@ export const DevicePresetEditorPage = ({
       className={`fpe-back${inline ? ' fpe-back--icon' : ''}`}
       onClick={leave}
       disabled={saving}
-      title="Back to Device Preset"
-      aria-label="Back to Device Preset"
+      title="Back to Device preset"
+      aria-label="Back to Device preset"
     >
       <ArrowLeft size={inline ? 18 : 16} aria-hidden="true" />
-      {!inline && <span>Device Preset</span>}
+      {!inline && <span>Device preset</span>}
     </button>
   );
   const presetTitle = form.name.trim() || (isNew ? 'New preset' : 'Untitled preset');
@@ -377,18 +377,15 @@ export const DevicePresetEditorPage = ({
     ) : (
       presetTitle
     );
-  const titleBlock = (inline) => (
-    <div className="fpe-titles">
-      <div className="fpe-crumbs">
-        {inline && (
-          <>
-            <button type="button" className="fpe-crumb" onClick={leave} disabled={saving}>
-              Device Preset
-            </button>
-            <ChevronRight size={16} className="fpe-crumb-sep" aria-hidden="true" />
-          </>
-        )}
-        <h2 className="fpe-title" title={presetTitle}>{titleNode}</h2>
+  // Config stays on the left; crumb + preset dropdown sit beside it (one heading height).
+  const titleBlock = () => (
+    <div className="fpe-inline-title">
+      <div className="page-title-row fpe-inline-title-left">
+        <button type="button" className="fpe-crumb" onClick={leave} disabled={saving}>
+          Device presets
+        </button>
+        <ChevronRight size={14} className="fpe-crumb-sep" aria-hidden="true" />
+        <h1 className="page-title">{titleNode}</h1>
         {dirty && (
           <span className="fpe-dirty" role="status" title="You have unsaved changes">
             <span className="fpe-dirty-dot" aria-hidden="true" />
@@ -396,10 +393,11 @@ export const DevicePresetEditorPage = ({
           </span>
         )}
       </div>
-      <div className="fpe-tags" title={subtitle}>
-        <span className="fpe-tag">{deviceMasterViewLabel(form.view)}</span>
-        <span className="fpe-tag">{fieldCount} field{fieldCount === 1 ? '' : 's'}</span>
-      </div>
+      {subtitle ? (
+        <span className="fpe-inline-meta" title={subtitle}>
+          {subtitle}
+        </span>
+      ) : null}
     </div>
   );
 
@@ -408,12 +406,12 @@ export const DevicePresetEditorPage = ({
       {headerSlots ? (
         <>
           {createPortal(backButton(true), headerSlots.lead)}
-          {createPortal(<div className="fpe-head fpe-head--inline">{titleBlock(true)}</div>, headerSlots.title)}
+          {createPortal(titleBlock(), headerSlots.title)}
         </>
       ) : (
         <div className="fpe-head">
           {backButton(false)}
-          {titleBlock(false)}
+          {titleBlock()}
         </div>
       )}
 
@@ -436,7 +434,7 @@ export const DevicePresetEditorPage = ({
             ? 'No Param fields or Exam Day preset yet. Add columns on Device Master → Param, or create an Exam Day service preset, then import them here.'
             : 'No Param fields yet. Open Device Master → Param, add columns there, then import them here into this tab’s preset.'
         }
-        bulkWorkingContext={['Device Preset', form.name?.trim() || null, deviceMasterViewLabel(form.view)]
+        bulkWorkingContext={['Device preset', form.name?.trim() || null, deviceMasterViewLabel(form.view)]
           .filter(Boolean)
           .join(' · ')}
         bulkModalProps={{

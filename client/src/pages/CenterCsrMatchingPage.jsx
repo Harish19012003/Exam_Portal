@@ -711,7 +711,6 @@ export const CenterCsrMatchingPage = () => {
             importDefaultMatchKey={importDefaultMatchKey}
             importExistingRows={importExistingRows}
             importAllowReplaceAll
-            showAddRow={false}
             permissions={tablePerms}
             isDarkMode={isDarkMode}
             usePortalFeatures

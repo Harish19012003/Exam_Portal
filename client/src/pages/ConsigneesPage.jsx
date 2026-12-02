@@ -16,7 +16,7 @@ import {
 import { TABLE_IDS } from '../constants/tableIds';
 import { BulkFieldsModal } from './exams/BulkFieldsModal';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
-import { buildFieldColumns } from './exams/examTableAdapter';
+import { buildExamTableColumns } from './exams/examTableAdapter';
 import {
   importMatchKeysFromFields,
   pickDefaultMatchKey,
@@ -27,7 +27,8 @@ import './ExamsPage.css';
 
 /** `consignees` keeps only these fixed columns; no custom field may use them. */
 const RESERVED_CONSIGNEE_KEYS = ['id', 'version', 'created_at', 'updated_at'];
-const SYSTEM_VALUE_KEYS = new Set(RESERVED_CONSIGNEE_KEYS);
+/** Keys that stay on the row shell (not merged into cell values on PATCH response). */
+const META_VALUE_KEYS = new Set(['id', 'version']);
 
 export const ConsigneesPage = () => {
   const configVersion = useConfigLists();
@@ -113,7 +114,7 @@ export const ConsigneesPage = () => {
   };
 
   const columns = useMemo(
-    () => applyColumnAccess(buildFieldColumns(customFields), 'consignees', access),
+    () => applyColumnAccess(buildExamTableColumns(customFields), 'consignees', access),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customFields, access, configVersion],
   );
@@ -220,7 +221,7 @@ export const ConsigneesPage = () => {
                 version: saved.version || (r.version || 1) + 1,
                 values: {
                   ...r.values,
-                  ...Object.fromEntries(Object.entries(saved).filter(([k]) => !SYSTEM_VALUE_KEYS.has(k))),
+                  ...Object.fromEntries(Object.entries(saved).filter(([k]) => !META_VALUE_KEYS.has(k))),
                 },
               }
             : r,
@@ -379,7 +380,7 @@ export const ConsigneesPage = () => {
         ) : (
           <DynamicTable
             key={`consignees_layout_${layoutEpoch}_${configVersion}_${customFields.map((f) => f.key).join(',')}`}
-            tableId={TABLE_IDS.VENDORS}
+            tableId={TABLE_IDS.CONSIGNEES}
             shareState={false}
             initialColumns={columns}
             initialRows={rows}
@@ -418,7 +419,6 @@ export const ConsigneesPage = () => {
             importDefaultMatchKey={importDefaultMatchKey}
             importExistingRows={importExistingRows}
             importAllowReplaceAll
-            showAddRow={false}
             permissions={tablePerms}
             isDarkMode={isDarkMode}
             usePortalFeatures

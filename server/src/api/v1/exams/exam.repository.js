@@ -187,6 +187,21 @@ export const findById = async (id, fieldsHint = []) => {
   return mapExam(exam, typeMap, userMap);
 };
 
+/**
+ * Minimal exam payload for ACL checks (explore table routes).
+ * Skips settings field map, user labels, and linked-exam joins.
+ */
+export const findAccessRow = async (id) => {
+  const em = getEm();
+  const exam = await em.findOne(Exam, { _id: String(id) }, { fields: ['values'] });
+  if (!exam) return null;
+  const rawValues = exam.values && typeof exam.values === 'object' ? exam.values : {};
+  return {
+    id: String(exam._id ?? id),
+    values: { ...rawValues },
+  };
+};
+
 /** Batch fetch exams by id (preserves requested order, drops missing). */
 export const findByIds = async (ids = [], fieldsHint = []) => {
   const unique = [...new Set((ids || []).map(String).filter(Boolean))];

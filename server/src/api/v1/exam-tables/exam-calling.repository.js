@@ -194,14 +194,16 @@ export const listRows = async (examId, fields, options = {}) => {
         const rows = raw.map((r) => mapRow(r, fields, userMap));
         return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
       }
-      const total = await em.count(ExamCallingRow, fullMatch);
       const page = normalizePage(options.page);
       const limit = normalizeLimit(options.limit);
-      const raw = await em.find(ExamCallingRow, fullMatch, {
-        orderBy: CALLING_LIST_ORDER,
-        limit,
-        offset: (page - 1) * limit,
-      });
+      const [total, raw] = await Promise.all([
+        em.count(ExamCallingRow, fullMatch),
+        em.find(ExamCallingRow, fullMatch, {
+          orderBy: CALLING_LIST_ORDER,
+          limit,
+          offset: (page - 1) * limit,
+        }),
+      ]);
       const userMap = await loadUsers(
         em,
         raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
@@ -217,7 +219,7 @@ export const listRows = async (examId, fields, options = {}) => {
   }
 
   if (wantsQuery || fetchAll) {
-    // Fallback: scan in memory, but only join users for the returned page.
+    // Fallback: scan in memory; join users only for the returned page.
     const raw = await em.find(ExamCallingRow, match, { orderBy: CALLING_LIST_ORDER });
     const matched = wantsQuery
       ? raw.filter((r) => rowMatchesQuery(decodeValues(r, fields), query))
@@ -248,14 +250,16 @@ export const listRows = async (examId, fields, options = {}) => {
     };
   }
 
-  const total = await em.count(ExamCallingRow, match);
   const page = normalizePage(options.page);
   const limit = normalizeLimit(options.limit);
-  const rows = await em.find(ExamCallingRow, match, {
-    orderBy: CALLING_LIST_ORDER,
-    limit,
-    offset: (page - 1) * limit,
-  });
+  const [total, rows] = await Promise.all([
+    em.count(ExamCallingRow, match),
+    em.find(ExamCallingRow, match, {
+      orderBy: CALLING_LIST_ORDER,
+      limit,
+      offset: (page - 1) * limit,
+    }),
+  ]);
   const userMap = await loadUsers(
     em,
     rows.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),

@@ -330,7 +330,6 @@ export const DeviceMasterReportPage = ({ view }) => {
             }
             onRowDelete={isAggregatedSummary ? undefined : handleRowDelete}
             onRefresh={refreshRows}
-            showAddRow={false}
             permissions={
               tablePerms
                 ? { ...tablePerms, create: false, edit: false, import: false }

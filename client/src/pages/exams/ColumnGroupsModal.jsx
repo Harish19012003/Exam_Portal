@@ -263,34 +263,72 @@ export const ColumnGroupsModal = ({ fields, onClose, onSave }) => {
     if (ok) onSave(removeGroup(fields, group));
   };
 
-  const mapOf = (group) => {
-    const edit = group.editable.map((f) => f.label);
-    const read = group.readonly.map((f) => f.label);
-    return (
-      <span className="exams-cg-map">
-        <span>{edit.join('  ⇄  ') || '—'}</span>
-        {read.length > 0 && (
-          <>
-            <ArrowRight size={13} aria-hidden="true" />
-            <span className="exams-cg-map-read">{read.join(', ')}</span>
-          </>
+  const linkedGroups = groups.filter((g) => g.key);
+  const soloLookups = groups.filter((g) => !g.key);
+
+  const renderGroupRow = (g, { solo = false } = {}) => (
+    <li key={g.id} className={`exams-cg-card${solo ? ' exams-cg-card--solo' : ''}`}>
+      <div className="exams-cg-card-main">
+        <div className="exams-cg-card-head">
+          <strong className="exams-cg-card-name">{g.name}</strong>
+          <span className="exams-cg-table">{tableLabel(g.table)}</span>
+        </div>
+        {solo ? (
+          <span className="exams-cg-map exams-cg-map--solo">Not in a group yet — edit to link columns</span>
+        ) : (
+          <div className="exams-cg-chips" aria-label="Fields in this group">
+            {g.editable.map((f) => (
+              <span key={f.id} className="exams-cg-chip exams-cg-chip--edit">
+                {f.label}
+              </span>
+            ))}
+            {g.readonly.length > 0 && <ArrowRight size={12} className="exams-cg-chip-arrow" aria-hidden="true" />}
+            {g.readonly.map((f) => (
+              <span key={f.id} className="exams-cg-chip exams-cg-chip--read">
+                {f.label}
+              </span>
+            ))}
+          </div>
         )}
-      </span>
-    );
-  };
+      </div>
+      <div className="exams-cg-card-actions">
+        <button
+          type="button"
+          className="exams-cg-icon-btn"
+          onClick={() => openEdit(g)}
+          aria-label={`Edit ${g.name}`}
+          title="Edit"
+        >
+          <Pencil size={14} />
+        </button>
+        {!solo && (
+          <button
+            type="button"
+            className="exams-cg-icon-btn exams-cg-icon-btn--danger"
+            onClick={() => remove(g)}
+            aria-label={`Delete ${g.name}`}
+            title="Delete group"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+      </div>
+    </li>
+  );
 
   return createPortal(
     <div className="exams-bulk-overlay" onClick={onClose}>
       <div className="exams-bulk-modal exams-cg-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Column groups">
-        <div className="exams-bulk-header">
+        <div className="exams-bulk-header exams-cg-header">
           <div>
-            <h2 className="exams-bulk-title">
-              <ArrowLeftRight size={16} /> {editing ? (editing.group ? 'Edit group' : 'New column group') : 'Column groups'}
+            <h2 className="exams-bulk-title exams-cg-title">
+              <ArrowLeftRight size={15} aria-hidden="true" />
+              {editing ? (editing.group ? 'Edit group' : 'New column group') : 'Column groups'}
             </h2>
             <p className="exams-cg-sub">
               {editing
-                ? 'Fields from one table that fill each other in.'
-                : 'Fields from the same table. Pick a row in any editable one and the others fill in.'}
+                ? 'One table — editable fields fill each other; read-only fields follow.'
+                : 'Link fields from the same table so picking a row fills the rest.'}
             </p>
           </div>
           <button type="button" className="exams-drawer-close compact" onClick={onClose} aria-label="Close">
@@ -299,41 +337,51 @@ export const ColumnGroupsModal = ({ fields, onClose, onSave }) => {
         </div>
 
         {!editing ? (
-          <div className="exams-cg-body">
-            {groups.length === 0 ? (
-              <div className="exams-cg-empty">
-                <ArrowLeftRight size={22} aria-hidden="true" />
-                <strong>No groups yet</strong>
-                <span>Create one, for example Vendor Code, Vendor Name and Vendor Phone from the Vendors table.</span>
-              </div>
-            ) : (
-              <ul className="exams-cg-list">
-                {groups.map((g) => (
-                  <li key={g.id} className="exams-cg-card">
-                    <div className="exams-cg-card-head">
-                      <strong>{g.name}</strong>
-                      <span className="exams-cg-table">{tableLabel(g.table)}</span>
-                      {!g.key && <span className="exams-cg-table exams-cg-single">single lookup</span>}
-                    </div>
-                    {mapOf(g)}
-                    <div className="exams-cg-card-actions">
-                      <button type="button" className="exams-btn secondary compact" onClick={() => openEdit(g)}>
-                        <Pencil size={13} /> Edit
-                      </button>
-                      <button type="button" className="exams-btn secondary compact" onClick={() => remove(g)}>
-                        <Trash2 size={13} /> Delete
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div>
+          <>
+            <div className="exams-cg-body exams-cg-body--list">
+              {linkedGroups.length === 0 && soloLookups.length === 0 ? (
+                <div className="exams-cg-empty">
+                  <ArrowLeftRight size={20} aria-hidden="true" />
+                  <strong>No groups yet</strong>
+                  <span>Group Vendor Code, Name, and Phone so they fill from the same Vendors row.</span>
+                </div>
+              ) : (
+                <>
+                  {linkedGroups.length > 0 && (
+                    <section className="exams-cg-section" aria-label="Linked groups">
+                      <div className="exams-cg-section-label">
+                        Groups
+                        <span className="exams-cg-count">{linkedGroups.length}</span>
+                      </div>
+                      <ul className="exams-cg-list">{linkedGroups.map((g) => renderGroupRow(g))}</ul>
+                    </section>
+                  )}
+                  {soloLookups.length > 0 && (
+                    <section className="exams-cg-section" aria-label="Ungrouped smart picks">
+                      <div className="exams-cg-section-label">
+                        Ungrouped smart picks
+                        <span className="exams-cg-count">{soloLookups.length}</span>
+                      </div>
+                      <ul className="exams-cg-list exams-cg-list--solo">
+                        {soloLookups.map((g) => renderGroupRow(g, { solo: true }))}
+                      </ul>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="exams-bulk-footer exams-cg-foot">
+              <span className="exams-cg-foot-hint">
+                {linkedGroups.length === 0
+                  ? 'Start by linking fields that share a table'
+                  : `${linkedGroups.length} group${linkedGroups.length === 1 ? '' : 's'}`}
+              </span>
               <button type="button" className="exams-btn primary compact" onClick={openNew}>
-                <Plus size={14} /> New group
+                <Plus size={13} aria-hidden="true" />
+                New group
               </button>
             </div>
-          </div>
+          </>
         ) : (
           <>
             <div className="exams-cg-body">
@@ -470,8 +518,7 @@ export const ColumnGroupsModal = ({ fields, onClose, onSave }) => {
                   </span>
                 )}
                 <span className="exams-cg-hint">
-                  Pick or search in any editable field and every field in the group fills from the same row. Clearing one clears them
-                  all. Read-only fields only follow.
+                  Editable fields fill together from one row; read-only fields only follow.
                 </span>
               </div>
 
@@ -484,12 +531,11 @@ export const ColumnGroupsModal = ({ fields, onClose, onSave }) => {
               )}
             </div>
 
-            <div className="exams-bulk-footer">
-              <span />
+            <div className="exams-bulk-footer exams-cg-foot">
+              <button type="button" className="exams-btn secondary compact" onClick={() => setEditing(null)}>
+                Back
+              </button>
               <div className="exams-bulk-footer-actions">
-                <button type="button" className="exams-btn secondary compact" onClick={() => setEditing(null)}>
-                  Back
-                </button>
                 <button type="button" className="exams-btn primary compact" onClick={save}>
                   {editing.group ? 'Save group' : 'Create group'}
                 </button>

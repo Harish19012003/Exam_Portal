@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { Icon } from '@iconify/react';
+import { SafeIcon } from '../../icons/SafeIcon';
 import {
   ExternalLink,
   ChevronRight,
@@ -104,10 +104,9 @@ export function DynamicIcon({
 
   try {
     return (
-      <Icon
+      <SafeIcon
         icon={iconName.includes(':') ? iconName : `lucide:${cleanName}`}
         className={className}
-        onError={() => null}
       />
     );
   } catch {
