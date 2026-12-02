@@ -11,6 +11,7 @@
  * @param {(patches: Array<{ id: string, values: Record<string, unknown> }>) => Promise<void>} [opts.updateBatch]
  * @param {(id: string, values: Record<string, unknown>) => Promise<void>} [opts.updateOne]
  * @param {(ids: string[]) => Promise<void>} opts.deleteMany
+ * @param {() => Promise<number|void>} [opts.deleteAll] — one-shot wipe for Replace (preferred)
  * @param {(done: number, total: number) => void} [opts.onProgress]
  * @param {number} [opts.chunkSize]
  * @returns {Promise<{ created: number, updated: number, deleted: number, failures: string[] }>}
@@ -24,6 +25,7 @@ export async function runModeAwareImport({
   updateBatch,
   updateOne,
   deleteMany,
+  deleteAll,
   onProgress,
   chunkSize = 200,
 } = {}) {
@@ -55,13 +57,21 @@ export async function runModeAwareImport({
   };
 
   if (mode === 'replace') {
-    const ids = (existingRows || []).map((r) => String(r.id)).filter(Boolean);
     onProgress?.(0, Math.max(totalIncoming, 1));
-    const DELETE_CHUNK = 200;
-    for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
-      const chunk = ids.slice(i, i + DELETE_CHUNK);
-      await deleteMany(chunk);
-      deleted += chunk.length;
+    if (typeof deleteAll === 'function') {
+      const wiped = await deleteAll();
+      deleted =
+        typeof wiped === 'number'
+          ? wiped
+          : Number(wiped?.deleted) || (existingRows || []).length;
+    } else {
+      const ids = (existingRows || []).map((r) => String(r.id)).filter(Boolean);
+      const DELETE_CHUNK = 200;
+      for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
+        const chunk = ids.slice(i, i + DELETE_CHUNK);
+        await deleteMany(chunk);
+        deleted += chunk.length;
+      }
     }
     await createBatches(workRows);
     return { created, updated, deleted, failures };

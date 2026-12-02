@@ -142,8 +142,14 @@ export const PushSettingsPanel = () => {
   );
 
   return (
-    <BoneSkeleton name="settings-platform-push" loading={isLoading} fallback={<FormCardsSkeleton cards={[3, 2]} />}>
-      <form className="platform-settings" onSubmit={handleSave}>
+    <BoneSkeleton
+      name="settings-platform-push"
+      loading={isLoading}
+      fallback={<FormCardsSkeleton cards={[3, 2]} />}
+      className="ps-bone"
+    >
+      <form className="platform-settings ps-panel" onSubmit={handleSave}>
+      <div className="ps-panel-body">
       <SettingsNotice notice={notice} />
 
       <div className="ps-source ps-source--info" role="note">
@@ -240,6 +246,7 @@ export const PushSettingsPanel = () => {
           </button>
           <p className="ps-note">Confirms Google accepts the key. It does not send any notification.</p>
         </section>
+      </div>
       </div>
 
       <SettingsSaveBar dirty={dirty} saving={saving} onDiscard={() => saved && setForm(toForm(saved))} />

@@ -153,6 +153,9 @@ export function mergeColumnVisibility(
   schemaKeys.forEach((key) => {
     if (saved && Object.prototype.hasOwnProperty.call(saved, key)) {
       next[key] = Boolean(saved[key]);
+    } else if (isAuditColumnKey(key)) {
+      // Created by / Modify by / Created at / Updated at: off until turned on in column visibility.
+      next[key] = false;
     } else {
       next[key] = schemaDefaults[key] !== false;
     }

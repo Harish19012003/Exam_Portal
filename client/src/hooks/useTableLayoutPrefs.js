@@ -94,10 +94,25 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     [tableId, canSaveShared, setBundle],
   );
 
+  const layoutPrefs = useMemo(() => {
+    const layout = bundle?.layout;
+    const org = bundle?.orgDefault;
+    if (!layout && !org) return null;
+    if (!layout) return org;
+    if (!org) return layout;
+    // Prefer layout fields, but keep org pageSize when layout omitted it
+    // (otherwise rows fetch at feature default 20, then again at layout 100).
+    return {
+      ...org,
+      ...layout,
+      pageSize: layout.pageSize ?? org.pageSize,
+    };
+  }, [bundle]);
+
   return {
     tableId,
     layoutReady: ready,
-    layoutPrefs: bundle?.layout || bundle?.orgDefault || null,
+    layoutPrefs,
     hasUserLayoutOverride: false,
     hasOrgDefault: Boolean(bundle?.hasOrgDefault || bundle?.orgDefault),
     layoutSource: bundle?.source || 'none',

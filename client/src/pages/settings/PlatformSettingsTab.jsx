@@ -140,6 +140,25 @@ const GeneralSettings = ({ isDarkMode }) => {
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(settings), [form, settings]);
 
+  const headingFontChoices = useMemo(
+    () => [
+      { name: '', query: '', label: 'Project default (Manrope)', note: 'Manrope, the built-in look' },
+      ...FONT_OPTIONS.map((f) => ({
+        ...f,
+        label: `${f.name} · ${f.note}`,
+      })),
+    ],
+    [],
+  );
+  const headingFontLabels = useMemo(
+    () => headingFontChoices.map((o) => o.label),
+    [headingFontChoices],
+  );
+  const headingFontLabel = useMemo(() => {
+    const hit = headingFontChoices.find((o) => o.name === (form.heading_font || ''));
+    return hit?.label || headingFontChoices[0].label;
+  }, [form.heading_font, headingFontChoices]);
+
   const set = (patch) => {
     setNotice(null);
     setForm((prev) => ({ ...prev, ...patch }));
@@ -275,28 +294,34 @@ const GeneralSettings = ({ isDarkMode }) => {
               <p className="ps-card-desc">Used for page headings and branding for everyone. Tables and popups stay Inter.</p>
             </div>
           </header>
-          <div className="ps-fonts" role="radiogroup" aria-label="Heading font">
-            {[{ name: '', note: 'Manrope, the built-in look' }, ...FONT_OPTIONS].map((f) => {
-              const on = (form.heading_font || '') === f.name;
-              return (
-                <button
-                  key={f.name || 'default'}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={`ps-font${on ? ' ps-font--on' : ''}`}
-                  onMouseEnter={() => f.query && ensureFontLink(f.query)}
-                  onFocus={() => f.query && ensureFontLink(f.query)}
-                  onClick={() => set({ heading_font: f.name })}
-                >
-                  <span className="ps-font-name" style={f.name ? { fontFamily: `'${f.name}', ${FONT_FALLBACK}` } : { fontFamily: 'var(--font-display)' }}>
-                    {f.name || 'Project default'}
-                  </span>
-                  <span className="ps-font-note">{f.note}</span>
-                </button>
-              );
-            })}
-          </div>
+          <label className="ps-label" id="ps-heading-font-label">Font</label>
+          <DynamicDropdown
+            variant="form"
+            required
+            className="ps-dd"
+            isDarkMode={isDarkMode}
+            options={headingFontLabels}
+            value={headingFontLabel}
+            onChange={(label) => {
+              const next = headingFontChoices.find((o) => o.label === label);
+              if (!next) return;
+              if (next.query) ensureFontLink(next.query);
+              set({ heading_font: next.name });
+            }}
+            minMenuWidth={260}
+          />
+          {form.heading_font ? (
+            <p
+              className="ps-font-preview"
+              style={{ fontFamily: `'${form.heading_font}', ${FONT_FALLBACK}` }}
+            >
+              The quick brown fox — {form.heading_font}
+            </p>
+          ) : (
+            <p className="ps-font-preview" style={{ fontFamily: 'var(--font-display)' }}>
+              The quick brown fox — Project default
+            </p>
+          )}
         </section>
 
         <section className="ps-card ps-card--wide">

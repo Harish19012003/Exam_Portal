@@ -15,6 +15,7 @@ router.post('/:examId/table', controller.createTable);
 router.put('/:examId/table/config', controller.saveConfig);
 
 router.get('/:examId/table/rows', controller.listRows);
+router.get('/:examId/table/rows/match-index', controller.listMatchKeyIndex);
 router.post('/:examId/table/rows', controller.createRow);
 router.post('/:examId/table/rows/bulk', controller.createRows);
 router.post('/:examId/table/rows/bulk-update', controller.bulkUpdateRows);

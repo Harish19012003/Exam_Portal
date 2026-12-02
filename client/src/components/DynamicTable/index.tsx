@@ -542,14 +542,16 @@ export function DynamicTable({
 
   // Apply Feature Builder default rows/page when it changes — without a false "unsaved" bar.
   // Personal/org saved layout pageSize still wins (adoptFeatureDefaultPageSize no-ops then).
+  // When serverPagination is on, the parent owns page size (do not call onPageSizeChange(20)
+  // after the parent already resolved layout pageSize 100 — that caused a double rows fetch).
   const defaultPageSize = Number(activeFeatures.defaultPageSize);
   useEffect(() => {
     if (!(PAGE_SIZE_OPTIONS as readonly number[]).includes(defaultPageSize)) return;
     if (layoutPrefs?.pageSize) return;
+    if (serverPagination) return;
     state.adoptFeatureDefaultPageSize(defaultPageSize);
-    if (serverPagination) serverPagination.onPageSizeChange(defaultPageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultPageSize, layoutPrefs?.pageSize]);
+  }, [defaultPageSize, layoutPrefs?.pageSize, Boolean(serverPagination)]);
 
   useEffect(() => {
     if (!onFeaturesChange || !enableFeatureBuilder) return undefined;

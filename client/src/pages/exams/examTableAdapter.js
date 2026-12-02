@@ -40,7 +40,7 @@ const auditCol = (key, label, dataType, order, width = 160) => ({
   label,
   dataType,
   order,
-  visible: true,
+  visible: false,
   pinned: null,
   width,
   editable: false,
@@ -49,7 +49,7 @@ const auditCol = (key, label, dataType, order, width = 160) => ({
   sortable: true,
 });
 
-/** System audit columns always shown on the exams table */
+/** System audit columns on the exams table (hidden by default; toggle in column visibility) */
 export const EXAM_AUDIT_COLUMNS = [
   auditCol('__created_by', 'Created by', 'text', 8998, 160),
   auditCol('__updated_by', 'Modify by', 'text', 8999, 160),

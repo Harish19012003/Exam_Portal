@@ -2318,12 +2318,17 @@
   overflow: hidden;
 }
 
-.settings-panel-view--fill>.users-page {
+.settings-panel-view--fill>.users-page,
+.settings-panel-view--fill>.ps-layout {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.settings-panel-view--fill > .ps-layout {
+  display: grid;
 }
 
 /* Section tabs of the active tab (e.g. Config) sit on the title row, between title and actions */

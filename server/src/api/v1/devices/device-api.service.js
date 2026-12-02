@@ -809,9 +809,8 @@ const paramCell = (row, ...names) => {
  */
 const savedParamShifts = async (examId = '', { rowKey = '' } = {}) => {
   const scoped = String(examId || '').trim();
-  let rows = scoped ? await deviceRepository.findByExamId(scoped) : await deviceRepository.findAll();
-  // Legacy rows without exam_id still sit in the collection — fall back so blank currentshift works.
-  if (scoped && !rows.length) rows = await deviceRepository.findAll();
+  // Projected shift fields only — never load full Param docs or the whole collection.
+  const rows = await deviceRepository.findParamShiftSlice(scoped);
   const wantKey = String(rowKey || '').trim().toUpperCase();
   const shifts = [];
   const seen = new Set();
@@ -1304,10 +1303,39 @@ const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
   }
 
   const replace = syncConfig.mode === 'replace';
-  const existing =
-    key === 'devices'
-      ? await deviceRepository.findByExamId(scopedExamId)
-      : await listDeviceTabRows(key, scopedExamId);
+
+  if (key === 'devices') {
+    // Replace: wipe exam scope once, then insert (no double-write insert-then-delete).
+    if (replace) {
+      const removedRaw = await deviceRepository.deleteByExamId(scopedExamId);
+      const removed = typeof removedRaw === 'number' ? removedRaw : Number(removedRaw?.deletedCount) || 0;
+      const { count } = rows.length
+        ? await importDevices(rows, scopedExamId, { ignoreExisting: true })
+        : { count: 0 };
+      return { success: true, imported: count, skipped: 0, removed, view: key };
+    }
+
+    const fieldKeys = (fields || []).map((f) => f.key).filter(Boolean);
+    const existing = await deviceRepository.listSignatureSlice(scopedExamId, fieldKeys);
+    const byUnique = dropUniqueConflicts(fields, rows, existing, { ignoreExisting: false });
+    let toImport = byUnique.rows;
+    let skipped = byUnique.skipped;
+    const seen = new Set(existing.map((r) => signature(fields, r)));
+    const before = toImport.length;
+    toImport = toImport.filter((row) => {
+      const sig = signature(fields, row);
+      if (seen.has(sig)) return false;
+      seen.add(sig);
+      return true;
+    });
+    skipped += before - toImport.length;
+    const { count } = toImport.length
+      ? await importDevices(toImport, scopedExamId, { ignoreExisting: true })
+      : { count: 0 };
+    return { success: true, imported: count, skipped, removed: 0, view: key };
+  }
+
+  const existing = await listDeviceTabRows(key, scopedExamId);
 
   // A record whose unique-field value is already stored (or repeats earlier in the response) is skipped, not an error.
   const byUnique = dropUniqueConflicts(fields, rows, existing, { ignoreExisting: replace });
@@ -1323,21 +1351,6 @@ const runSync = async (config, confirmReplace, examId, viewKey = 'devices') => {
       return true;
     });
     skipped += before - toImport.length;
-  }
-
-  if (key === 'devices') {
-    const previousIds = replace ? existing.map((r) => r.id) : [];
-    const { count } = toImport.length
-      ? await importDevices(toImport, scopedExamId, { ignoreExisting: replace })
-      : { count: 0 };
-    const removed = previousIds.length ? await deviceRepository.deleteMany(previousIds) : 0;
-    return {
-      success: true,
-      imported: count,
-      skipped,
-      removed: typeof removed === 'number' ? removed : previousIds.length,
-      view: key,
-    };
   }
 
   if (key === 'center-csr-matching') {

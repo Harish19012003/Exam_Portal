@@ -44,49 +44,71 @@ class UserRepository extends BaseRepository {
     if (q) {
       const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const tokens = q.split(/\s+/).map(escapeRe).filter(Boolean);
-      const fieldMatch = (re) => ({
-        $or: [{ first_name: re }, { last_name: re }, { email: re }, { user_code: re }],
+      // Prefer $regex objects so the same filter works in find() and aggregate $match.
+      const fieldMatch = (pattern) => ({
+        $or: [
+          { first_name: { $regex: pattern, $options: 'i' } },
+          { last_name: { $regex: pattern, $options: 'i' } },
+          { email: { $regex: pattern, $options: 'i' } },
+          { user_code: { $regex: pattern, $options: 'i' } },
+        ],
       });
       if (tokens.length <= 1) {
-        Object.assign(filter, fieldMatch(new RegExp(tokens[0] || escapeRe(q), 'i')));
+        Object.assign(filter, fieldMatch(tokens[0] || escapeRe(q)));
       } else {
         // "Aadarsh Mishra" → each token must hit name / email / code somewhere.
-        filter.$and = tokens.map((tok) => fieldMatch(new RegExp(tok, 'i')));
+        filter.$and = tokens.map((tok) => fieldMatch(tok));
       }
     }
 
     const fields = ['email', 'first_name', 'last_name', 'user_code', 'tag_ids', 'status'];
     const orderBy = { first_name: 'ASC', email: 'ASC' };
-    const total = await this.repo().count(filter);
+    const mapRow = (r) => {
+      const plain = this.toPlain(r);
+      const { password_hash, ...safe } = plain;
+      return { ...safe, id: String(r._id) };
+    };
 
     if (all) {
       const rows = await this.repo().find(filter, {
         fields,
         orderBy,
-        limit: Math.min(total || 10000, 10000),
+        limit: 10000,
       });
-      const mapped = rows.map((r) => {
-        const plain = this.toPlain(r);
-        const { password_hash, ...safe } = plain;
-        return { ...safe, id: String(r._id) };
-      });
+      const mapped = rows.map(mapRow);
       return { rows: mapped, total: mapped.length, page: 1, limit: mapped.length, hasMore: false };
     }
 
     const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 40));
     const offset = (pageNum - 1) * pageSize;
-    const rows = await this.repo().find(filter, {
-      fields,
-      orderBy,
-      limit: pageSize,
-      offset,
-    });
-    const mapped = rows.map((r) => {
-      const plain = this.toPlain(r);
-      const { password_hash, ...safe } = plain;
-      return { ...safe, id: String(r._id) };
-    });
+    // One round-trip: total + page via $facet.
+    const [facet] = await this.em().aggregate(User, [
+      { $match: filter },
+      {
+        $facet: {
+          meta: [{ $count: 'total' }],
+          rows: [
+            { $sort: { first_name: 1, email: 1 } },
+            { $skip: offset },
+            { $limit: pageSize },
+            {
+              $project: {
+                _id: 1,
+                email: 1,
+                first_name: 1,
+                last_name: 1,
+                user_code: 1,
+                tag_ids: 1,
+                status: 1,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const total = Number(facet?.meta?.[0]?.total) || 0;
+    const mapped = (facet?.rows || []).map(mapRow);
     return {
       rows: mapped,
       total,

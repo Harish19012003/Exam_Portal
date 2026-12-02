@@ -295,7 +295,15 @@ export const SettingsPage = () => {
   const dropdownInTopbar = Boolean(topbarSlot) && isWide;
 
   return (
-    <div className={`settings-page ${activeTab === 'users' ? 'settings-page--fill tables-page--dynamic' : ''}`}>
+    <div
+      className={`settings-page${
+        activeTab === 'users'
+          ? ' settings-page--fill tables-page--dynamic'
+          : activeTab === 'platform'
+            ? ' settings-page--fill'
+            : ''
+      }`}
+    >
       {dropdownInTopbar && createPortal(tabDropdown, topbarSlot)}
       {/* TOP TOOLBAR: Left Title & Right-Aligned Tab Selector Dropdown */}
       <div className="settings-top-toolbar">
@@ -341,7 +349,7 @@ export const SettingsPage = () => {
 
         {/* 4. PLATFORM SETTINGS */}
         {activeTab === 'platform' && showTab('platform') && (
-          <div className="settings-panel-view">
+          <div className="settings-panel-view settings-panel-view--fill">
             <PlatformSettingsTab />
           </div>
         )}

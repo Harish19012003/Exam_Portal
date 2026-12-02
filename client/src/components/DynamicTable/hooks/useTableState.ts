@@ -1058,9 +1058,12 @@ export function useTableState(
   }, [initialColumns]);
 
   const handleResetVisibility = useCallback(() => {
-    const v: Record<string, boolean> = {};
-    initialColumns.forEach(c => { v[c.key] = c.visible !== false; });
-    setColumnVisibility(v);
+    const keys = initialColumns.map((c) => c.key);
+    const schemaDefaults = initialColumns.reduce<Record<string, boolean>>((acc, c) => {
+      acc[c.key] = c.visible !== false;
+      return acc;
+    }, {});
+    setColumnVisibility(mergeColumnVisibility(keys, schemaDefaults, null));
   }, [initialColumns]);
 
   const handleResetOrder = useCallback(() => {
@@ -1098,10 +1101,14 @@ export function useTableState(
     setSearch('');
     setColumnWidths(w);
     setColumnVisibility(
-      clean.reduce<Record<string, boolean>>((acc, c) => {
-        acc[c.key] = c.visible !== false;
-        return acc;
-      }, {}),
+      mergeColumnVisibility(
+        clean.map((c) => c.key),
+        clean.reduce<Record<string, boolean>>((acc, c) => {
+          acc[c.key] = c.visible !== false;
+          return acc;
+        }, {}),
+        null,
+      ),
     );
     setColumnOrder(pinAuditColumnsLast(clean.map((c) => c.key)));
     localStorage.removeItem(TABLE_PREFS_KEY);

@@ -27,5 +27,7 @@ export const ExamRowSchema = new EntitySchema({
     { properties: ['exam_id', 'row_view'] },
     /** Paginated center-list: filter exam + sort newest-first. */
     { properties: ['exam_id', 'sys_created_at'] },
+    /** Point / bulk lookups by serialized row id within an exam. */
+    { properties: ['exam_id', 'id'] },
   ],
 });

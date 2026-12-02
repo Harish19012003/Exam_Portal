@@ -122,9 +122,19 @@ const filterToMongoClause = (path, filter) => {
   }
 };
 
+/** Field keys safe to use in `values.<key>` Mongo filters / search $or. */
+export const safeSearchKeysFromFields = (fields) =>
+  (Array.isArray(fields) ? fields : [])
+    .map((f) => String(f?.key || ''))
+    .filter((k) => SAFE_VALUE_KEY.test(k));
+
 /**
  * Translate search/filters into a Mongo match on `values.*`.
- * Returns `null` when the query cannot be expressed safely (caller falls back to in-memory).
+ * Returns `null` only when free-text search is active but no safe search keys exist
+ * (caller should avoid unbounded in-memory scans for paginated lists).
+ *
+ * Unsafe filter keys are skipped (not a full-query abort) so one bad key cannot force
+ * a full-exam hydration.
  *
  * @param {{ search?: string, filters?: Record<string, unknown>, searchKeys?: string[] }} query
  * @returns {Record<string, unknown> | null}
@@ -134,9 +144,9 @@ export const buildValuesMongoMatch = (query = {}) => {
   const and = [];
 
   for (const [key, filter] of Object.entries(filters)) {
-    if (!SAFE_VALUE_KEY.test(key)) return null;
+    if (!SAFE_VALUE_KEY.test(key)) continue;
     const clause = filterToMongoClause(`values.${key}`, filter);
-    if (clause == null) return null;
+    if (!clause || typeof clause !== 'object') continue;
     if (Object.keys(clause).length) and.push(clause);
   }
 

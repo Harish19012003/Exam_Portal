@@ -52,7 +52,10 @@ export const saveConfig = async (body = {}, userId) => {
       (f) => f.unique === true && !current.some((c) => c.key === f.key && c.unique === true),
     );
     if (newlyUnique.length) {
-      const rows = await centerCsrMatchingRepository.findAll();
+      const rows = await centerCsrMatchingRepository.listUniqueFieldSlice(
+        '',
+        newlyUnique.map((f) => f.key),
+      );
       newlyUnique.forEach((f) => assertCanBecomeUnique(f, rows));
     }
 

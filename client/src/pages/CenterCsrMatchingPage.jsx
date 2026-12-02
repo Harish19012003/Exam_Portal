@@ -532,6 +532,13 @@ export const CenterCsrMatchingPage = () => {
         deleteMany: async (ids) => {
           await apiClient.post('/center-csr-matching/delete', { ids });
         },
+        deleteAll: async () => {
+          const res = await apiClient.post('/center-csr-matching/delete', {
+            all: true,
+            examId: bioExamId,
+          });
+          return res?.data?.data?.deleted ?? res?.data?.deleted ?? importExistingRows.length;
+        },
       });
       setErrorMsg('');
       const { created, updated, deleted, failures } = result;

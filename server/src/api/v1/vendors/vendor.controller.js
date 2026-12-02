@@ -17,6 +17,7 @@ const guarded = createFlatTableAccess('vendors', {
   create: (values) => vendorService.createVendor(values),
   update: (id, values, version) => vendorService.updateVendor(id, values, version),
   remove: (ids) => vendorService.deleteVendors(ids),
+  removeAll: () => vendorService.deleteAllVendors(),
   import: (rows) => vendorService.importVendors(rows),
   config: () => fieldsService.getConfig(),
   saveConfig: (body, userId) => fieldsService.saveConfig(body, userId),

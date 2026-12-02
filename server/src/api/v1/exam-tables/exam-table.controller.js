@@ -97,6 +97,8 @@ export const listRows = handle(async (req) => {
     req.query?.includeHidden === 1 ||
     req.query?.includeHidden === '1' ||
     String(req.query?.includeHidden || '').toLowerCase() === 'true';
+  const slimForView =
+    typeof req.query?.slimForView === 'string' ? String(req.query.slimForView).trim() : '';
   const result = await service.listRows(req.params.examId, {
     page,
     limit,
@@ -106,6 +108,7 @@ export const listRows = handle(async (req) => {
     view: viewOf(req),
     ...(all ? { all: true } : {}),
     ...(includeHidden ? { includeHidden: true } : {}),
+    ...(slimForView ? { slimForView } : {}),
   });
   const { fields: allFields = [], ...pageResult } = result || {};
   const rows = (pageResult.rows || [])
@@ -208,6 +211,16 @@ export const bulkPatchRows = handle(async (req) => {
   const view = viewOf(req, true);
   const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
   return service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
+});
+
+/** Slim match-key index for CSV Update / Upsert (id + one column only). */
+export const listMatchKeyIndex = handle(async (req) => {
+  await assertExamVisible(req);
+  assertTable(req, TABLE, 'view');
+  const key = String(req.query?.key || req.query?.matchKey || '').trim();
+  if (!key) return { key: '', rows: [] };
+  const rows = await service.listMatchKeyIndex(req.params.examId, key, viewOf(req));
+  return { key, rows };
 });
 
 export const deleteRows = handle(async (req) => {

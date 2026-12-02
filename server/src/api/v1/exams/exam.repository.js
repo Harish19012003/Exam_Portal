@@ -115,10 +115,12 @@ const getFieldTypeMap = async (fieldsHint = []) => {
   return fieldTypeMapCache;
 };
 
+const USER_LABEL_FIELDS = ['_id', 'first_name', 'last_name', 'email'];
+
 const loadUserMap = async (em, ids) => {
   const unique = [...new Set(ids.filter(Boolean).map(String))];
   if (!unique.length) return new Map();
-  const users = await em.find(User, { _id: { $in: unique } });
+  const users = await em.find(User, { _id: { $in: unique } }, { fields: USER_LABEL_FIELDS });
   return new Map(users.map((u) => [String(u._id), u]));
 };
 
@@ -230,27 +232,50 @@ export const create = async ({ id, values, fields, createdBy }) => {
   return findById(id, fields);
 };
 
+/** Bulk create exams in one flush (CSV import Add). */
+export const createMany = async (items = [], fieldsHint = []) => {
+  const list = Array.isArray(items) ? items.filter((i) => i?.id) : [];
+  if (!list.length) return 0;
+  await syncFieldColumns(fieldsHint);
+  const em = getEm();
+  const entities = list.map((item) =>
+    em.create(Exam, {
+      _id: String(item.id),
+      values: encodeValues(item.values, item.fields || fieldsHint),
+      created_by: item.createdBy || null,
+      updated_by: item.createdBy || null,
+    }),
+  );
+  await em.persist(entities).flush();
+  return entities.length;
+};
+
 export const update = async (id, { values, fields, updatedBy }) => {
-  const existing = await findById(id, fields);
-  if (!existing) return null;
+  const em = getEm();
+  const typeMap = await getFieldTypeMap(fields);
+  const entity = await em.findOne(Exam, { _id: String(id) });
+  if (!entity) return null;
 
   if (Array.isArray(fields) && fields.length) {
     await syncFieldColumns(fields);
   }
 
+  const rawValues = entity.values && typeof entity.values === 'object' ? entity.values : {};
+  const decodedExisting = {};
+  Object.entries(rawValues).forEach(([key, value]) => {
+    decodedExisting[key] = decodeCellValue(value, typeMap.get(key) || 'text');
+  });
   const nextValues =
-    values && typeof values === 'object' ? { ...existing.values, ...values } : existing.values;
+    values && typeof values === 'object' ? { ...decodedExisting, ...values } : decodedExisting;
 
-  const em = getEm();
-  const entity = await em.findOne(Exam, { _id: String(id) });
-  if (!entity) return null;
   em.assign(entity, {
     values: encodeValues(nextValues, fields || []),
     updated_by: updatedBy || entity.updated_by || null,
     updated_at: new Date(),
   });
   await em.flush();
-  return findById(id, fields);
+  const userMap = await loadUserMap(em, [entity.created_by, entity.updated_by]);
+  return mapExam(entity, typeMap, userMap);
 };
 
 export const remove = async (id) => {

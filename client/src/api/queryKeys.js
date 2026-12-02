@@ -46,7 +46,16 @@ export const queryKeys = {
     all: ['exams'],
     list: () => [...queryKeys.exams.all, 'list'],
     config: () => [...queryKeys.exams.all, 'config'],
-    rows: (examId, page = 1, limit = 100, search = '', filtersSig = '', all = false, view = 'center-list') => [
+    rows: (
+      examId,
+      page = 1,
+      limit = 100,
+      search = '',
+      filtersSig = '',
+      all = false,
+      view = 'center-list',
+      slimForView = '',
+    ) => [
       ...queryKeys.exams.all,
       'rows',
       String(examId || ''),
@@ -55,6 +64,7 @@ export const queryKeys = {
       all ? 'all' : Number(limit) || 100,
       String(search || '').trim(),
       String(filtersSig || ''),
+      String(slimForView || ''),
     ],
     details: () => [...queryKeys.exams.all, 'detail'],
     detail: (examId) => [...queryKeys.exams.details(), String(examId || '')],

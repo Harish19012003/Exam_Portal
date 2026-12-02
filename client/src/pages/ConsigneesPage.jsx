@@ -310,6 +310,10 @@ export const ConsigneesPage = () => {
         deleteMany: async (ids) => {
           await apiClient.post('/consignees/delete', { ids });
         },
+        deleteAll: async () => {
+          const res = await apiClient.post('/consignees/delete', { all: true });
+          return res?.data?.data?.deleted ?? res?.data?.deleted ?? importExistingRows.length;
+        },
       });
       setErrorMsg('');
       const { created, updated, deleted, failures } = result;

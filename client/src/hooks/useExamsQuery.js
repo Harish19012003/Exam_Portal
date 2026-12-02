@@ -34,6 +34,7 @@ export const useExamRows = (
     filters,
     all = false,
     view = 'center-list',
+    slimForView = '',
     enabled,
     ...options
   } = {},
@@ -42,8 +43,18 @@ export const useExamRows = (
   const filtersSig = examRowsFiltersSig(filters);
   const fetchAll = Boolean(all);
   const viewKey = String(view || 'center-list');
+  const slimKey = String(slimForView || '').trim();
   return useQuery({
-    queryKey: queryKeys.exams.rows(examId, page, limit, q, filtersSig, fetchAll, viewKey),
+    queryKey: queryKeys.exams.rows(
+      examId,
+      page,
+      limit,
+      q,
+      filtersSig,
+      fetchAll,
+      viewKey,
+      slimKey,
+    ),
     queryFn: async () => {
       const data = await listExamRows(examId, {
         page,
@@ -53,6 +64,7 @@ export const useExamRows = (
         filters: filtersSig ? filters : undefined,
         all: fetchAll,
         view: viewKey,
+        ...(slimKey ? { slimForView: slimKey } : {}),
       });
       if (Array.isArray(data)) {
         return {
