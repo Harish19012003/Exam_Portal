@@ -166,13 +166,10 @@ export const LoginPage = () => {
     return () => clearInterval(timer);
   }, [email]);
 
-  const handleLoginSuccess = (token, user, refreshToken) => {
-    if (token) {
-      localStorage.setItem('accessToken', token);
-    }
-    if (refreshToken) {
-      localStorage.setItem('refreshToken', refreshToken);
-    }
+  const handleLoginSuccess = (user) => {
+    // JWTs are set as HTTP-only cookies by the server — never mirror them in localStorage.
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
     localStorage.setItem('sessionActive', 'true');
     if (user) {
       localStorage.setItem('user', JSON.stringify(user));
@@ -208,7 +205,7 @@ export const LoginPage = () => {
         return;
       }
 
-      handleLoginSuccess(data.accessToken, data.user, data.refreshToken);
+      handleLoginSuccess(data.user);
     } catch (err) {
       const msg = err.response?.data?.message || 'Invalid email or password';
       setError(msg);
@@ -287,7 +284,7 @@ export const LoginPage = () => {
         return;
       }
 
-      handleLoginSuccess(data.accessToken, data.user, data.refreshToken);
+      handleLoginSuccess(data.user);
     } catch (err) {
       const msg = err.response?.data?.message || 'Incorrect verification code. Please try again.';
       setError(msg);
@@ -316,8 +313,8 @@ export const LoginPage = () => {
         tempToken: twoFactorToken,
         code: cleanCode,
       });
-      const { accessToken, refreshToken, user } = response.data?.data || {};
-      handleLoginSuccess(accessToken, user, refreshToken);
+      const { user } = response.data?.data || {};
+      handleLoginSuccess(user);
     } catch (err) {
       const msg =
         err.response?.data?.message ||

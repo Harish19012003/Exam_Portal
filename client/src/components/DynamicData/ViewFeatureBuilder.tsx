@@ -4,7 +4,7 @@ import { Search } from 'lucide-react';
 import type { ViewFeatureItem } from './viewFeatures';
 import { groupFeaturesBySection } from './viewFeatures';
 import { ViewCornerFabStack, cornerFabClass } from './ViewCornerFabs';
-import { FeatureBuilderPanel, SectionLabel, ToggleRow } from './FeatureBuilderParts';
+import { FeatureBuilderPanel, FeatureCategoryTabs, SectionLabel, ToggleRow } from './FeatureBuilderParts';
 
 export interface ViewFeatureBuilderProps {
   isDarkMode: boolean;
@@ -43,9 +43,13 @@ export function ViewFeatureBuilder({
   cornerExpanded = false,
 }: ViewFeatureBuilderProps) {
   const [query, setQuery] = useState('');
+  const [activeSection, setActiveSection] = useState('');
 
   useEffect(() => {
-    if (!isOpen) setQuery('');
+    if (!isOpen) {
+      setQuery('');
+      setActiveSection('');
+    }
   }, [isOpen]);
 
   const filteredItems = useMemo(() => {
@@ -62,6 +66,26 @@ export function ViewFeatureBuilder({
 
   const sections = useMemo(() => groupFeaturesBySection(filteredItems), [filteredItems]);
 
+  const sectionTabs = useMemo(
+    () => sections.map(s => ({ id: s.section, label: shortSectionLabel(s.section) })),
+    [sections],
+  );
+
+  useEffect(() => {
+    if (!sectionTabs.length) {
+      setActiveSection('');
+      return;
+    }
+    if (!activeSection || !sectionTabs.some(t => t.id === activeSection)) {
+      setActiveSection(sectionTabs[0].id);
+    }
+  }, [sectionTabs, activeSection]);
+
+  const visibleSections = useMemo(() => {
+    if (query.trim()) return sections;
+    if (!activeSection) return sections;
+    return sections.filter(s => s.section === activeSection);
+  }, [sections, activeSection, query]);
 
   return (
     <>
@@ -86,32 +110,42 @@ export function ViewFeatureBuilder({
           title={title}
           subtitle={subtitle}
           toolbar={
-            <label className="relative block">
-              <Search
-                className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
-                  isDarkMode ? 'text-gray-500' : 'text-gray-400'
-                }`}
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder="Search features…"
-                className={`w-full rounded-xl border py-2 pl-8 pr-3 text-[12.5px] outline-none transition-colors ${
-                  isDarkMode
-                    ? 'border-gray-800 bg-gray-900/60 text-gray-100 placeholder:text-gray-600 focus:border-[#13C296]/40'
-                    : 'border-gray-200 bg-gray-50 text-gray-800 placeholder:text-gray-400 focus:border-[#13C296]/40'
-                }`}
-              />
-            </label>
+            <div className="space-y-2.5">
+              {sectionTabs.length > 1 && !query.trim() ? (
+                <FeatureCategoryTabs
+                  tabs={sectionTabs}
+                  activeId={activeSection || sectionTabs[0]?.id}
+                  onChange={setActiveSection}
+                  isDarkMode={isDarkMode}
+                />
+              ) : null}
+              <label className="relative block">
+                <Search
+                  className={`pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
+                    isDarkMode ? 'text-gray-500' : 'text-gray-400'
+                  }`}
+                />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search features…"
+                  className={`w-full rounded-xl border py-2 pl-8 pr-3 text-[12.5px] outline-none transition-colors ${
+                    isDarkMode
+                      ? 'border-gray-800 bg-gray-900/60 text-gray-100 placeholder:text-gray-600 focus:border-[#13C296]/40'
+                      : 'border-gray-200 bg-gray-50 text-gray-800 placeholder:text-gray-400 focus:border-[#13C296]/40'
+                  }`}
+                />
+              </label>
+            </div>
           }
         >
-          {sections.length === 0 ? (
+          {visibleSections.length === 0 ? (
             <p className={`text-center text-[12px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
               No features match “{query.trim()}”.
             </p>
           ) : (
-            sections.map(({ section, items: sectionItems }) => (
+            visibleSections.map(({ section, items: sectionItems }) => (
               <section key={section} className="space-y-2">
                 <SectionLabel isDarkMode={isDarkMode}>{section}</SectionLabel>
                 <div className="space-y-2">
@@ -136,4 +170,11 @@ export function ViewFeatureBuilder({
       )}
     </>
   );
+}
+
+function shortSectionLabel(section: string) {
+  if (section === 'Find & Filter') return 'Find';
+  if (section === 'View Chrome') return 'Chrome';
+  if (section === 'Table Structure') return 'Structure';
+  return section;
 }

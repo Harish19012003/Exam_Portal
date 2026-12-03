@@ -373,11 +373,11 @@ function TableDataRowComponent({
 
         const highlightBg = isHiding
           ? isDarkMode
-            ? 'bg-red-900/30 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.2)]'
+            ? 'bg-red-900/25 text-transparent !border-transparent'
             : 'bg-red-50 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.1)]'
           : isHighlighted
             ? isDarkMode
-              ? 'bg-[#13C296]/20 shadow-[inset_0_0_15px_rgba(19,194,150,0.2)] transition-all duration-300'
+              ? 'bg-[#13C296]/12 transition-all duration-300'
               : 'bg-[#13C296]/10 shadow-[inset_0_0_15px_rgba(19,194,150,0.2)] transition-all duration-300'
             : 'transition-[background-color,box-shadow,color] duration-300';
 
@@ -390,7 +390,7 @@ function TableDataRowComponent({
         const readonlyBg =
           isReadonlyCol && !isSelected && !isHighlighted && !isHiding
             ? isDarkMode
-              ? '#323846'
+              ? '#141c19'
               : '#eceef2'
             : undefined;
         const accentHex = /^#[0-9a-f]{6}$/i.test(String(col.accentColor || ''))

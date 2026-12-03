@@ -322,6 +322,7 @@ const DashboardLayoutInner = () => {
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
       localStorage.removeItem('sessionActive');
+      localStorage.removeItem('accessCache');
       clearAccessCache();
       navigate('/login');
     }

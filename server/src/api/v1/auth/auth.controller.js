@@ -3,6 +3,12 @@ import * as authService from './auth.service.js';
 import * as twoFactorService from './twoFactor.service.js';
 import env from '../../../config/env.js';
 
+/** Strip JWTs from JSON bodies — cookies are the only transport. */
+const withoutTokens = (payload = {}) => {
+  const { accessToken, refreshToken, newRefreshToken, ...rest } = payload;
+  return rest;
+};
+
 /**
  * Helper to set HTTP-only authentication cookies
  */
@@ -59,7 +65,7 @@ export const login = async (req, res, next) => {
       });
     }
 
-    return successResponse(res, result, 200);
+    return successResponse(res, withoutTokens(result), 200);
   } catch (error) {
     next(error);
   }
@@ -70,8 +76,8 @@ export const login = async (req, res, next) => {
  */
 export const refresh = async (req, res, next) => {
   try {
-    // Read refreshToken from HTTP-only cookie first, fallback to req.body
-    const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
+    // HTTP-only cookie only — body refresh tokens are no longer accepted.
+    const refreshToken = req.cookies?.refreshToken;
     
     const { accessToken, newRefreshToken, user } = await authService.refresh(refreshToken);
 
@@ -80,7 +86,7 @@ export const refresh = async (req, res, next) => {
       refreshToken: newRefreshToken,
     });
 
-    return successResponse(res, { accessToken, refreshToken: newRefreshToken, user }, 200);
+    return successResponse(res, { user }, 200);
   } catch (error) {
     next(error);
   }
@@ -152,7 +158,7 @@ export const verifyOtp = async (req, res, next) => {
       });
     }
 
-    return successResponse(res, result, 200);
+    return successResponse(res, withoutTokens(result), 200);
   } catch (error) {
     next(error);
   }
@@ -211,7 +217,7 @@ export const verify2FA = async (req, res, next) => {
       });
     }
 
-    return successResponse(res, result, 200);
+    return successResponse(res, withoutTokens(result), 200);
   } catch (error) {
     next(error);
   }

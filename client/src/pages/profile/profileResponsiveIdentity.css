@@ -1,0 +1,754 @@
+/* ── Round 3: summary stats, field icons, cleaner indicator ──────────────────────────── */
+
+/* Account summary strip inside the identity card */
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  width: 100%;
+  margin-top: 4px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-card, #ffffff);
+}
+
+.profile-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 6px;
+  min-width: 0;
+  text-align: center;
+}
+
+.profile-stat + .profile-stat {
+  border-left: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-stat-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.profile-stat-value.ok {
+  color: #16a34a;
+}
+
+.profile-stat-value.warn {
+  color: #b45309;
+}
+
+[data-theme="dark"] .profile-stat-value.ok { color: #4ade80; }
+[data-theme="dark"] .profile-stat-value.warn { color: #fbbf24; }
+
+.profile-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: var(--text-secondary, #6b7280);
+  text-transform: uppercase;
+}
+
+/* Inputs with a leading icon */
+.profile-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.profile-field-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--text-secondary, #6b7280);
+  pointer-events: none;
+  z-index: 1;
+  transition: color 0.15s ease;
+}
+
+.profile-field .profile-input,
+.profile-field .profile-select {
+  padding-left: 40px;
+  min-height: 44px;
+}
+
+.profile-field:focus-within .profile-field-icon {
+  color: var(--primary-color, #5f6af7);
+}
+
+/* Active menu indicator stays inside the item (was poking past the card edge) */
+.profile-aside .profile-tab-btn.active::before {
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+}
+
+/* Disabled save reads as "nothing to save" instead of a washed-out primary */
+.profile-save-btn:disabled {
+  opacity: 1;
+  background: var(--bg-secondary, #f3f4f6);
+  color: var(--text-secondary, #6b7280);
+  border: 1px solid var(--border-color, #e5e7eb);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Panel title gets a soft accent underline for hierarchy */
+.profile-panel-header {
+  position: relative;
+}
+
+.profile-panel-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 56px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary-color, #5f6af7);
+}
+
+@media (max-width: 1024px) {
+  .profile-aside .profile-stats {
+    display: none;
+  }
+}
+
+/* ── Round 4: identity card refinement ─────────────────────────────────────────────── */
+
+/* Banner fades into the card instead of ending on a hard edge behind the avatar */
+.profile-aside .profile-header-card::before {
+  height: 112px;
+  margin: 0 -20px -58px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--primary-color, #5f6af7) 26%, transparent), transparent 62%),
+    radial-gradient(90% 80% at 100% 10%, color-mix(in srgb, var(--primary-color, #5f6af7) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--primary-color, #5f6af7) 13%, transparent), transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 45%, transparent 100%);
+}
+
+.profile-aside .profile-avatar-circle {
+  width: 96px;
+  height: 96px;
+  font-size: 2.1rem;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--primary-color, #5f6af7) 78%, #ffffff),
+    color-mix(in srgb, var(--primary-color, #5f6af7) 92%, #030712));
+}
+
+.profile-aside .profile-name {
+  font-size: 1.3rem;
+  margin-top: 2px;
+}
+
+/* Contact details: a clean list with icon tiles, not grey input-looking boxes */
+.profile-aside .profile-meta-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-aside .profile-meta-item {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 11px 2px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.profile-aside .profile-meta-item + .profile-meta-item {
+  border-top: 1px dashed var(--border-color, #e5e7eb);
+}
+
+.profile-meta-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 10%, transparent);
+  color: var(--primary-color, #5f6af7);
+}
+
+.profile-meta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.profile-meta-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.profile-aside .profile-meta-text {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary, #030712);
+  overflow-wrap: anywhere;
+}
+
+/* Stats: single-line labels so all three columns line up */
+.profile-stat-label {
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+
+.profile-aside .profile-stats {
+  margin-top: 8px;
+  background: var(--bg-secondary, #f3f4f6);
+  border-color: transparent;
+}
+
+/* Compact (tablet/phone) card: keep the old inline look, hide the new label + tile */
+@media (max-width: 1024px) {
+  .profile-aside .profile-meta-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .profile-aside .profile-meta-item {
+    width: auto;
+    padding: 0;
+    gap: 6px;
+  }
+
+  .profile-aside .profile-meta-item + .profile-meta-item {
+    border-top: none;
+  }
+
+  .profile-meta-icon {
+    width: auto;
+    height: auto;
+    background: transparent;
+    color: inherit;
+  }
+
+  .profile-meta-label {
+    display: none;
+  }
+
+  .profile-aside .profile-meta-text {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary, #6b7280);
+  }
+
+  .profile-aside .profile-avatar-circle {
+    width: 64px;
+    height: 64px;
+    font-size: clamp(1.125rem, 2.5vw, 1.5rem);
+  }
+}
+
+@media (max-width: 480px) {
+  .profile-aside .profile-meta-row {
+    justify-content: center;
+  }
+}
+
+/* ── Round 5: calmer typography in the identity card ───────────────────────────────── */
+.profile-aside .profile-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Badges: smaller and lighter so they don't shout */
+.profile-aside .profile-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  padding: 3px 9px;
+}
+
+/* Details list: sentence-case muted label, regular-weight value */
+.profile-aside .profile-meta-row {
+  margin-top: 4px;
+}
+
+.profile-aside .profile-meta-item {
+  padding: 10px 0;
+}
+
+.profile-aside .profile-meta-item + .profile-meta-item {
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-meta-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.profile-meta-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-secondary, #6b7280);
+}
+
+.profile-aside .profile-meta-text {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Stats: quiet outlined strip, sentence-case labels */
+.profile-aside .profile-stats {
+  margin-top: 10px;
+  background: transparent;
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-stat {
+  padding: 12px 4px;
+}
+
+.profile-stat-value {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.profile-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.profile-stat-value.warn {
+  color: var(--text-primary, #030712);
+}
+
+.profile-stat-value.warn::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+  vertical-align: middle;
+}
+
+.profile-stat-value.ok::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  vertical-align: middle;
+}
+
+.profile-stat-value.ok {
+  color: var(--text-primary, #030712);
+}
+
+[data-theme="dark"] .profile-stat-value.ok,
+[data-theme="dark"] .profile-stat-value.warn {
+  color: var(--text-primary, #f9fafb);
+}
+
+/* ── Round 6: stats as separate tiles (no divided strip, no off-centre dot) ───────────── */
+.profile-aside .profile-stats {
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.profile-aside .profile-stat {
+  gap: 4px;
+  padding: 12px 6px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-secondary, #f3f4f6);
+}
+
+.profile-aside .profile-stat + .profile-stat {
+  border-left: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-aside .profile-stat-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+}
+
+.profile-aside .profile-stat-value::before {
+  content: none;
+  display: none;
+}
+
+.profile-aside .profile-stat-value.ok {
+  color: #16a34a;
+}
+
+.profile-aside .profile-stat-value.warn {
+  color: #b45309;
+}
+
+[data-theme="dark"] .profile-aside .profile-stat-value.ok { color: #4ade80; }
+[data-theme="dark"] .profile-aside .profile-stat-value.warn { color: #fbbf24; }
+
+.profile-aside .profile-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* ── Round 7: stat tiles with tinted icon badges ─────────────────────────────────────── */
+.profile-aside .profile-stat {
+  --tone: var(--primary-color, #5f6af7);
+  gap: 6px;
+  padding: 14px 6px 12px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--bg-card, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--tone) 16%, var(--border-color, #e5e7eb));
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.profile-aside .profile-stat:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--tone) 14%, transparent);
+}
+
+.profile-aside .profile-stat.tone-ok { --tone: #16a34a; }
+.profile-aside .profile-stat.tone-warn { --tone: #d97706; }
+.profile-aside .profile-stat.tone-info { --tone: #2563eb; }
+
+.profile-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+
+.profile-aside .profile-stat-value,
+.profile-aside .profile-stat-value.ok,
+.profile-aside .profile-stat-value.warn {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  line-height: 1.15;
+}
+
+.profile-aside .profile-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+}
+
+[data-theme="dark"] .profile-aside .profile-stat.tone-ok { --tone: #4ade80; }
+[data-theme="dark"] .profile-aside .profile-stat.tone-warn { --tone: #fbbf24; }
+[data-theme="dark"] .profile-aside .profile-stat.tone-info { --tone: #60a5fa; }
+
+/* ── Round 8: roomier tiles, cleaner tint, clickable shortcuts ───────────────────────── */
+.profile-aside .profile-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.profile-aside .profile-stat {
+  padding: 14px 4px 12px;
+  background: color-mix(in srgb, var(--tone) 4%, var(--bg-card, #ffffff));
+  border-color: color-mix(in srgb, var(--tone) 14%, var(--border-color, #e5e7eb));
+  min-width: 0;
+}
+
+.profile-aside .profile-stat-value {
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.profile-aside .profile-stat-label {
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+.profile-aside .profile-stat.tone-warn { --tone: #f59e0b; }
+
+/* Button reset so the link tiles look like the plain tile */
+button.profile-stat {
+  font: inherit;
+  color: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  width: 100%;
+}
+
+button.profile-stat:focus-visible {
+  outline: 2px solid var(--primary-color, #5f6af7);
+  outline-offset: 2px;
+}
+
+button.profile-stat:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* ── Round 9: entrance motion for the card content ───────────────────────────────────── */
+@keyframes profileRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.profile-aside .profile-stat {
+  animation: profileRise 0.35s ease-out both;
+}
+
+.profile-aside .profile-stat:nth-child(2) { animation-delay: 0.06s; }
+.profile-aside .profile-stat:nth-child(3) { animation-delay: 0.12s; }
+
+.profile-aside .profile-meta-item {
+  animation: profileRise 0.3s ease-out both;
+}
+
+.profile-aside .profile-meta-item:nth-child(2) { animation-delay: 0.04s; }
+.profile-aside .profile-meta-item:nth-child(3) { animation-delay: 0.08s; }
+.profile-aside .profile-meta-item:nth-child(4) { animation-delay: 0.12s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-aside .profile-stat,
+  .profile-aside .profile-meta-item {
+    animation: none;
+  }
+}
+
+/* ── Round 10: compact tiles (less vertical height) ──────────────────────────────────── */
+.profile-aside .profile-stats {
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.profile-aside .profile-stat {
+  gap: 3px;
+  padding: 9px 4px 8px;
+  border-radius: 10px;
+}
+
+.profile-aside .profile-stat-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.profile-aside .profile-stat-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.profile-aside .profile-stat-value,
+.profile-aside .profile-stat-value.ok,
+.profile-aside .profile-stat-value.warn {
+  font-size: 14.5px;
+  line-height: 1.1;
+}
+
+.profile-aside .profile-stat-label {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+/* ── Round 11: balanced columns on wide screens ──────────────────────────────────────── */
+@media (min-width: 1025px) {
+  .profile-layout {
+    align-items: stretch;
+  }
+
+  .profile-aside {
+    align-self: start;
+  }
+
+  .profile-main > .profile-panel {
+    flex: 1 1 auto;
+  }
+
+  .profile-main > .profile-panel > .profile-form {
+    flex: 1 1 auto;
+  }
+
+  .profile-main > .profile-panel > .profile-form .profile-form-grid {
+    gap: 26px 24px;
+  }
+
+  /* Save row sits at the bottom of the panel, whatever its height */
+  .profile-main > .profile-panel > .profile-form .profile-form-actions {
+    margin-top: auto;
+  }
+}
+
+/* ── Round 12: pill badges ───────────────────────────────────────────────────────────── */
+.profile-aside .profile-badge-group {
+  gap: 8px;
+}
+
+.profile-aside .profile-badge {
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  text-transform: none;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.profile-aside .profile-badge.primary {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(245, 158, 11, 0.08));
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #b45309;
+}
+
+.profile-aside .profile-badge.primary svg {
+  color: #f59e0b;
+}
+
+.profile-aside .profile-badge.status {
+  text-transform: capitalize;
+}
+
+.profile-aside .profile-badge.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+
+.profile-aside .profile-badge.status.active {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.32);
+  color: #15803d;
+}
+
+.profile-aside .profile-badge.status.active::before {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+[data-theme="dark"] .profile-aside .profile-badge.status.active {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+[data-theme="dark"] .profile-aside .profile-badge.status:not(.active) {
+  background: rgba(156, 163, 175, 0.14);
+  color: #d1d5db;
+  border-color: rgba(156, 163, 175, 0.3);
+}
+
+/* ── Round 13: full content width (like the other pages) + shared dropdown sizing ────── */
+.profile-page {
+  max-width: 100%;
+  margin: 0;
+}
+
+/* App dropdown in the Timezone field: same height/radius as the inputs, clear of the icon */
+.profile-field .profile-dd {
+  height: auto;
+}
+
+.profile-field .profile-dd [data-dropdown-trigger] {
+  min-height: 44px;
+  padding-left: 40px;
+  padding-right: 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.profile-field:focus-within .profile-dd [data-dropdown-trigger] {
+  border-color: var(--primary-color, #5f6af7);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #5f6af7) 18%, transparent);
+}
+
+/* ── Round 14: sectioned form, panel hugs its content (no empty gap) ─────────────────── */
+@media (min-width: 1025px) {
+  .profile-layout {
+    align-items: start;
+  }
+
+  .profile-main > .profile-panel,
+  .profile-main > .profile-panel > .profile-form {
+    flex: 0 1 auto;
+  }
+
+  .profile-main > .profile-panel > .profile-form .profile-form-actions {
+    margin-top: 0;
+  }
+}
+
+.profile-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+}
+
+.profile-form-grid > .profile-section-head:not(:first-child) {
+  margin-top: 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.profile-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+}
+
+.profile-section-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* Section headings must span the whole form grid (full-width was only defined for form groups) */
+.profile-section-head.full-width {
+  grid-column: 1 / -1;
+}
+

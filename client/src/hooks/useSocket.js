@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { initializeSocket, getSocket } from '../api/socket';
+import { initializeSocket } from '../api/socket';
 import { useToast } from '../components/ui/Toast';
-import { SOCKET_EVENTS } from '@exam-view/shared';
 
 /**
  * Custom hook to manage socket connection and global real-time events.
  * Placed high up in the component tree (e.g., DashboardLayout).
+ * Auth uses the HTTP-only cookie (withCredentials) — no localStorage JWT.
  */
 export const useSocketManager = () => {
   const queryClient = useQueryClient();
@@ -14,28 +14,21 @@ export const useSocketManager = () => {
   const socketRef = useRef(null);
 
   useEffect(() => {
-    const token = localStorage.getItem('accessToken');
-    if (!token) return;
+    if (localStorage.getItem('sessionActive') !== 'true') return;
 
-    // Initialize socket
-    const socket = initializeSocket(token);
+    const socket = initializeSocket();
     socketRef.current = socket;
 
-    // --- Global Event Listeners ---
-
-    // Generic notification alert
     socket.on('notification', (payload) => {
       addToast(payload.message, payload.type || 'info');
     });
 
-    // Query Invalidation (Instructs React Query to refetch data)
     socket.on('invalidate_query', (payload) => {
       if (payload.queryKey) {
         queryClient.invalidateQueries({ queryKey: payload.queryKey });
       }
     });
 
-    // Handle generic errors from server socket
     socket.on('error', (err) => {
       console.error('[Socket Server Error]', err);
     });
@@ -48,4 +41,3 @@ export const useSocketManager = () => {
 
   return { socket: socketRef.current };
 };
-

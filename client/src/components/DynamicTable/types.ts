@@ -661,7 +661,18 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
 
 
 /** CSS colour for a grid line: its hex (or the theme default) at the chosen opacity. */
+/** Soft dark-mode stroke — visible without the shiny light-gray glare. */
+export const DEFAULT_GRID_LINE_COLOR_DARK = 'rgba(255, 255, 255, 0.14)';
+
 export const lineColorValue = (line: Required<GridLineConfig>, isDarkMode: boolean): string => {
-  const base = line.color || (isDarkMode ? '#374151' : '#e5e7eb');
+  const raw = String(line.color || '').trim();
+  const isDefaultLight =
+    !raw ||
+    raw.toUpperCase() === DEFAULT_GRID_LINE_HORIZONTAL_COLOR.toUpperCase() ||
+    raw.toUpperCase() === DEFAULT_GRID_LINE_VERTICAL_COLOR.toUpperCase() ||
+    raw.toUpperCase() === '#E5E7EB';
+  const base = isDarkMode && isDefaultLight
+    ? DEFAULT_GRID_LINE_COLOR_DARK
+    : raw || (isDarkMode ? DEFAULT_GRID_LINE_COLOR_DARK : '#e5e7eb');
   return line.opacity >= 100 ? base : `color-mix(in srgb, ${base} ${line.opacity}%, transparent)`;
 };

@@ -4,16 +4,18 @@ const API_URL = import.meta.env.VITE_API_URL?.replace('/api/v1', '') || 'http://
 
 let socket = null;
 
-export const initializeSocket = (token) => {
+/**
+ * Connect with credentials so the HTTP-only accessToken cookie is sent.
+ * No JWT is read from localStorage.
+ */
+export const initializeSocket = () => {
   if (socket) {
     socket.disconnect();
   }
 
   socket = io(API_URL, {
-    auth: {
-      token,
-    },
-    transports: ['websocket', 'polling'], // fallback to polling if ws fails
+    withCredentials: true,
+    transports: ['websocket', 'polling'],
   });
 
   socket.on('connect', () => {

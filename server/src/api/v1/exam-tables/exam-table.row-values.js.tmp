@@ -1,0 +1,235 @@
+import { AppError } from '../../../core/errors.js';
+import {
+  CALLING_CENTER_ROW_ID_KEY,
+  CALLING_DATE_ID_KEY,
+  CALLING_EXPAND_MODES,
+  CALLING_HIDDEN_KEY,
+  CALLING_SYSTEM_KEYS,
+  CENTER_CODE_KEY,
+  DEFAULT_EXAM_VIEW,
+  ERROR_CODES,
+  EXAM_DATE_KEY,
+  EXAM_DAY_META_KEY,
+  EXAM_DAY_VIEW,
+  OPERATOR_GUARD_CALLING_VIEW,
+  callingNaturalKeyFromValues,
+  isExamViewKey,
+  isOperatorGuardCallingView,
+  isOwnRowSetView,
+  isSharedImportedField,
+  normalizeCallingExpand,
+  normalizeCallingLabel,
+  planCallingTargetsForCenterRow,
+  resolveCallingExpandForLabel,
+} from '@exam-view/shared';
+import * as repo from './exam-table.repository.js';
+import * as callingRepo from './exam-calling.repository.js';
+import * as presetRepo from '../exam-presets/exam-preset.repository.js';
+import {
+  buildValuesMongoMatch,
+  combineMongoMatch,
+  hasActiveQuery,
+  rowMatchesQuery,
+  safeSearchKeysFromFields,
+} from './rowFilterMatch.js';
+import { normalizeSequenceField } from '../shared/sequence-fields.js';
+import { getEm } from '../../../database/connection.js';
+import { ExamCallingRow, ExamRow } from '../../../database/entities/index.js';
+/* ---------- Rows ---------- */
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATETIME_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/;
+const TIME_RE = /^\d{2}:\d{2}(:\d{2})?$/;
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** Build YYYY-MM-DD when the calendar day exists. Two-digit years land in 2000–2099. */
+const toIsoDate = (y, m, d) => {
+  const year = Number(y);
+  const month = Number(m);
+  const day = Number(d);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  const fullYear = year < 100 ? 2000 + year : year;
+  if (fullYear < 1900 || fullYear > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(fullYear, month - 1, day));
+  if (dt.getUTCFullYear() !== fullYear || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return null;
+  return `${fullYear}-${pad2(month)}-${pad2(day)}`;
+};
+
+/**
+ * Spreadsheet dates (`11/19/2026`, `19-11-2026`, `19 Nov 2026`, ISO with a time)
+ * become `YYYY-MM-DD`. When both numbers are ≤ 12, the first is the day.
+ * Returns null when the text is not a date.
+ */
+const normalizeDate = (raw) => {
+  let s = String(raw ?? '').trim();
+  if (!s) return null;
+  s = s.replace(/[T ]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/i, '').trim();
+  s = s.replace(/,/g, ' ').replace(/\s+/g, ' ');
+  if (DATE_RE.test(s)) return s;
+
+  let m = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(s);
+  if (m) return toIsoDate(m[1], m[2], m[3]);
+
+  m = /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2,4})$/.exec(s);
+  if (m) {
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    if (a > 12 && b <= 12) return toIsoDate(m[3], b, a);
+    if (b > 12 && a <= 12) return toIsoDate(m[3], a, b);
+    return toIsoDate(m[3], b, a);
+  }
+
+  m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ -](\d{2,4})$/.exec(s);
+  if (m) {
+    const month = MONTHS[m[2].slice(0, 3).toLowerCase()];
+    if (month) return toIsoDate(m[3], month, m[1]);
+  }
+  m = /^([A-Za-z]{3,9})[ -](\d{1,2})[ -](\d{2,4})$/.exec(s);
+  if (m) {
+    const month = MONTHS[m[1].slice(0, 3).toLowerCase()];
+    if (month) return toIsoDate(m[3], month, m[2]);
+  }
+  return null;
+};
+
+const isEmpty = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** Light validation so bad input is a 400. Returns the value to store. */
+const cleanCell = (field, raw) => {
+  const type = repo.effectiveType(field);
+  const fail = (msg) => validationError(`${field.label}: ${msg}`);
+  if (isEmpty(raw)) return type === 'boolean' || type === 'checkbox' || type === 'dot' ? Boolean(raw) : null;
+
+  switch (type) {
+    case 'number':
+    case 'currency':
+    case 'progress':
+    case 'rating':
+      if (!Number.isFinite(Number(raw))) throw fail('must be a number');
+      return Number(raw);
+    case 'date': {
+      const iso = normalizeDate(raw);
+      if (!iso) throw fail('must be a valid date (for example 2026-11-19 or 19/11/2026)');
+      return iso;
+    }
+    case 'datetime':
+      if (!DATETIME_RE.test(String(raw))) throw fail('must be a valid date and time');
+      return String(raw);
+    case 'time':
+      if (!TIME_RE.test(String(raw))) throw fail('must be a valid time');
+      return String(raw);
+    case 'boolean':
+    case 'checkbox':
+    case 'dot':
+      return raw;
+    case 'multiselect':
+    case 'tags':
+    case 'attachment': {
+      const list = Array.isArray(raw) ? raw.map(String) : [String(raw)];
+      if (list.join('').length > MAX_LONG_TEXT) throw fail('is too long');
+      return list;
+    }
+    case 'formula':
+    case 'composite':
+    case 'code':
+    case 'mono':
+    case 'sequence': {
+      const v = String(raw);
+      if (v.length > MAX_LONG_TEXT) throw fail('is too long');
+      return v;
+    }
+    default: {
+      const v = String(raw);
+      if (v.length > MAX_TEXT) throw fail(`is too long (max ${MAX_TEXT} characters)`);
+      return v;
+    }
+  }
+};
+
+/** Only configured field keys are kept; unknown or system keys are ignored. */
+export const cleanRowValues = (fields, input) => {
+  const source = input && typeof input === 'object' ? input : {};
+  const out = {};
+  fields.forEach((f) => {
+    if (Object.prototype.hasOwnProperty.call(source, f.key)) out[f.key] = cleanCell(f, source[f.key]);
+  });
+  // Exam Day per-date status / timestamps live on the Center list row (same spreadsheet).
+  if (Object.prototype.hasOwnProperty.call(source, EXAM_DAY_META_KEY)) {
+    const meta = source[EXAM_DAY_META_KEY];
+    if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+      out[EXAM_DAY_META_KEY] = meta;
+    } else if (meta == null) {
+      out[EXAM_DAY_META_KEY] = {};
+    } else {
+      throw validationError('Exam Day meta must be an object');
+    }
+  }
+  // Op/Guard Calling identity / soft-hide keys (not field defs).
+  CALLING_SYSTEM_KEYS.forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(source, key)) out[key] = source[key];
+  });
+  return out;
+};
+
+const tableAndAllFields = async (examId) => {
+  const table = await requireTable(examId);
+  return { table, fields: repo.allFieldsFromTableSnapshot(table) };
+};
+
+const tableAndViewFields = async (examId, view) => {
+  const viewKey = normalizeView(view);
+  const table = await requireTable(examId);
+  return {
+    table,
+    view: viewKey,
+    fields: repo.fieldsForViewFromTableSnapshot(table, viewKey),
+    allFields: repo.allFieldsFromTableSnapshot(table),
+  };
+};
+
+const assertUniqueCenterCode = async (tableId, allFields, values, excludeRowId = null, view = DEFAULT_EXAM_VIEW) => {
+  if (isOwnRowSetView(view)) return;
+  if (!allFields.some((f) => f.key === CENTER_CODE_KEY)) return;
+  if (!Object.prototype.hasOwnProperty.call(values || {}, CENTER_CODE_KEY)) return;
+  const code = values[CENTER_CODE_KEY];
+  if (isEmpty(code)) return;
+  const wanted = String(code).trim().toLowerCase();
+  const existing = await repo.listCenterCodes(tableId, CENTER_CODE_KEY, { view: DEFAULT_EXAM_VIEW });
+  const clash = existing.find((row) => {
+    if (excludeRowId && String(row.id) === String(excludeRowId)) return false;
+    return String(row.code ?? '').trim().toLowerCase() === wanted;
+  });
+  if (clash) throw validationError(`Center code "${code}" is already used on this exam`);
+};
+
+const pairKey = (code, examDate) =>
+  `${String(code ?? '').trim().toLowerCase()}\0${String(examDate ?? '').trim().toLowerCase()}`;
+
+/** Exam Day: unique (center_code + exam_date). */
+const assertUniqueCenterDate = async (tableId, fields, values, excludeRowId = null) => {
+  if (!fields.some((f) => f.key === CENTER_CODE_KEY)) return;
+  if (!Object.prototype.hasOwnProperty.call(values || {}, CENTER_CODE_KEY)) return;
+  const code = values[CENTER_CODE_KEY];
+  if (isEmpty(code)) return;
+  const dateField = fields.find((f) => f.key === EXAM_DATE_KEY) || fields.find((f) => f.dataType === 'date');
+  const dateKey = dateField?.key || EXAM_DATE_KEY;
+  const examDate = values[dateKey];
+  if (isEmpty(examDate)) return;
+  const wanted = pairKey(code, examDate);
+  const existing = await repo.listCenterDatePairs(tableId, {
+    centerKey: CENTER_CODE_KEY,
+    dateKey,
+    view: EXAM_DAY_VIEW,
+  });
+  const clash = existing.find((row) => {
+    if (excludeRowId && String(row.id) === String(excludeRowId)) return false;
+    return pairKey(row.code, row.examDate) === wanted;
+  });
+  if (clash) {
+    throw validationError(
+      `Center code "${code}" already has an Exam Day row for ${String(examDate).trim()}`,
+    );
+  }
+};

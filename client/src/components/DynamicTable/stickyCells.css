@@ -50,12 +50,12 @@
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--left,
 .dark .dt-grid > thead th.dt-sticky-th--left {
-  box-shadow: 2px 0 0 0 #1f2937, 1px 0 0 0 #4b5563 !important;
+  box-shadow: 2px 0 0 0 #121a17, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--right,
 .dark .dt-grid > thead th.dt-sticky-th--right {
-  box-shadow: -2px 0 0 0 #1f2937, -1px 0 0 0 #4b5563 !important;
+  box-shadow: -2px 0 0 0 #121a17, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Keep the actions body cell above any right-pinned data columns. */
@@ -98,52 +98,52 @@
   box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
-/* Dark theme */
+/* Dark theme — matte surfaces (match tableTheme STICKY_BG; avoid glossy gray-800) */
 [data-theme='dark'] .dt-sticky-cell,
 .dark .dt-sticky-cell {
-  background-color: #111827 !important;
+  background-color: #0b1210 !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--left,
 .dark .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #111827, 1px 0 0 0 #374151 !important;
+  box-shadow: 2px 0 0 0 #0b1210, 1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--right,
 .dark .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #111827, -1px 0 0 0 #374151 !important;
+  box-shadow: -2px 0 0 0 #0b1210, -1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--right {
-  background-color: #1f2937 !important;
+  background-color: #121a17 !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #1f2937, 1px 0 0 0 #4b5563 !important;
+  box-shadow: 2px 0 0 0 #121a17, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #1f2937, -1px 0 0 0 #4b5563 !important;
+  box-shadow: -2px 0 0 0 #121a17, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected,
 .dark .dt-sticky-cell--selected {
-  background-color: #172554 !important;
+  background-color: #15201c !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--left,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #172554, 1px 0 0 0 #3b82f6 !important;
+  box-shadow: 2px 0 0 0 #15201c, 1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--right,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #172554, -1px 0 0 0 #3b82f6 !important;
+  box-shadow: -2px 0 0 0 #15201c, -1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 /* Scrolling body cells must stay under sticky columns */
@@ -156,10 +156,17 @@
 .dt-grid > tbody > tr > td {
   border-bottom-width: var(--dt-h-width, 1px) !important;
   border-bottom-style: solid;
+  border-bottom-color: var(--dt-h-color, #e5e7eb) !important;
 }
 
 .dt-grid[data-h-custom] > tbody > tr > td {
   border-bottom-color: var(--dt-h-color) !important;
+}
+
+.dt-grid > thead > tr > th {
+  border-bottom-width: var(--dt-h-width, 1px) !important;
+  border-bottom-style: solid;
+  border-bottom-color: var(--dt-h-color, #e5e7eb) !important;
 }
 
 /* No vertical rule on the flex spacer — it only fills empty width before Actions. */
@@ -313,13 +320,13 @@
 .dark .dt-grid > tbody > tr > td[data-col-key='updated_at'],
 .dark .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false'] > td[data-readonly-col],
 .dark .group:hover > td[data-readonly-col] {
-  background-color: #323846 !important;
+  background-color: #141c19 !important;
   color: #9ca3af !important;
 }
 
 .dark .dt-grid > tbody > tr:hover > td[data-readonly-col],
 .dark .group:hover > td[data-readonly-col] {
-  background-color: #3a4150 !important;
+  background-color: #1a2420 !important;
 }
 
 .dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
@@ -352,7 +359,7 @@
 .dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'],
 .dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'],
 .dark .dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]) * {
-  background-color: #323846 !important;
+  background-color: #141c19 !important;
   color: #9ca3af !important;
 }
 

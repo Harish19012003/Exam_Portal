@@ -1,15 +1,13 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InfoTip } from '../../components/PageHeading';
-import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import {
   CENTER_CODE_KEY,
   DEFAULT_DEVICE_MASTER_VIEW,
   DEFAULT_EXAM_VIEW,
   EXAM_VIEWS,
-  deviceMasterViewLabel,
   examViewLabel,
-  isDeviceMasterViewKey,
 } from '@exam-view/shared';
 import { uniquePrefixedImportKey } from './examFieldTypes';
 import { buildCombinedField, COMBINE_SEPARATORS, DEFAULT_COMBINE_SEPARATOR, separatorForLabel } from './examCombinedFields';
@@ -27,236 +25,15 @@ import {
 import { getExamTable } from './examTableApi';
 import { SearchableSelect } from './SearchableSelect';
 import './ImportFieldsFromTabModal.css';
-
-const newAggregateRule = (op = 'count') => ({
-  id: `agg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-  op,
-  targetKey: '',
-  sourceKey: '',
-  whereKey: '',
-  whereOp: 'eq',
-  whereValue: '',
-  whereFormula: '',
-});
-
-const formulaForWhereKey = (whereKey, ...fieldLists) => {
-  const key = String(whereKey || '').trim();
-  if (!key) return '';
-  for (const list of fieldLists) {
-    const f = (Array.isArray(list) ? list : []).find((x) => x?.key === key);
-    if (f?.dataType === 'formula' && String(f.formula || '').trim()) {
-      return String(f.formula).trim();
-    }
-  }
-  return '';
-};
-
-const pageLabel = (view) => {
-  const key = String(view || '').trim();
-  if (isDeviceMasterViewKey(key)) return deviceMasterViewLabel(key);
-  return examViewLabel(key || DEFAULT_EXAM_VIEW);
-};
-
-const presetLabel = (p) => {
-  const name = p.name || p.serviceValue || 'Untitled';
-  const page = pageLabel(p.view || (p.serviceValue ? DEFAULT_EXAM_VIEW : DEFAULT_DEVICE_MASTER_VIEW));
-  return p.serviceValue ? `${name} · ${p.serviceValue} · ${page}` : `${name} · ${page}`;
-};
-
-/** Deduplicate select options by value — duplicate keys break React list updates / search. */
-const uniqueSelectOptions = (list = []) => {
-  const seen = new Set();
-  const out = [];
-  for (const opt of list) {
-    const value = String(opt?.value || '').trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    out.push({ ...opt, value });
-  }
-  return out;
-};
-
-/**
- * Inline searchable picker for Unique-import calculations.
- * Avoids the portaled SearchableSelect (search was not filtering there).
- */
-const CalcFieldPicker = ({
-  value = '',
-  options = [],
-  onChange,
-  placeholder = 'Select…',
-  searchPlaceholder = 'Search…',
-  ariaLabel = 'Pick field',
-  allowClear = false,
-}) => {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const [menuPos, setMenuPos] = useState(null);
-  const rootRef = useRef(null);
-  const triggerRef = useRef(null);
-  const menuRef = useRef(null);
-  const inputRef = useRef(null);
-
-  const safeOptions = useMemo(() => {
-    const list = uniqueSelectOptions(options);
-    const v = String(value || '').trim();
-    // Keep a saved key visible even if the current FROM source no longer lists it.
-    if (v && !list.some((o) => o.value === v)) {
-      return [...list, { value: v, label: `${v} (saved)` }];
-    }
-    return list;
-  }, [options, value]);
-  const selected = safeOptions.find((o) => o.value === value) || null;
-  const needle = q.trim().toLowerCase();
-  const filtered = !needle
-    ? safeOptions
-    : safeOptions.filter((o) => {
-        const hay = `${o.label || ''} ${o.value || ''}`.toLowerCase();
-        return hay.includes(needle);
-      });
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDoc = (e) => {
-      const t = e.target;
-      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setOpen(false);
-      setQ('');
-    };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open || !triggerRef.current) {
-      setMenuPos(null);
-      return undefined;
-    }
-    const place = () => {
-      const r = triggerRef.current.getBoundingClientRect();
-      const width = Math.max(r.width, 240);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-      const spaceAbove = r.top - 12;
-      const maxHeight = Math.max(160, Math.min(300, spaceAbove));
-      setMenuPos({
-        left,
-        width,
-        maxHeight,
-        bottom: window.innerHeight - r.top + 4,
-      });
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [open]);
-
-  useEffect(() => {
-    if (open) {
-      const t = window.setTimeout(() => inputRef.current?.focus(), 10);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [open]);
-
-  const menu = open && menuPos ? (
-    <div
-      ref={menuRef}
-      className="import-calc-pick-menu is-fixed"
-      role="listbox"
-      style={menuPos}
-    >
-      <label className="import-calc-pick-search">
-        <Search size={13} aria-hidden="true" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
-          autoComplete="off"
-        />
-        {q ? (
-          <button
-            type="button"
-            className="import-calc-pick-clear"
-            onClick={() => {
-              setQ('');
-              inputRef.current?.focus();
-            }}
-            aria-label="Clear search"
-          >
-            <X size={12} />
-          </button>
-        ) : null}
-      </label>
-      <ul className="import-calc-pick-list">
-        {allowClear && !needle ? (
-          <li>
-            <button
-              type="button"
-              role="option"
-              aria-selected={!value}
-              className={`import-calc-pick-option${!value ? ' is-selected' : ''}`}
-              onClick={() => {
-                onChange?.('');
-                setOpen(false);
-                setQ('');
-              }}
-            >
-              {placeholder}
-            </button>
-          </li>
-        ) : null}
-        {filtered.length ? (
-          filtered.map((opt) => (
-            <li key={opt.value}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={opt.value === value}
-                className={`import-calc-pick-option${opt.value === value ? ' is-selected' : ''}`}
-                onClick={() => {
-                  onChange?.(opt.value);
-                  setOpen(false);
-                  setQ('');
-                }}
-              >
-                {opt.label}
-              </button>
-            </li>
-          ))
-        ) : (
-          <li className="import-calc-pick-empty">
-            {needle ? `No matches for “${q.trim()}”` : 'No options'}
-          </li>
-        )}
-      </ul>
-    </div>
-  ) : null;
-
-  return (
-    <div className={`import-calc-pick${open ? ' is-open' : ''}`} ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="import-calc-pick-trigger"
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        onClick={() => {
-          setOpen((v) => !v);
-          setQ('');
-        }}
-      >
-        <span className={selected ? '' : 'is-placeholder'}>
-          {selected?.label || placeholder}
-        </span>
-      </button>
-      {menu ? createPortal(menu, document.body) : null}
-    </div>
-  );
-};
+import { ImportFieldsUniqueFlow } from './ImportFieldsUniqueFlow';
+import { ImportFieldsStandardBody } from './ImportFieldsStandardBody';
+import {
+  formulaForWhereKey,
+  newAggregateRule,
+  pageLabel,
+  presetLabel,
+  uniqueSelectOptions,
+} from './importFieldsFromTabModalLabels';
 
 /**
  * Pick fields from another exam tab (live exam) or from another field preset (Settings).
@@ -907,499 +684,59 @@ export const ImportFieldsFromTabModal = ({
         )}
 
         {uniqueMode ? (
-          <div className="import-fields-unique-split">
-            <aside className="import-fields-src" aria-label="Source columns">
-              <div className="import-fields-src-head">
-                <span className="import-fields-src-title">Source columns</span>
-                <span className="import-fields-src-count">{sourceListFields.length} of {sourceFields.length}</span>
-              </div>
-              <label className="import-fields-src-search">
-                <Search size={14} aria-hidden="true" />
-                <input
-                  type="search"
-                  value={srcQuery}
-                  onChange={(e) => setSrcQuery(e.target.value)}
-                  placeholder="Search columns…"
-                  aria-label="Search source columns"
-                  autoComplete="off"
-                />
-              </label>
-              <ul className="import-fields-src-list">
-                {loading ? (
-                  <li className="import-fields-empty">Loading…</li>
-                ) : sourceListFields.length === 0 ? (
-                  <li className="import-fields-empty">{srcQ ? 'No columns match.' : 'No columns.'}</li>
-                ) : (
-                  sourceListFields.map((f) => {
-                    const isKey = selectedOrder.includes(f.key);
-                    const isSum = sumSourceKeys.has(f.key);
-                    return (
-                      <li key={f.key} className={`import-fields-src-row${isKey ? ' is-key' : ''}${isSum ? ' is-sum' : ''}`}>
-                        <span className="import-fields-src-name">
-                          <span className="import-fields-src-label">{f.label || f.key}</span>
-                          <code>{f.key}</code>
-                        </span>
-                        <span className="import-fields-src-actions">
-                          <button
-                            type="button"
-                            className={`import-fields-src-btn${isKey ? ' is-on' : ''}`}
-                            disabled={isKey}
-                            onClick={() => addUniqueKey(f.key)}
-                            title={isKey ? 'Already a unique key' : 'Add as unique key'}
-                            aria-label={`Add ${f.label || f.key} as unique key`}
-                          >
-                            {isKey ? 'Key ✓' : '+ Key'}
-                          </button>
-                          <button
-                            type="button"
-                            className={`import-fields-src-btn${isSum ? ' is-on' : ''}`}
-                            onClick={() => addSumFor(f.key)}
-                            title="Add a Sum calculation for this column"
-                            aria-label={`Add Sum of ${f.label || f.key}`}
-                          >
-                            {isSum ? 'Sum ✓' : '+ Sum'}
-                          </button>
-                        </span>
-                      </li>
-                    );
-                  })
-                )}
-              </ul>
-            </aside>
-          <div className="import-fields-unique-flow" ref={uniquePanelRef}>
-            <section className="import-fields-step" aria-labelledby="import-unique-keys-heading">
-              <header className="import-fields-step-head">
-                <span className="import-fields-step-badge">1</span>
-                <div className="import-fields-step-titles">
-                  <h3 id="import-unique-keys-heading" className="import-fields-step-title">
-                    Group by (unique keys)
-                  </h3>
-                  <p className="import-fields-step-hint">
-                    One row per combination (e.g. State · City · Vendor). Put sums in Calculations.
-                  </p>
-                </div>
-              </header>
-              {loading ? (
-                <p className="import-fields-empty">Loading…</p>
-              ) : (
-                <>
-                  <div className="import-fields-parts" role="list" aria-label="Unique key order">
-                    {!selectedOrder.length ? (
-                      <p className="import-fields-skip">No keys yet — add State, City, Vendor Name, etc.</p>
-                    ) : (
-                      selectedOrder.map((key, index) => {
-                        const field = sourceFields.find((f) => f.key === key);
-                        return (
-                          <div key={key} className="import-fields-part" role="listitem">
-                            <span className="import-fields-part-index" aria-hidden="true">
-                              {index + 1}
-                            </span>
-                            <span className="import-fields-part-label">
-                              {field?.label || key}
-                              <code>{key}</code>
-                              {currentKeys.has(key) ? (
-                                <span className="import-fields-badge on-page">on page</span>
-                              ) : null}
-                            </span>
-                            <span className="import-fields-part-actions">
-                              <button
-                                type="button"
-                                className="import-fields-part-btn"
-                                disabled={index === 0}
-                                onClick={() => movePart(key, -1)}
-                                aria-label={`Move ${field?.label || key} up`}
-                              >
-                                <ArrowUp size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="import-fields-part-btn"
-                                disabled={index === selectedOrder.length - 1}
-                                onClick={() => movePart(key, 1)}
-                                aria-label={`Move ${field?.label || key} down`}
-                              >
-                                <ArrowDown size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="import-fields-part-btn"
-                                onClick={() => removeUniqueKey(key)}
-                                aria-label={`Remove ${field?.label || key} from unique keys`}
-                                title="Remove from unique keys"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                  <div className="import-fields-add-key">
-                    <SearchableSelect
-                      ariaLabel="Add unique key field"
-                      value=""
-                      portal
-                      onChange={(key) => addUniqueKey(key)}
-                      options={uniqueKeyAddOptions}
-                      searchPlaceholder="Add unique key field…"
-                      placeholder="Add unique key field…"
-                    />
-                  </div>
-                  {uniqueKeysPreview ? (
-                    <p className="import-fields-key-preview">
-                      Key: <strong>{uniqueKeysPreview}</strong>
-                    </p>
-                  ) : null}
-                </>
-              )}
-            </section>
-
-            <section className="import-fields-step is-calc" aria-labelledby="import-unique-calc-heading">
-              <header className="import-fields-step-head">
-                <span className="import-fields-step-badge">2</span>
-                <div className="import-fields-step-titles">
-                  <h3 id="import-unique-calc-heading" className="import-fields-step-title">
-                    Calculations
-                  </h3>
-                  <p className="import-fields-step-hint">
-                    Map Count / Sum onto this page. Optional Where filters matching rows.
-                  </p>
-                </div>
-                <div className="import-fields-agg-actions">
-                  <button
-                    type="button"
-                    className="import-fields-agg-add"
-                    onClick={() => setAggregateRules((prev) => [...prev, newAggregateRule('count')])}
-                  >
-                    <Plus size={14} />
-                    Count
-                  </button>
-                  <button
-                    type="button"
-                    className="import-fields-agg-add"
-                    onClick={() => setAggregateRules((prev) => [...prev, newAggregateRule('sum')])}
-                  >
-                    <Plus size={14} />
-                    Sum
-                  </button>
-                </div>
-              </header>
-
-              {!aggregateRules.length ? (
-                <p className="import-fields-skip">
-                  Optional — e.g. Count where Mock Done = Yes, or Sum of Final Mock.
-                </p>
-              ) : (
-                <div className="import-fields-calc-list" role="list" aria-label="Calculation mappings">
-                  <div className="import-fields-calc-head" aria-hidden="true">
-                    <span>Type</span>
-                    <span>Sum of (from source)</span>
-                    <span>Write to (this page)</span>
-                    <span />
-                  </div>
-                  {aggregateRules.map((rule) => {
-                    const whereOp = rule.whereOp || 'eq';
-                    const needsWhereValue = whereOp === 'eq' || whereOp === 'neq';
-                    const rowIncomplete = incompleteAggregateIds.has(rule.id);
-                    const missingSumOf =
-                      rule.op === 'sum' && !String(rule.sourceKey || '').trim();
-                    const missingTarget = !String(rule.targetKey || '').trim();
-                    return (
-                      <div
-                        key={rule.id}
-                        className={`import-fields-agg-row is-mapped${rowIncomplete ? ' is-incomplete' : ''}`}
-                        role="listitem"
-                      >
-                        <div className="import-fields-agg-main">
-                          <div className="import-fields-agg-cell is-type">
-                          <span className="import-fields-agg-cap">Type</span>
-                          <SearchableSelect
-                            ariaLabel="Result type"
-                            value={rule.op}
-                            searchThreshold={99}
-                            portal
-                            onChange={(op) =>
-                              patchAggregateRule(rule.id, {
-                                op,
-                                sourceKey: op === 'sum' ? rule.sourceKey : '',
-                              })
-                            }
-                            options={UNIQUE_ROW_AGGREGATE_OPS.map((o) => ({
-                              value: o.value,
-                              label: o.label,
-                            }))}
-                          />
-                          </div>
-                          <div className={`import-fields-agg-cell is-source${missingSumOf ? ' is-missing' : ''}`}>
-                          <span className="import-fields-agg-cap">Sum of</span>
-                          {rule.op === 'sum' ? (
-                            <CalcFieldPicker
-                              ariaLabel="Source field to sum"
-                              value={rule.sourceKey}
-                              onChange={(sourceKey) => patchAggregateRule(rule.id, { sourceKey })}
-                              options={sourceFieldOptions}
-                              searchPlaceholder="Search source… e.g. mock"
-                              placeholder="Sum of… (required)"
-                            />
-                          ) : (
-                            <span className="import-fields-calc-na">— (row count)</span>
-                          )}
-                          </div>
-                          <button
-                            type="button"
-                            className="import-fields-part-btn import-fields-agg-remove"
-                            onClick={() =>
-                              setAggregateRules((prev) => prev.filter((r) => r.id !== rule.id))
-                            }
-                            aria-label="Remove calculation"
-                            title="Remove calculation"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                          <div className={`import-fields-agg-cell is-target${missingTarget ? ' is-missing' : ''}`}>
-                          <span className="import-fields-agg-cap">Write to (this page)</span>
-                          <CalcFieldPicker
-                            ariaLabel="Target field on this page"
-                            value={rule.targetKey}
-                            onChange={(targetKey) => patchAggregateRule(rule.id, { targetKey })}
-                            options={targetFieldOptions}
-                            searchPlaceholder="Search this page…"
-                            placeholder="Write to… (required)"
-                          />
-                          </div>
-                        </div>
-                        {rowIncomplete ? (
-                          <p className="import-fields-agg-row-error" role="alert">
-                            {missingSumOf
-                              ? 'Pick “Sum of” (e.g. Max all day), or remove this Sum with the trash icon.'
-                              : 'Pick “Write to” on this page, or remove this calculation.'}
-                          </p>
-                        ) : null}
-                        <div className="import-fields-agg-where">
-                          <span className="import-fields-agg-where-label">Only rows where</span>
-                          <CalcFieldPicker
-                            ariaLabel="Condition field"
-                            value={rule.whereKey || ''}
-                            allowClear
-                            onChange={(whereKey) =>
-                              patchAggregateRule(rule.id, {
-                                whereKey,
-                                whereOp: whereKey ? rule.whereOp || 'eq' : 'eq',
-                                whereValue: whereKey ? rule.whereValue || '' : '',
-                                whereFormula: whereKey
-                                  ? formulaForWhereKey(whereKey, currentFields, sourceFields)
-                                  : '',
-                              })
-                            }
-                            options={whereFieldOptions}
-                            searchPlaceholder="Search condition field…"
-                            placeholder="Any row (no filter)"
-                          />
-                          <SearchableSelect
-                            ariaLabel="Condition operator"
-                            value={whereOp}
-                            searchThreshold={99}
-                            portal
-                            disabled={!rule.whereKey}
-                            onChange={(nextOp) =>
-                              patchAggregateRule(rule.id, {
-                                whereOp: nextOp,
-                                whereValue:
-                                  nextOp === 'eq' || nextOp === 'neq' ? rule.whereValue || '' : '',
-                              })
-                            }
-                            options={UNIQUE_ROW_WHERE_OPS.map((o) => ({
-                              value: o.value,
-                              label: o.label,
-                            }))}
-                          />
-                          {needsWhereValue ? (
-                            <input
-                              type="text"
-                              className="import-fields-agg-where-value"
-                              aria-label="Condition value"
-                              placeholder="Value… e.g. Yes"
-                              value={rule.whereValue || ''}
-                              disabled={!rule.whereKey}
-                              onChange={(e) =>
-                                patchAggregateRule(rule.id, { whereValue: e.target.value })
-                              }
-                            />
-                          ) : (
-                            <span className="import-fields-calc-na is-where-na">—</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {!targetFieldOptions.length ? (
-                <p className="import-fields-skip">
-                  Add number fields on this page first (e.g. Days Total Center, Final Mock Sum), then map
-                  results here.
-                </p>
-              ) : null}
-            </section>
-          </div>
-          </div>
+          <ImportFieldsUniqueFlow
+            uniquePanelRef={uniquePanelRef}
+            sourceListFields={sourceListFields}
+            sourceFields={sourceFields}
+            loading={loading}
+            srcQuery={srcQuery}
+            setSrcQuery={setSrcQuery}
+            selectedOrder={selectedOrder}
+            sumSourceKeys={sumSourceKeys}
+            addUniqueKey={addUniqueKey}
+            addSumFor={addSumFor}
+            currentKeys={currentKeys}
+            uniqueKeyAddOptions={uniqueKeyAddOptions}
+            aggregateRules={aggregateRules}
+            setAggregateRules={setAggregateRules}
+            incompleteAggregateIds={incompleteAggregateIds}
+            patchAggregateRule={patchAggregateRule}
+            sourceFieldOptions={sourceFieldOptions}
+            targetFieldOptions={targetFieldOptions}
+            whereFieldOptions={whereFieldOptions}
+            currentFields={currentFields}
+            movePart={movePart}
+            removeUniqueKey={removeUniqueKey}
+            uniqueKeysPreview={uniqueKeysPreview}
+          />
         ) : (
-          <div className="import-fields-body">
-            <div className="import-fields-list" role="group" aria-label="Fields to import">
-              {loading ? (
-                <p className="import-fields-empty">Loading…</p>
-              ) : !sourceFields.length ? (
-                <p className="import-fields-empty">
-                  {presetMode
-                    ? (sourcesEmptyHint && !(presetSources || []).some((p) => (p.fields || []).length)
-                      ? sourcesEmptyHint
-                      : 'That preset has no fields yet.')
-                    : `“${pageLabel(sourceView)}” has no fields yet.`}
-                </p>
-              ) : !listFields.length ? (
-                <p className="import-fields-empty">
-                  {q ? 'No fields match your search.' : 'No fields to show.'}
-                </p>
-              ) : (
-                listFields.map((f) => {
-                  const onPage = currentKeys.has(f.key);
-                  const willRename = !combineMode && onPage && f.key !== CENTER_CODE_KEY;
-                  return (
-                    <label key={f.key} className="import-fields-row">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(f.key)}
-                        onChange={() => toggle(f.key)}
-                        disabled={!combineMode && onPage && f.key === CENTER_CODE_KEY}
-                      />
-                      <span className="import-fields-label">{f.label || f.key}</span>
-                      <code className="import-fields-key">{f.key}</code>
-                      {f.key === CENTER_CODE_KEY && <span className="import-fields-badge">shared key</span>}
-                      {willRename && (
-                        <span
-                          className="import-fields-badge on-page"
-                          title="Key already used — import will prefix the key from the source name"
-                        >
-                          rename key
-                        </span>
-                      )}
-                      {combineMode && selected.has(f.key) && (
-                        <span className="import-fields-ord">#{selectedOrder.indexOf(f.key) + 1}</span>
-                      )}
-                    </label>
-                  );
-                })
-              )}
-              {!combineMode && alreadyHere.length > 0 && (
-                <p className="import-fields-skip">
-                  <strong>rename key</strong> keeps your label; key gets a source prefix (e.g.{' '}
-                  <code>frisking_vendor_name</code>).
-                </p>
-              )}
-            </div>
-
-            {selectedOrder.length >= 2 && (
-              <div className="import-fields-combine">
-                <label className="import-fields-combine-toggle">
-                  <input
-                    type="checkbox"
-                    checked={combineMode}
-                    onChange={(e) => {
-                      const on = e.target.checked;
-                      setCombineMode(on);
-                      if (on) setUniqueMode(false);
-                    }}
-                  />
-                  <span>Combine into one column</span>
-                </label>
-                {combineMode && (
-                  <>
-                    <label className="import-fields-source">
-                      <span>Combined column name</span>
-                      <input
-                        type="text"
-                        value={combineLabel}
-                        onChange={(e) => setCombineLabel(e.target.value)}
-                        placeholder="e.g. Center address"
-                        maxLength={120}
-                      />
-                    </label>
-                    <div className="import-fields-source">
-                      <span>Separator</span>
-                      <SearchableSelect
-                        ariaLabel="Separator"
-                        value={separatorChoice}
-                        searchThreshold={99}
-                        onChange={(id) => {
-                          setSeparatorChoice(id);
-                          const preset = COMBINE_SEPARATORS.find((o) => o.id === id);
-                          setCombineSeparator(preset ? preset.value : '');
-                        }}
-                        options={[
-                          ...COMBINE_SEPARATORS.map((o) => ({ value: o.id, label: o.label })),
-                          { value: 'custom', label: 'Custom…' },
-                        ]}
-                      />
-                    </div>
-                    {separatorChoice === 'custom' && (
-                      <label className="import-fields-source">
-                        <span>Custom separator</span>
-                        <input
-                          type="text"
-                          value={combineSeparator}
-                          onChange={(e) => setCombineSeparator(e.target.value)}
-                          placeholder="e.g.  ::  or  →"
-                          maxLength={12}
-                          autoFocus
-                        />
-                      </label>
-                    )}
-                    <div className="import-fields-parts" role="list" aria-label="Join order">
-                      <span className="import-fields-parts-label">Join order</span>
-                      {selectedOrder.map((key, index) => {
-                        const field = sourceFields.find((f) => f.key === key);
-                        return (
-                          <div key={key} className="import-fields-part" role="listitem">
-                            <span className="import-fields-part-label">
-                              {field?.label || key}
-                              <code>{key}</code>
-                            </span>
-                            <span className="import-fields-part-actions">
-                              <button
-                                type="button"
-                                className="import-fields-part-btn"
-                                disabled={index === 0}
-                                onClick={() => movePart(key, -1)}
-                                aria-label={`Move ${field?.label || key} up`}
-                              >
-                                <ArrowUp size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="import-fields-part-btn"
-                                disabled={index === selectedOrder.length - 1}
-                                onClick={() => movePart(key, 1)}
-                                aria-label={`Move ${field?.label || key} down`}
-                              >
-                                <ArrowDown size={14} />
-                              </button>
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <p className="import-fields-skip">
-                      Only the combined column is added — source columns stay on {pageLabel(sourceHomeView)}.
-                      Empty parts are skipped at display time.
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          <ImportFieldsStandardBody
+            loading={loading}
+            presetMode={presetMode}
+            sourcesEmptyHint={sourcesEmptyHint}
+            presetSources={presetSources}
+            sourceView={sourceView}
+            sourceFields={sourceFields}
+            listFields={listFields}
+            q={q}
+            currentKeys={currentKeys}
+            combineMode={combineMode}
+            setCombineMode={setCombineMode}
+            setUniqueMode={setUniqueMode}
+            selected={selected}
+            toggle={toggle}
+            selectedOrder={selectedOrder}
+            alreadyHere={alreadyHere}
+            combineLabel={combineLabel}
+            setCombineLabel={setCombineLabel}
+            separatorChoice={separatorChoice}
+            setSeparatorChoice={setSeparatorChoice}
+            setCombineSeparator={setCombineSeparator}
+            combineSeparator={combineSeparator}
+            movePart={movePart}
+            sourceHomeView={sourceHomeView}
+          />
         )}
-
         <footer className="import-fields-footer">
           <span className="import-fields-count" aria-live="polite">
             {uniqueMode
