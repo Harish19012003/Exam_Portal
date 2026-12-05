@@ -49,6 +49,7 @@ export const AREA_ICONS = {
   exams: FileText,
   vendors: Building2,
   consignees: Building2,
+  locations: Building2,
   settings: Settings,
   audit_logs: ScrollText,
 };

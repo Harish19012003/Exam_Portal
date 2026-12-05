@@ -9,6 +9,8 @@ import { VendorSchema } from './Vendor.js';
 import { VendorMetaSchema } from './VendorMeta.js';
 import { ConsigneeSchema } from './Consignee.js';
 import { ConsigneeMetaSchema } from './ConsigneeMeta.js';
+import { LocationSchema } from './Location.js';
+import { LocationMetaSchema } from './LocationMeta.js';
 import { DeviceSchema } from './Device.js';
 import { DeviceMetaSchema } from './DeviceMeta.js';
 import { CenterCsrMatchingSchema } from './CenterCsrMatching.js';
@@ -41,6 +43,8 @@ export const entities = [
   VendorMetaSchema,
   ConsigneeSchema,
   ConsigneeMetaSchema,
+  LocationSchema,
+  LocationMetaSchema,
   DeviceSchema,
   DeviceMetaSchema,
   CenterCsrMatchingSchema,
@@ -73,6 +77,8 @@ export { Vendor } from './Vendor.js';
 export { VendorMeta } from './VendorMeta.js';
 export { Consignee } from './Consignee.js';
 export { ConsigneeMeta } from './ConsigneeMeta.js';
+export { Location } from './Location.js';
+export { LocationMeta } from './LocationMeta.js';
 export { Device } from './Device.js';
 export { DeviceMeta } from './DeviceMeta.js';
 export { CenterCsrMatching } from './CenterCsrMatching.js';

@@ -21,6 +21,7 @@ import { ExamDayPage } from '../pages/ExamDayPage';
 import { ExamSubRoute, ExamIndexRedirect } from '../pages/ExamSubPage';
 import { VendorsPage } from '../pages/VendorsPage';
 import { ConsigneesPage } from '../pages/ConsigneesPage';
+import { LocationsPage } from '../pages/LocationsPage';
 import { DeviceMasterIndexRedirect, DeviceMasterSubRoute } from '../pages/DeviceMasterSubPage';
 import { SeqViewPage } from '../pages/SeqViewPage';
 import { ProfilePage } from '../pages/ProfilePage';
@@ -135,6 +136,10 @@ const appRoutes = [
           {
             path: '/seq-view',
             element: <PageGate page="seq_view"><SeqViewPage /></PageGate>,
+          },
+          {
+            path: '/locations',
+            element: <PageGate page="locations"><LocationsPage /></PageGate>,
           },
           {
             path: '/users',

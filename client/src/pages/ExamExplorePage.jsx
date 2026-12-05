@@ -22,8 +22,12 @@ import { useAccess } from '../hooks/useAccess';
 import {
   apiErrorMessage,
   getExamTable,
+  listExamRows,
   saveExamTableConfig,
 } from './exams/examTableApi';
+import { buildExamTableRows } from './exams/examTableAdapter';
+import { expandCenterRowsToExamDay } from './exams/examDayExpand';
+import { resolveRowsForExport } from './exams/resolveRowsForExport';
 import { getStorageKey } from '../components/DynamicTable/utils/prefsStorage';
 import {
   findPresetForService,
@@ -546,6 +550,55 @@ export const ExamExplorePage = () => {
     rowsTotal,
   });
 
+  /**
+   * Export must cover the full filtered set, not only the current pager page,
+   * and must show display names (not stored user / lookup ids).
+   */
+  const getExportRows = useCallback(async () => {
+    let built;
+    if (uniqueImportActive && !examDayLive) {
+      built = derivedFilteredRows;
+    } else if (!examId) {
+      built = derivedFilteredRows;
+    } else {
+      const payload = await listExamRows(examId, {
+        all: true,
+        search: rowsSearch,
+        searchKeys: rowSearchKeys,
+        filters: rowsFilters,
+        view: examDayLive ? DEFAULT_EXAM_VIEW : view,
+        slimForView: rowsSlimForView,
+      });
+      const raw = Array.isArray(payload?.rows) ? payload.rows : [];
+      built = buildExamTableRows(raw);
+
+      if (examDayLive) {
+        const { rows: expanded } = expandCenterRowsToExamDay({
+          centerRows: built,
+          dateShiftsConfig: centerListDateShifts,
+          targetFields: fields,
+          dateIds: examDayDateFilterId ? [examDayDateFilterId] : null,
+        });
+        built = expanded;
+      }
+    }
+
+    return resolveRowsForExport(built, fields);
+  }, [
+    uniqueImportActive,
+    examDayLive,
+    derivedFilteredRows,
+    examId,
+    rowsSearch,
+    rowSearchKeys,
+    rowsFilters,
+    view,
+    rowsSlimForView,
+    centerListDateShifts,
+    fields,
+    examDayDateFilterId,
+  ]);
+
   const {
     handleFieldsChange,
     handleApplyDateShifts,
@@ -855,6 +908,7 @@ export const ExamExplorePage = () => {
         layoutTableId={layoutTableId}
         tableColumns={tableColumns}
         displayTableRows={displayTableRows}
+        getExportRows={getExportRows}
         handleRefreshExamDayView={handleRefreshExamDayView}
         loadRows={loadRows}
         layoutPrefs={layoutPrefs}

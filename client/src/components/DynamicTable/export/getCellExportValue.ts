@@ -1,5 +1,15 @@
 import { isCompositeColumn, isFieldColumn } from '../types';
 import type { ColumnConfig, DataRow } from '../types';
+import { getAssigneeLabel } from '../editors/assigneeLabels';
+
+const looksLikeUserId = (value: unknown) => {
+  const s = String(value || '').trim();
+  if (!s) return false;
+  return (
+    /^[a-f0-9]{24}$/i.test(s) ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
+  );
+};
 
 /** Resolve a display/export value for one cell (composites → primary field). */
 export function getCellExportValue(col: ColumnConfig, row: DataRow): unknown {
@@ -8,7 +18,18 @@ export function getCellExportValue(col: ColumnConfig, row: DataRow): unknown {
     return primary ? (row.values[primary.field] ?? '') : '';
   }
   if (isFieldColumn(col)) {
-    return row.values[col.key] ?? '';
+    const raw = row.values[col.key] ?? '';
+    // User-tag columns store ids; prefer seeded display names when still raw.
+    if (col.userTags) {
+      const ids = (Array.isArray(raw) ? raw : raw != null && raw !== '' ? [raw] : [])
+        .map(String)
+        .filter(Boolean);
+      if (ids.length && ids.every(looksLikeUserId)) {
+        const labels = ids.map((id) => getAssigneeLabel(id) || id);
+        return col.userTags.multiple === true || Array.isArray(raw) ? labels : labels[0] || '';
+      }
+    }
+    return raw;
   }
   return '';
 }

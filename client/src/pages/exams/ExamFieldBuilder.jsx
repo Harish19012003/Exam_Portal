@@ -1,5 +1,5 @@
 import { useConfirm } from '../../feedback';
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Settings2, Plus, X, Pencil } from 'lucide-react';
 import {
@@ -44,6 +44,8 @@ export const ExamFieldBuilder = ({
   topSlot = null,
   footer = null,
   reservedKeys = [],
+  /** Field keys that cannot be deleted (e.g. Location DB fixed columns). */
+  lockedKeys = [],
   deleteConfirm,
   bulkModalProps = {},
   startWithNewField = false,
@@ -561,9 +563,18 @@ export const ExamFieldBuilder = ({
     closeEditor,
   });
 
+  const lockedKeySet = useMemo(
+    () => new Set((lockedKeys || []).map((k) => String(k))),
+    [lockedKeys],
+  );
+
   const handleDelete = async (id) => {
     const target = fields.find((f) => f.id === id);
     if (!target) return;
+    if (lockedKeySet.has(String(target.key))) {
+      setError(`“${target.label}” is a fixed column and cannot be deleted.`);
+      return;
+    }
     const message = deleteConfirm ? deleteConfirm(target) : `Delete field "${target.label}"?`;
     const ok = await confirm({ title: 'Delete field?', message, confirmLabel: 'Delete field', destructive: true });
     if (!ok) return;
@@ -593,6 +604,13 @@ export const ExamFieldBuilder = ({
   const handleDeleteSelected = async () => {
     const targets = fields.filter((f) => selectedIds.has(f.id));
     if (targets.length === 0) return;
+    const lockedTargets = targets.filter((t) => lockedKeySet.has(String(t.key)));
+    if (lockedTargets.length) {
+      setError(
+        `Fixed columns cannot be deleted: ${lockedTargets.map((t) => t.label || t.key).join(', ')}.`,
+      );
+      return;
+    }
     const notes = [...new Set(targets.map((t) => (deleteConfirm ? deleteConfirm(t) : '')).filter(Boolean))];
     const names = targets.slice(0, 5).map((t) => `"${t.label}"`).join(', ') + (targets.length > 5 ? ` and ${targets.length - 5} more` : '');
     const message = deleteConfirm && notes.length

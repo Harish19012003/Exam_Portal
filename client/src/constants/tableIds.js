@@ -27,4 +27,5 @@ export const TABLE_IDS = Object.freeze({
   DEVICE_AADHAAR_FAILED_REASON: 'device_aadhaar_failed_reason_v1',
   USERS: 'user_management_v1',
   SEQ_VIEW: 'seq_view_data_v1',
+  LOCATIONS: 'location_master_data_v1',
 });

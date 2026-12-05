@@ -121,6 +121,12 @@ export interface DynamicTableProps {
    */
   permissions?: TablePermissions;
   /**
+   * Optional override for Export / Copy / Print All. When the table only holds one
+   * server page (`serverPagination`), return the full filtered set (sync or async).
+   * Defaults to the table’s `filteredRows`.
+   */
+  getExportRows?: () => DataRow[] | Promise<DataRow[]>;
+  /**
    * Server-driven pagination. When set, `initialRows` is one page from the API —
    * the footer pages against `totalRowCount` and calls these handlers (no client slice).
    * Pass `onSearchChange` so toolbar search queries the full dataset (not only this page).

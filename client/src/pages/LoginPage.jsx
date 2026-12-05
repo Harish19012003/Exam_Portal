@@ -27,6 +27,8 @@ import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import { fetchPublicBranding, PLATFORM_DEFAULTS } from '../api/platformSettingsApi';
 import { OtpInput } from '../components/ui/OtpInput';
+import { useLocalBranding } from '../hooks/useLocalBranding';
+import { preferBrandingUrl, optimizedLogoUrl } from '../utils/brandingImage';
 import './LoginPage.css';
 
 const RECENT_KEY = 'recentLogins';
@@ -114,7 +116,8 @@ export const LoginPage = () => {
     queryFn: fetchPublicBranding,
   });
   const portalName = branding?.portal_name || PLATFORM_DEFAULTS.portal_name;
-  const logoUrl = branding?.logo_url || '';
+  const localBranding = useLocalBranding(branding?.logo_url || '', branding?.favicon_url || '');
+  const logoUrl = preferBrandingUrl(localBranding.logo, branding?.logo_url || '', optimizedLogoUrl);
 
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
 

@@ -26,6 +26,7 @@ export const ACCESS_PAGES = Object.freeze([
   { id: 'vendors', label: 'Vendor Data', path: '/vendors' },
   { id: 'consignees', label: 'Consignee DB', path: '/consignees' },
   { id: 'seq_view', label: 'SeqView', path: '/seq-view' },
+  { id: 'locations', label: 'Location DB', path: '/locations' },
   { id: 'tables', label: 'Dynamic Tables', path: '/tables' },
   { id: 'settings', label: 'Settings', path: '/settings' },
   { id: 'users', label: 'User Management', path: '/settings?tab=users' },
@@ -51,6 +52,7 @@ export const ACCESS_TABLES = Object.freeze([
   { id: 'device_modality_summary', label: 'Modality Summary', page: 'device_master' },
   { id: 'device_aadhaar_failed_reason', label: 'Aadhaar Failed Reason', page: 'device_master' },
   { id: 'seq_views', label: 'SeqView', page: 'seq_view' },
+  { id: 'locations', label: 'Locations', page: 'locations' },
 ]);
 
 export const TABLE_ACTIONS = Object.freeze([

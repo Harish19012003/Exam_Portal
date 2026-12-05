@@ -4,6 +4,7 @@ import { successResponse } from '../../../core/response.js';
 import { AppError } from '../../../core/errors.js';
 import { createRateWindow } from '../../../core/rate-window.js';
 import { getCloudinaryConfig, isCloudinaryConfigured } from '../../../services/cloudinary-config.service.js';
+import * as localBranding from '../../../services/local-branding.service.js';
 import * as platformSettingsService from './platform-settings.service.js';
 
 /** GET /settings/platform/branding — public (login tab icon / portal name before sign-in). */
@@ -58,6 +59,38 @@ export const getBrandingUploadSignature = async (req, res, next) => {
     };
     const signature = cloudinary.utils.api_sign_request(params, config.api_secret);
     return successResponse(res, { cloud_name: config.cloud_name, api_key: config.api_key, signature, ...params }, 200);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** POST /settings/platform/branding/local — write logo/favicon into client/public/branding. */
+export const putLocalBranding = async (req, res, next) => {
+  try {
+    const kind = req.body?.kind || req.query?.kind;
+    if (!platformSettingsService.BRANDING_KINDS.includes(kind)) {
+      throw new AppError('Unknown branding image', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    if (!req.file?.buffer) {
+      throw new AppError('Image file is required', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    assertWithinRateLimit(String(req.user.id));
+    const saved = await localBranding.writeLocalBranding(kind, req.file.buffer, req.file.mimetype);
+    return successResponse(res, saved, 200);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** DELETE /settings/platform/branding/local/:kind — remove mirrored public file. */
+export const deleteLocalBranding = async (req, res, next) => {
+  try {
+    const kind = req.params?.kind;
+    if (!platformSettingsService.BRANDING_KINDS.includes(kind)) {
+      throw new AppError('Unknown branding image', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    const result = await localBranding.removeLocalBranding(kind);
+    return successResponse(res, result, 200);
   } catch (error) {
     next(error);
   }

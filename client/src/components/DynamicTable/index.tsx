@@ -19,6 +19,7 @@ import {
 } from './export';
 import { buildCalculationsClipboardText } from './utils/formatAggregation';
 import { getTableTheme } from './utils/tableTheme';
+import { readAggFooterExpanded, writeAggFooterExpanded } from './utils/prefsStorage';
 import { TableToolbar } from './components/TableToolbar';
 import { useSummaryChipsStore, pruneSummaryChipsToColumnKeys } from '../DynamicData/summaryChipsStore';
 import { useQuickFiltersStore, pruneQuickFilterFieldsToColumnKeys } from '../DynamicData/quickFiltersStore';
@@ -84,6 +85,7 @@ export function DynamicTable({
   showAddRow,
   permissions,
   serverPagination,
+  getExportRows,
   visibilityApiRef,
   onVisibilityApiReady,
 }: DynamicTableProps) {
@@ -518,8 +520,20 @@ export function DynamicTable({
     // Compact/extra-compact leave room for an inset editor ring without clipping.
     : state.density === 'extra-compact' ? 36 : state.density === 'compact' ? 52 : state.density === 'comfortable' ? 80 : state.density === 'spacious' ? 96 : state.density === 'extra-spacious' ? 120 : 64;
 
-  const [isFooterExpanded, setIsFooterExpanded] = useState(true);
+  const [isFooterExpanded, setIsFooterExpanded] = useState(() => readAggFooterExpanded(tableId));
   const [activeFooterDropdown, setActiveFooterDropdown] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsFooterExpanded(readAggFooterExpanded(tableId));
+  }, [tableId]);
+
+  const toggleFooterExpanded = useCallback(() => {
+    setIsFooterExpanded((prev) => {
+      const next = !prev;
+      writeAggFooterExpanded(next, tableId);
+      return next;
+    });
+  }, [tableId]);
   const [isSaving, setIsSaving] = useState(false);
   const [filterAnchorRect, setFilterAnchorRect] = useState<DOMRect | null>(null);
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -536,8 +550,6 @@ export function DynamicTable({
     state.setOpenFilterKey(null);
     state.setContextMenu(null);
   }, [state.setOpenFilterKey, state.setContextMenu]);
-
-  const activeExportRows = filteredRows;
 
   const { scrollWrapperRef, virtualRows, paddingTop, paddingBottom, handleScroll } =
     useVirtualRows({ paginatedRows, rowHeight, onScrollExtra });
@@ -565,6 +577,23 @@ export function DynamicTable({
       .map(key => state.columns.find(c => c.key === key))
       .filter((c): c is NonNullable<typeof c> => Boolean(c) && state.columnVisibility[c!.key] !== false);
   }, [state.columnOrder, state.columns, state.columnVisibility]);
+
+  /** Prefer parent-provided full filtered set when this table only holds one server page. */
+  const resolveExportRows = useCallback(async () => {
+    if (typeof getExportRows === 'function') {
+      const rows = await getExportRows();
+      return Array.isArray(rows) ? rows : filteredRows;
+    }
+    return filteredRows;
+  }, [getExportRows, filteredRows]);
+
+  const runExport = useCallback(
+    async (exportFn: (rows: DataRow[], cols: typeof exportColumns) => void | Promise<void>) => {
+      const rows = await resolveExportRows();
+      await exportFn(rows, exportColumns);
+    },
+    [resolveExportRows, exportColumns],
+  );
 
   /**
    * Bulk Import column order = what the user sees in the table: pinned-left, normal, pinned-right
@@ -802,13 +831,13 @@ export function DynamicTable({
           onBulkUpdate={() => state.setShowBulkUpdate(true)}
           onEditSelected={() => state.handleEditSelectedRows()}
           onCancelSelection={state.handleClearSelection}
-          onExportCSV={() => exportToCSV(activeExportRows, exportColumns)}
-          onExportExcel={() => exportToExcel(activeExportRows, exportColumns)}
-          onExportPDF={() => exportToPDF(activeExportRows, exportColumns)}
-          onExportJSON={() => exportToJSON(activeExportRows, exportColumns)}
-          onCopyTSV={() => copyToClipboardTSV(activeExportRows, exportColumns)}
+          onExportCSV={() => runExport(exportToCSV)}
+          onExportExcel={() => runExport(exportToExcel)}
+          onExportPDF={() => runExport(exportToPDF)}
+          onExportJSON={() => runExport(exportToJSON)}
+          onCopyTSV={() => runExport(copyToClipboardTSV)}
           onPrint={handlePrint}
-          onPrintAll={() => exportToPDF(activeExportRows, exportColumns, 'print')}
+          onPrintAll={() => runExport((rows, cols) => exportToPDF(rows, cols, 'print'))}
           onOpenImport={
             onImportRows ? () => setImportModalOpen(true) : undefined
           }
@@ -874,7 +903,7 @@ export function DynamicTable({
           setActiveFooterDropdown={setActiveFooterDropdown}
           isFooterExpanded={isFooterExpanded}
           handleCopyCalculations={handleCopyCalculations}
-          setIsFooterExpanded={setIsFooterExpanded}
+          onToggleFooterExpanded={toggleFooterExpanded}
           page={page}
           pageSize={pageSize}
           totalPages={totalPages}

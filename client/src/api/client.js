@@ -14,6 +14,17 @@ export const apiClient = axios.create({
   withCredentials: true, // Sends/receives HTTP-only auth cookies
 });
 
+// Let the browser set multipart boundaries for FormData bodies.
+apiClient.interceptors.request.use((config) => {
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    if (config.headers) {
+      delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
+    }
+  }
+  return config;
+});
+
 /** Drop any legacy token copies — auth is cookie-only. */
 export const clearLegacyTokenStorage = () => {
   localStorage.removeItem('accessToken');

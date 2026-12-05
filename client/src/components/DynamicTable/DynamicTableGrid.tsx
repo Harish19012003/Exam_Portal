@@ -53,7 +53,7 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
     setActiveFooterDropdown,
     isFooterExpanded,
     handleCopyCalculations,
-    setIsFooterExpanded,
+    onToggleFooterExpanded,
     page,
     pageSize,
     totalPages,
@@ -431,7 +431,7 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
           <div className="absolute bottom-[52px] left-1/2 -translate-x-1/2 translate-y-1/2 z-30 pointer-events-none">
             <button
               type="button"
-              onClick={() => setIsFooterExpanded(v => !v)}
+              onClick={() => onToggleFooterExpanded?.()}
               className={`pointer-events-auto p-1 rounded-full shadow-sm transition-all opacity-50 hover:opacity-100 ${isDarkMode ? 'bg-gray-800 border border-gray-700 text-gray-500 hover:text-gray-300 hover:bg-gray-700 hover:shadow-md' : 'bg-white border border-gray-100 text-gray-400 hover:text-gray-600 hover:bg-gray-50 hover:shadow-md'}`}
               aria-label={isFooterExpanded ? 'Collapse Footer' : 'Expand Footer'}
               title={isFooterExpanded ? 'Collapse Footer' : 'Expand Footer'}

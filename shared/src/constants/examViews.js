@@ -22,6 +22,9 @@ export const BIO_ADDRESS_VIEW = 'bio-address';
 /** Exam Day tab — live expanded view of Center list (center × date). */
 export const EXAM_DAY_VIEW = 'exam-day';
 
+/** Map view tab — geographic / map surface for the open exam. */
+export const MAP_VIEW = 'map-view';
+
 /** Op/Guard Calling tab — own row bag expanded from Center list. */
 export const OPERATOR_GUARD_CALLING_VIEW = 'operator-guard-calling';
 
@@ -69,6 +72,7 @@ export const EXAM_VIEWS = [
   { key: 'mock-day', label: 'Mock Day' },
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },
   { key: EXAM_DAY_VIEW, label: 'Exam Day' },
+  { key: MAP_VIEW, label: 'Map view' },
 ];
 
 export const EXAM_VIEW_KEYS = EXAM_VIEWS.map((v) => v.key);

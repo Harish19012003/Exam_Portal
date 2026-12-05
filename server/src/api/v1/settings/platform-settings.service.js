@@ -72,8 +72,15 @@ const withDefaults = (raw) => {
 export const BRANDING_KINDS = ['logo', 'favicon'];
 export const brandingPublicId = (kind) => `${CLOUDINARY_PATHS.BRANDING}/${kind}`;
 
-/** A branding image must be one of OUR Cloudinary uploads for that slot — never an arbitrary link. */
+/** Same-origin static mirror written into client/public/branding. */
+const isLocalBrandingUrl = (rawUrl, kind) => {
+  const value = String(rawUrl || '').trim();
+  return new RegExp(`^/branding/${kind}\\.(png|jpe?g|webp|svg)(\\?.*)?$`, 'i').test(value);
+};
+
+/** A branding image must be our Cloudinary upload or a local /branding mirror — never an arbitrary link. */
 const isOwnBrandingUrl = (rawUrl, kind, cloudName) => {
+  if (isLocalBrandingUrl(rawUrl, kind)) return true;
   try {
     const url = new URL(String(rawUrl));
     if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com') {return false;}
@@ -157,6 +164,7 @@ export const savePlatformSettings = async (body, updatedBy) => {
   for (const kind of BRANDING_KINDS) {
     const value = patch[`${kind}_url`];
     if (value) {
+      if (isLocalBrandingUrl(value, kind)) continue;
       const config = await getCloudinaryConfig();
       if (!isOwnBrandingUrl(value, kind, config.cloud_name)) {throw invalid(`Invalid ${kind} image`);}
     }

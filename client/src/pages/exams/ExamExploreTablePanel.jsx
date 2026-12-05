@@ -35,6 +35,7 @@ export const ExamExploreTablePanel = ({
   layoutTableId,
   tableColumns,
   displayTableRows,
+  getExportRows,
   handleRefreshExamDayView,
   loadRows,
   layoutPrefs,
@@ -142,6 +143,7 @@ export const ExamExploreTablePanel = ({
           isDarkMode={isDarkMode}
           initialColumns={tableColumns}
           initialRows={displayTableRows}
+          getExportRows={getExportRows}
           onRefresh={examDayLive ? handleRefreshExamDayView : loadRows}
           layoutPrefs={
             layoutPrefs || resolvedRowsPageSize
