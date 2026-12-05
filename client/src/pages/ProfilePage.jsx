@@ -789,7 +789,6 @@ export const ProfilePage = () => {
       </div>
       </div>
 
-      )}
       <ProfileTwoFactorModals
         showTwoFactorSetupModal={showTwoFactorSetupModal}
         setShowTwoFactorSetupModal={setShowTwoFactorSetupModal}
