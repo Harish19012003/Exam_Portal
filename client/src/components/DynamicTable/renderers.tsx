@@ -123,7 +123,7 @@ export function CompositeCell({
               </span>
             )}
             {primaryPart && (
-              <span className={`font-semibold text-[13px] truncate ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
+              <span className={`font-semibold text-[13px] truncate ${isDarkMode ? 'text-gray-400' : 'text-gray-900'}`}>
                 {primaryVal}
               </span>
             )}
@@ -235,7 +235,7 @@ function PhoneCell({ str, isDarkMode }: { str: string; isDarkMode: boolean }) {
       </a>
       <span
         ref={textRef}
-        className={`min-w-0 truncate text-[13px] font-medium tabular-nums leading-none ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}
+        className={`min-w-0 truncate text-[13px] font-medium tabular-nums leading-none ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}
       >
         {str}
       </span>
@@ -310,7 +310,7 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
       }
       return (
         <div
-          className={`text-[13px] truncate block ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}
+          className={`text-[13px] truncate block ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}
           title={str.includes('\n') ? str : undefined}
         >
           {(str.includes('\n') ? str.replace(/\s*\n+\s*/g, ' ↵ ') : str) || (
@@ -343,7 +343,7 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
           : 0;
       const showCopy = digitCount >= 5;
       return (
-        <div className={`group flex items-center gap-1 min-w-0 w-full text-[13px] font-medium tabular-nums ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>
+        <div className={`group flex items-center gap-1 min-w-0 w-full text-[13px] font-medium tabular-nums ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}>
           <span className="min-w-0 truncate">
             {value !== null && value !== undefined ? formatNumber(value) : <span className="text-gray-400">—</span>}
           </span>
@@ -363,28 +363,28 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
 
     case 'currency':
       return (
-        <span className={`text-[13px] font-semibold tabular-nums ${isDarkMode ? 'text-gray-100' : 'text-gray-800'}`}>
+        <span className={`text-[13px] font-semibold tabular-nums ${isDarkMode ? 'text-gray-400' : 'text-gray-800'}`}>
           {value !== null && value !== undefined ? formatCurrency(value) : <span className="text-gray-400">—</span>}
         </span>
       );
 
     case 'date':
       return (
-        <span className={`text-[12px] font-medium ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+        <span className={`text-[12px] font-medium ${isDarkMode ? 'text-gray-500' : 'text-gray-600'}`}>
           {value ? formatDate(value) : <span className="text-gray-400">—</span>}
         </span>
       );
       
     case 'datetime':
       return (
-        <span className={`text-[12px] font-medium ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+        <span className={`text-[12px] font-medium ${isDarkMode ? 'text-gray-500' : 'text-gray-600'}`}>
           {value ? formatDatetime(value) : <span className="text-gray-400">—</span>}
         </span>
       );
 
     case 'time':
       return (
-        <span className={`text-[12px] font-medium tabular-nums ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+        <span className={`text-[12px] font-medium tabular-nums ${isDarkMode ? 'text-gray-500' : 'text-gray-600'}`}>
           {value ? formatTime(value) : <span className="text-gray-400">—</span>}
         </span>
       );
@@ -548,7 +548,7 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
             <Icon icon="hugeicons:mail-01" className="size-3.5" aria-hidden="true" />
           </a>
           <span
-            className={`min-w-0 flex-1 truncate text-[13px] font-medium leading-none ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}
+            className={`min-w-0 flex-1 truncate text-[13px] font-medium leading-none ${isDarkMode ? 'text-gray-400' : 'text-gray-700'}`}
           >
             {str}
           </span>

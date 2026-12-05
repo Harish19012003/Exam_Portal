@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { startTransition, useEffect, useState, useRef, type ReactNode } from 'react';
 import { Check, Palette, ChevronDown, Trash2, Settings, GripVertical } from 'lucide-react';
 import { ToggleRow } from '../../../DynamicData/FeatureBuilderParts';
 import { InfoTip } from '../../../DynamicData/RecordDesignSidebar';
@@ -6,6 +6,87 @@ import type { ColumnConfig, DetailViewMode, TableColorSet, TableColorsConfig } f
 import { TABLE_COLOR_PRESETS } from '../../utils/tableColors';
 import { GRID_LINE_MAX_PX, GRID_LINE_MIN_PX } from '../../types';
 import { COLOR_FIELDS } from './builderConstants';
+
+const COLOR_COMMIT_MS = 140;
+
+/**
+ * Native `<input type="color">` fires on every drag tick. Committing each tick
+ * re-renders the whole DynamicTable — keep a local draft and debounce the parent.
+ */
+function DeferredColorSwatch({
+  value,
+  fallback,
+  onCommit,
+  ariaLabel,
+  className,
+  isDarkMode,
+}: {
+  value: string;
+  fallback: string;
+  onCommit: (hex: string) => void;
+  ariaLabel: string;
+  className?: string;
+  isDarkMode: boolean;
+}) {
+  const resolved = value || fallback;
+  const [draft, setDraft] = useState(resolved);
+  const draftRef = useRef(resolved);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setDraft(resolved);
+    draftRef.current = resolved;
+  }, [resolved]);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const flush = (hex: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    draftRef.current = hex;
+    setDraft(hex);
+    startTransition(() => onCommit(hex));
+  };
+
+  const schedule = (hex: string) => {
+    draftRef.current = hex;
+    setDraft(hex);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      startTransition(() => onCommit(draftRef.current));
+    }, COLOR_COMMIT_MS);
+  };
+
+  return (
+    <label
+      className={
+        className ||
+        `relative h-7 w-7 cursor-pointer overflow-hidden rounded-lg border ${
+          isDarkMode ? 'border-gray-600' : 'border-gray-300'
+        }`
+      }
+      style={{ backgroundColor: draft }}
+      title={ariaLabel}
+    >
+      <input
+        type="color"
+        value={draft}
+        onChange={e => schedule(e.target.value)}
+        onBlur={() => flush(draftRef.current)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        aria-label={ariaLabel}
+      />
+    </label>
+  );
+}
 
 export function FeatureSelectRow({
   label,
@@ -341,18 +422,20 @@ export function ActionColorButton({
 
           {/* Clean Hex Input Bar */}
           <div className="mt-2 pt-1.5 border-t border-dashed border-gray-700/30 flex items-center gap-1.5">
-            <input
-              type="color"
-              value={color || '#13C296'}
-              onChange={e => onChangeColor(e.target.value)}
-              className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0 flex-shrink-0"
+            <DeferredColorSwatch
+              value={color || ''}
+              fallback="#13C296"
+              onCommit={onChangeColor}
+              ariaLabel="Action button color"
+              isDarkMode={isDarkMode}
+              className="relative h-5 w-5 flex-shrink-0 cursor-pointer overflow-hidden rounded border-0"
             />
             <input
               type="text"
               value={color || '#13C296'}
               onChange={e => {
                 if (/^#[0-9A-F]{6}$/i.test(e.target.value)) {
-                  onChangeColor(e.target.value);
+                  startTransition(() => onChangeColor(e.target.value));
                 }
               }}
               className={`w-20 rounded border px-1.5 py-0.5 text-[10px] font-mono font-semibold ${isDarkMode
@@ -624,19 +707,13 @@ export function TableColorsEditor({
             <div key={key} className="flex items-center justify-between gap-3">
               <span className="text-[11px] font-medium text-gray-400">{label}</span>
               <div className="flex items-center gap-2">
-                <label
-                  className={`relative h-7 w-7 cursor-pointer overflow-hidden rounded-lg border ${isDarkMode ? 'border-gray-600' : 'border-gray-300'}`}
-                  style={{ backgroundColor: value || fallback[key] }}
-                  title={label}
-                >
-                  <input
-                    type="color"
-                    value={value || fallback[key]}
-                    onChange={e => edit(key, e.target.value)}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    aria-label={`${label} (${mode} mode)`}
-                  />
-                </label>
+                <DeferredColorSwatch
+                  value={value}
+                  fallback={fallback[key]}
+                  onCommit={hex => edit(key, hex)}
+                  ariaLabel={`${label} (${mode} mode)`}
+                  isDarkMode={isDarkMode}
+                />
                 <input
                   type="text"
                   value={value}
@@ -645,7 +722,9 @@ export function TableColorsEditor({
                   spellCheck={false}
                   onChange={e => {
                     const v = e.target.value.trim();
-                    if (v === '' || /^#[0-9a-fA-F]{6}$/.test(v)) edit(key, v);
+                    if (v === '' || /^#[0-9a-fA-F]{6}$/.test(v)) {
+                      startTransition(() => edit(key, v));
+                    }
                   }}
                   className={`w-[76px] rounded-lg border bg-transparent px-2 py-1 font-mono text-xs uppercase outline-none placeholder:normal-case ${
                     isDarkMode ? 'border-gray-700 text-gray-100' : 'border-gray-300 text-gray-800'
@@ -720,21 +799,16 @@ export function LineStyleFields({
       <div className={rowCls}>
         <span className={labelCls}>Color</span>
         <div className="flex items-center gap-2">
-          <label
+          <DeferredColorSwatch
+            value={line.color || ''}
+            fallback={themeDefault}
+            onCommit={hex => onChange({ color: hex })}
+            ariaLabel="Line color"
+            isDarkMode={isDarkMode}
             className={`relative h-7 w-7 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg border ${
               isDarkMode ? 'border-gray-600' : 'border-gray-300'
             }`}
-            style={{ backgroundColor: line.color || themeDefault }}
-            title="Pick a line color"
-          >
-            <input
-              type="color"
-              value={line.color || themeDefault}
-              onChange={e => onChange({ color: e.target.value })}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              aria-label="Line color"
-            />
-          </label>
+          />
           <div className={fieldBox}>
             <input
               type="text"
@@ -743,8 +817,8 @@ export function LineStyleFields({
               maxLength={7}
               onChange={e => {
                 const v = e.target.value.trim();
-                if (v === '') onChange({ color: '' });
-                else if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange({ color: v });
+                if (v === '') startTransition(() => onChange({ color: '' }));
+                else if (/^#[0-9a-fA-F]{6}$/.test(v)) startTransition(() => onChange({ color: v }));
               }}
               className="w-[72px] bg-transparent px-2 py-1 font-mono uppercase outline-none placeholder:normal-case"
               aria-label="Line color hex"

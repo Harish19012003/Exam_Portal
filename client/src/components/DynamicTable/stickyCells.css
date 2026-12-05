@@ -50,12 +50,12 @@
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--left,
 .dark .dt-grid > thead th.dt-sticky-th--left {
-  box-shadow: 2px 0 0 0 #121a17, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 2px 0 0 0 var(--bg-app, #030712), 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--right,
 .dark .dt-grid > thead th.dt-sticky-th--right {
-  box-shadow: -2px 0 0 0 #121a17, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: -2px 0 0 0 var(--bg-app, #030712), -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Keep the actions body cell above any right-pinned data columns. */
@@ -98,52 +98,52 @@
   box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
-/* Dark theme — matte surfaces (match tableTheme STICKY_BG; avoid glossy gray-800) */
+/* Dark theme — same black as page --bg-app (not green-tinted card fills) */
 [data-theme='dark'] .dt-sticky-cell,
 .dark .dt-sticky-cell {
-  background-color: #0b1210 !important;
+  background-color: var(--bg-app, #030712) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--left,
 .dark .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #0b1210, 1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 2px 0 0 0 var(--bg-app, #030712), 1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--right,
 .dark .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #0b1210, -1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
+  box-shadow: -2px 0 0 0 var(--bg-app, #030712), -1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--right {
-  background-color: #121a17 !important;
+  background-color: #0f172a !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #121a17, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 2px 0 0 0 #0f172a, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #121a17, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
+  box-shadow: -2px 0 0 0 #0f172a, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected,
 .dark .dt-sticky-cell--selected {
-  background-color: #15201c !important;
+  background-color: #111827 !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--left,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #15201c, 1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
+  box-shadow: 2px 0 0 0 #111827, 1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--right,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #15201c, -1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
+  box-shadow: -2px 0 0 0 #111827, -1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 /* Scrolling body cells must stay under sticky columns */

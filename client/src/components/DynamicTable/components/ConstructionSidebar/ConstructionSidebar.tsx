@@ -5,7 +5,7 @@ import {
   SectionLabel,
   ToggleRow,
 } from '../../../DynamicData/FeatureBuilderParts';
-import { Check, Palette, Table, Rows3, SlidersHorizontal, Layers, Columns, Plus, Trash2 } from 'lucide-react';
+import { Check, Palette, Table, Type, Rows3, SlidersHorizontal, Layers, Columns, Plus, Trash2 } from 'lucide-react';
 import type { FirstColumnElementKey } from '../../hooks/useTableFeatureConfig';
 import type { FeatureScope } from '../../../DynamicData/viewFeatures';
 import type { TableFeaturesConfig } from '../../types';

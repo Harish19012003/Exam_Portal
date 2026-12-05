@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { startTransition, useCallback, useMemo, useState } from 'react';
 import type { CustomIconElement, CustomRowActionButton, DataRow, DetailViewMode, RowActionType, RowActionsConfig, SelectionColumnConfig, GridLinesConfig, SummaryChipConfig, TableColorsConfig, TableFeaturesConfig } from '../types';
 import { resolveGridLines } from '../types';
 
@@ -224,17 +224,20 @@ export function useTableFeatureConfig({
   }, []);
 
   const patchTableColors = useCallback((patch: TableColorsConfig) => {
-    setCustomFeatures((prev) => {
-      const cur = prev.tableColors ?? {};
-      return {
-        ...prev,
-        tableColors: {
-          ...cur,
-          ...patch,
-          light: { ...cur.light, ...patch.light },
-          dark: { ...cur.dark, ...patch.dark },
-        },
-      };
+    // Color-picker drag can spam updates; keep them interruptible vs row painting.
+    startTransition(() => {
+      setCustomFeatures((prev) => {
+        const cur = prev.tableColors ?? {};
+        return {
+          ...prev,
+          tableColors: {
+            ...cur,
+            ...patch,
+            light: { ...cur.light, ...patch.light },
+            dark: { ...cur.dark, ...patch.dark },
+          },
+        };
+      });
     });
   }, []);
 

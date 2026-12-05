@@ -208,12 +208,12 @@ export function TableHeader({
   const hasSelectionIcon = Boolean(selectionColumn?.iconName || selectionColumn?.renderIcon);
   const selectionMode = selectionColumn?.mode ?? (enableRowSelection ? (hasSelectionIcon ? 'checkbox-and-icon' : 'checkbox') : (hasSelectionIcon ? 'icon-only' : 'none'));
 
-  // Portal theme header — solid violet in light; matte raised surface in dark (not glossy gray-800)
-  const thBg = isDarkMode ? 'bg-[#121a17]' : 'bg-violet-100';
-  const thStyleBg = isDarkMode ? '#121a17' : '#ede9fe';
-  const thStyleFg = isDarkMode ? '#d1d5db' : '#4c1d95';
+  // Portal theme header — solid violet in light; page black in dark (same as --bg-app)
+  const thBg = isDarkMode ? 'bg-[var(--bg-app,#030712)]' : 'bg-violet-100';
+  const thStyleBg = isDarkMode ? '#030712' : '#ede9fe';
+  const thStyleFg = isDarkMode ? '#9ca3af' : '#4c1d95';
   const borderCls = isDarkMode ? 'border-white/15' : 'border-violet-200';
-  const textCls = isDarkMode ? 'text-gray-300' : 'text-violet-900';
+  const textCls = isDarkMode ? 'text-gray-400' : 'text-violet-900';
   const resizeLineCls = isDarkMode
     ? 'bg-[#13C296]/45 group-hover/resize:bg-[#13C296] group-active/resize:bg-[#13C296]'
     : 'bg-violet-500/50 group-hover/resize:bg-[var(--primary-color,#5c43fa)] group-active/resize:bg-[var(--primary-color,#5c43fa)]';

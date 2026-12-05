@@ -329,7 +329,7 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
             {activeFeatures.enableFooter && isFooterExpanded && (
               <tfoot
                 data-dt-agg-footer
-                className={`sticky bottom-0 z-20 ${isDarkMode ? 'bg-[#0e1614] border-t border-white/10' : 'bg-gray-50 border-t border-gray-200'} ${isDarkMode ? '' : 'shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]'}`}
+                className={`sticky bottom-0 z-20 ${isDarkMode ? 'bg-[var(--bg-app,#030712)] border-t border-white/10' : 'bg-gray-50 border-t border-gray-200'} ${isDarkMode ? '' : 'shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]'}`}
               >
                 <tr className="group">
                   {activeFeatures.enableRowSelection && (

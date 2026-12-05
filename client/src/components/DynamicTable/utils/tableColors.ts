@@ -61,7 +61,7 @@ export const resolveTableColors = (
       : TABLE_COLOR_PRESETS.find(p => p.id === preset)?.[mode] ?? {};
   const stripe = Boolean(config?.stripe);
   // Zebra rows need a colour even on "Default": fall back to a soft neutral.
-  const stripeBg = set.stripeBg || (stripe ? (isDarkMode ? '#101816' : '#f7f8fb') : undefined);
+  const stripeBg = set.stripeBg || (stripe ? (isDarkMode ? '#0b1220' : '#f7f8fb') : undefined);
   return { set: { ...set, stripeBg }, stripe };
 };
 
