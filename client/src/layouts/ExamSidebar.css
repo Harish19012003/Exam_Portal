@@ -303,23 +303,17 @@ button.xs-subnav-group .xs-label {
   flex: 1;
   min-width: 0;
 }
-button.xs-subnav-group .xs-subnav-chevron {
+button.xs-subnav-group .xs-subnav-toggle {
   flex-shrink: 0;
   margin-left: auto;
   opacity: 0;
   width: 0;
   overflow: hidden;
-  transition: transform 0.15s ease, opacity 0.2s ease;
+  transition: opacity 0.2s ease;
 }
-.xs-sidebar.expanded button.xs-subnav-group .xs-subnav-chevron {
+.xs-sidebar.expanded button.xs-subnav-group .xs-subnav-toggle {
   opacity: 0.7;
   width: auto;
-}
-button.xs-subnav-group.is-open .xs-subnav-chevron {
-  transform: rotate(0deg);
-}
-button.xs-subnav-group:not(.is-open) .xs-subnav-chevron {
-  transform: rotate(-90deg);
 }
 button.xs-subnav-group.has-active .xs-label {
   font-weight: 600;

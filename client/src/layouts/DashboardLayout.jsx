@@ -32,7 +32,6 @@ import {
   Users,
   Menu,
   ChevronLeft,
-  ChevronDown,
   Crown,
   LogOut,
   ChevronRight,
@@ -51,6 +50,8 @@ import {
   MapPinned,
   BookUser,
   ClipboardList,
+  Minus,
+  Plus,
   CalendarClock,
   PhoneCall,
   UsersRound,
@@ -546,12 +547,21 @@ const DashboardLayoutInner = () => {
                         >
                           <ClipboardList className="xs-nav-icon" size={16} strokeWidth={2} />
                           <span className="xs-label">Reports</span>
-                          <ChevronDown
-                            className="xs-subnav-chevron"
-                            size={14}
-                            strokeWidth={2.5}
-                            aria-hidden="true"
-                          />
+                          {dmReportsOpen || dmOnReportTab ? (
+                            <Minus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Plus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          )}
                         </button>
                         {(dmReportsOpen || dmOnReportTab) && (
                           <div
