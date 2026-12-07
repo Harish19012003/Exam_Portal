@@ -72,7 +72,7 @@ import { buildUniqueRoleByKey } from './bulkFieldsUniqueRoleMap';
 import { buildUniqueImportSummary } from './bulkFieldsUniqueImportSummary';
 import { buildBulkFieldsSubmitPayload } from './bulkFieldsBuildSubmitPayload';
 import { useBulkFieldsModalChrome } from './useBulkFieldsModalChrome';
-import { createBulkFieldsSummaryLookupHandlers } from './bulkFieldsSummaryLookupHandlers';
+import { combinedPartChoices, createBulkFieldsSummaryLookupHandlers } from './bulkFieldsSummaryLookupHandlers';
 
 export const BulkFieldsModal = ({
   fields,
@@ -245,6 +245,8 @@ export const BulkFieldsModal = ({
   const [summaryEditRid, setSummaryEditRid] = useState(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupEditRid, setLookupEditRid] = useState(null);
+  const [combinedOpen, setCombinedOpen] = useState(false);
+  const [combinedEditRid, setCombinedEditRid] = useState(null);
   /** Open Import modal scrolled to Unique import (edit existing unique key / count / sum). */
   const [importFocusUnique, setImportFocusUnique] = useState(false);
   /** Composite unique row keys / aggregates from “Unique import” — applied on Save via meta. */
@@ -665,15 +667,24 @@ export const BulkFieldsModal = ({
     setTab('fields');
   };
 
-  const { openSummaryModal, openLookupModal, handleLookupSave, handleSummarySave } =
-    createBulkFieldsSummaryLookupHandlers({
+  const {
+    openSummaryModal,
+    openLookupModal,
+    openCombinedModal,
+    handleLookupSave,
+    handleSummarySave,
+    handleCombinedSave,
+  } = createBulkFieldsSummaryLookupHandlers({
       rows,
       summaryEditRid,
       lookupEditRid,
+      combinedEditRid,
       setSummaryEditRid,
       setSummaryOpen,
       setLookupEditRid,
       setLookupOpen,
+      setCombinedEditRid,
+      setCombinedOpen,
       update,
       setNotice,
       insertBulkRows,
@@ -686,7 +697,6 @@ export const BulkFieldsModal = ({
       result,
       rows,
       examId,
-      aggregatesForFocus,
       setPendingUniqueRowKeys,
       setPendingUniqueRowAggregates,
       onUniqueImportChange,
@@ -768,7 +778,19 @@ export const BulkFieldsModal = ({
   const showTip = (btn, pinned = false) => showTipBase(btn, setTip, pinned);
   const hideTip = (force = false) => hideTipBase(setTip, force);
 
-  const nestedModalOpen = importOpen || summaryOpen || lookupOpen;
+  const nestedModalOpen = importOpen || summaryOpen || lookupOpen || combinedOpen;
+  // Combined parts are edited only in the preset editor; exam pages keep combined columns read-only.
+  const combinedEditRow = rows.find((r) => r.rid === combinedEditRid) || null;
+  const combinedInitial = combinedEditRow
+    ? {
+      rid: combinedEditRow.rid,
+      label: combinedEditRow.label,
+      combineKeys: combinedEditRow.combineKeys,
+      combineSeparator: combinedEditRow.combineSeparator,
+    }
+    : null;
+  const combinedParts = combinedPartChoices(rows, combinedEditRid);
+  const canEditCombined = !examId;
 
   return createPortal(
     <div
@@ -899,6 +921,7 @@ export const BulkFieldsModal = ({
             cellError={cellError}
             openSummaryModal={openSummaryModal}
             openLookupModal={openLookupModal}
+            openCombinedModal={canEditCombined ? openCombinedModal : null}
             openImportModal={openImportModal}
             lookupSources={lookupSources}
             assignableTags={assignableTags}
@@ -978,6 +1001,14 @@ export const BulkFieldsModal = ({
         onSummarySave={handleSummarySave}
         lookupOpen={lookupOpen}
         lookupInitial={lookupInitial}
+        combinedOpen={combinedOpen}
+        combinedInitial={combinedInitial}
+        combinedPartChoices={combinedParts}
+        onCloseCombined={() => {
+          setCombinedOpen(false);
+          setCombinedEditRid(null);
+        }}
+        onCombinedSave={handleCombinedSave}
         onCloseLookup={() => {
           setLookupOpen(false);
           setLookupEditRid(null);

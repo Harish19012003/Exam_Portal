@@ -70,6 +70,7 @@ export function BulkFieldsGrid({
   // Nested modal openers
   openSummaryModal,
   openLookupModal,
+  openCombinedModal,
   openImportModal,
   // Data for cells
   lookupSources,
@@ -418,6 +419,15 @@ export function BulkFieldsGrid({
                   <td {...pinned(enableApiHeader ? 4 : 3)} data-label="Type">
                     {row.dataType === 'linked' ? (
                       <span className="exams-bulk-static-chip">Linked value</span>
+                    ) : row.dataType === 'combined' && openCombinedModal ? (
+                      <button
+                        type="button"
+                        className="exams-bulk-static-chip"
+                        onClick={() => openCombinedModal(row.rid)}
+                        title="Edit combined column"
+                      >
+                        Combined
+                      </button>
                     ) : row.dataType === 'combined' ? (
                       <span
                         className="exams-bulk-static-chip"
@@ -577,6 +587,15 @@ export function BulkFieldsGrid({
                         {rows.find((r) => r.rid === row.linkedRid)?.label.trim() ||
                           'Linked field'}
                       </span>
+                    ) : row.dataType === 'combined' && openCombinedModal ? (
+                      <button
+                        type="button"
+                        className="exams-bulk-static-chip"
+                        onClick={() => openCombinedModal(row.rid)}
+                        title={`Joins ${(row.combineKeys || []).join(' + ')} with "${row.combineSeparator ?? ', '}" · click to edit`}
+                      >
+                        {(row.combineKeys || []).join(row.combineSeparator || ', ') || 'Parts'}
+                      </button>
                     ) : row.dataType === 'combined' ? (
                       <span
                         className="exams-bulk-static-chip"

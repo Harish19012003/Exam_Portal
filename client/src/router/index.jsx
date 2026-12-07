@@ -26,6 +26,7 @@ import { DeviceMasterIndexRedirect, DeviceMasterSubRoute } from '../pages/Device
 import { SeqViewPage } from '../pages/SeqViewPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { DocsPage } from '../pages/docs/DocsPage';
 const UnauthorizedPage = () => (
   <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', background: 'var(--bg-app, #f9fafb)', color: 'var(--text-primary, #030712)', padding: '24px', textAlign: 'center' }}>
     <h1 style={{ fontSize: '72px', fontWeight: '800', margin: 0, color: '#dc2626' }}>403</h1>
@@ -96,6 +97,11 @@ const appRoutes = [
           {
             path: '/settings',
             element: <SettingsPage />,
+          },
+          {
+            // Documentation: open to every signed-in user (like Profile).
+            path: '/docs',
+            element: <DocsPage />,
           },
           {
             path: '/exams',

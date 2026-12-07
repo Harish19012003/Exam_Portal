@@ -41,6 +41,7 @@ import {
   Sun,
   Moon,
   CircleHelp,
+  BookOpen,
   Bug,
   Settings,
   Settings2,
@@ -382,6 +383,9 @@ const DashboardLayoutInner = () => {
     if (path === '/dashboard/profile' || path === '/profile') {
       return { label: 'Profile & Security', icon: UserCheck };
     }
+    if (path === '/docs') {
+      return { label: 'Documentation', icon: BookOpen };
+    }
     if (path === '/settings' || path.startsWith('/settings')) {
       if (location.search.includes('tab=users')) {
         return { label: 'Settings / Users & Roles', icon: Users };
@@ -627,6 +631,15 @@ const DashboardLayoutInner = () => {
             >
               <CircleHelp size={18} strokeWidth={2} />
             </button>
+            <NavLink
+              to="/docs"
+              onClick={closeMobile}
+              className={({ isActive }) => `xs-icon-btn xs-footer-extra ${isActive ? 'active' : ''}`}
+              title="Documentation"
+              aria-label="Documentation"
+            >
+              <BookOpen size={18} strokeWidth={2} />
+            </NavLink>
             <button
               type="button"
               className="xs-icon-btn xs-footer-extra"

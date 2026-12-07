@@ -2,6 +2,7 @@ import React from 'react';
 import { ImportFieldsFromTabModal } from './ImportFieldsFromTabModal';
 import { SummaryColumnModal } from './SummaryColumnModal';
 import { LookupColumnModal } from './LookupColumnModal';
+import { CombinedColumnModal } from './CombinedColumnModal';
 
 /**
  * Import / summary / lookup dialogs rendered beside the bulk fields modal.
@@ -35,6 +36,11 @@ export const BulkFieldsNestedModals = ({
   lookupInitial,
   onCloseLookup,
   onLookupSave,
+  combinedOpen = false,
+  combinedInitial = null,
+  combinedPartChoices = [],
+  onCloseCombined,
+  onCombinedSave,
 }) => (
   <>
     {canImportShared && (
@@ -72,5 +78,12 @@ export const BulkFieldsNestedModals = ({
       onSave={onSummarySave}
     />
     <LookupColumnModal open={lookupOpen} initial={lookupInitial} onClose={onCloseLookup} onSave={onLookupSave} />
+    <CombinedColumnModal
+      open={combinedOpen}
+      initial={combinedInitial}
+      partChoices={combinedPartChoices}
+      onClose={onCloseCombined}
+      onSave={onCombinedSave}
+    />
   </>
 );
