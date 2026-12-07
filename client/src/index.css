@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` follows the app theme (DashboardLayout sets `.dark` + data-theme on <html>), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *));
+
 /*
  * Fonts. Three roles:
  *   --font-body     Inter (everything by default: forms, tables, popups, dropdowns)

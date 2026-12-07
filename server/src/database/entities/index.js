@@ -30,6 +30,7 @@ import { LegalDocumentSchema } from './LegalDocument.js';
 import { AuditLogSchema } from './AuditLog.js';
 import { ConfigDropdownListSchema } from './ConfigDropdownList.js';
 import { FeedbackSchema } from './Feedback.js';
+import { CommunicationTemplateSchema } from './CommunicationTemplate.js';
 
 export const entities = [
   UserSchema,
@@ -64,6 +65,7 @@ export const entities = [
   AuditLogSchema,
   ConfigDropdownListSchema,
   FeedbackSchema,
+  CommunicationTemplateSchema,
 ];
 
 export { User } from './User.js';
@@ -97,3 +99,4 @@ export { LegalDocument } from './LegalDocument.js';
 export { AuditLog } from './AuditLog.js';
 export { ConfigDropdownList } from './ConfigDropdownList.js';
 export { Feedback } from './Feedback.js';
+export { CommunicationTemplate } from './CommunicationTemplate.js';

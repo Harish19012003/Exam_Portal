@@ -306,6 +306,13 @@ const DashboardLayoutInner = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // The full-screen template windows have their own light/dark switch; keep this state in step with it.
+  useEffect(() => {
+    const onThemeChanged = (e) => setIsDarkMode(e.detail === 'dark');
+    window.addEventListener('theme-changed', onThemeChanged);
+    return () => window.removeEventListener('theme-changed', onThemeChanged);
+  }, []);
+
   // Handle dark mode toggle (data-theme for app CSS + .dark for Tailwind dark: variants)
   useEffect(() => {
     if (isDarkMode) {
