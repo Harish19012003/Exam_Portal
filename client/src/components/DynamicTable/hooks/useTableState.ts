@@ -96,6 +96,31 @@ export function useTableState(
   const [rows, setRows] = useState<DataRow[]>(() =>
     sanitizeRows((shareState ? getSharedRows() : null) ?? initialRows),
   );
+
+  // Cell values whose save has not finished yet. The parent's rows can briefly lag behind (a
+  // refresh or another cell's response may arrive first), so these are re-applied on every sync
+  // until the save settles. Keyed rowId → colKey → { value, seq }.
+  const inFlightRef = useRef<Map<string, Map<string, { value: unknown; seq: number }>>>(new Map());
+  const inFlightSeqRef = useRef(0);
+  // Cell edits of the row being edited that have not been sent yet. They are saved together as
+  // ONE request when the user leaves the row (Enter, clicking another row, or clicking away).
+  const cellBatchRef = useRef<{ rowId: string; values: Record<string, unknown>; row: DataRow } | null>(null);
+  const applyInFlight = useCallback((source: DataRow[]): DataRow[] => {
+    const map = inFlightRef.current;
+    const batch = cellBatchRef.current;
+    if (!map.size && !batch) return source;
+    return source.map((row) => {
+      const pending = map.get(row.rowId);
+      const batched = batch && batch.rowId === row.rowId ? batch.values : null;
+      if ((!pending || !pending.size) && !batched) return row;
+      const values = { ...row.values };
+      pending?.forEach((entry, key) => {
+        values[key] = entry.value;
+      });
+      if (batched) Object.assign(values, batched);
+      return { ...row, values };
+    });
+  }, []);
   // Starting layout: the saved layout, plus this browser's draft when it is still based on it.
   // Computed once; later schema changes recompute below.
   const [seeds] = useState(() => {
@@ -274,19 +299,20 @@ export function useTableState(
       skipInitialPropSync.current = false;
       return;
     }
-    setRows(sanitizeRows(initialRows));
+    setRows(sanitizeRows(applyInFlight(initialRows)));
     // initialRows intentionally omitted — row data syncs in the effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialColumns, tableId, defaultDensity]);
 
-  // Keep local rows in sync with parent (server / React Query cache). No local overlay.
+  // Keep local rows in sync with parent (server / React Query cache). Saves still in flight are
+  // re-applied on top, so a lagging parent snapshot cannot blank a cell the user just edited.
   useEffect(() => {
     if (skipInitialRowsSync.current) {
       skipInitialRowsSync.current = false;
       return;
     }
-    setRows(sanitizeRows(initialRows));
-  }, [initialRows]);
+    setRows(sanitizeRows(applyInFlight(initialRows)));
+  }, [initialRows, applyInFlight]);
 
   // Soft-sync accent + date×shift template metadata without fighting interactive resize.
   useEffect(() => {
@@ -471,8 +497,96 @@ export function useTableState(
   const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Wraps the parent's save so the values stay visible until it settles (see inFlightRef above).
+  const trackedRowUpdate = useCallback(
+    (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => {
+      if (!onRowUpdate) return undefined;
+      const seq = ++inFlightSeqRef.current;
+      let rowMap = inFlightRef.current.get(rowId);
+      if (!rowMap) {
+        rowMap = new Map();
+        inFlightRef.current.set(rowId, rowMap);
+      }
+      Object.entries(updatedValues).forEach(([key, value]) => {
+        rowMap!.set(key, { value, seq });
+      });
+      const release = () => {
+        const map = inFlightRef.current.get(rowId);
+        if (!map) return;
+        // Only drop a key if no newer save for the same cell has started since.
+        Object.keys(updatedValues).forEach((key) => {
+          if (map.get(key)?.seq === seq) map.delete(key);
+        });
+        if (!map.size) inFlightRef.current.delete(rowId);
+      };
+      let result: Promise<void> | void;
+      try {
+        result = onRowUpdate(rowId, updatedValues, row);
+      } catch (err) {
+        release();
+        throw err;
+      }
+      return Promise.resolve(result).then(
+        () => release(),
+        (err) => {
+          release();
+          throw err;
+        },
+      );
+    },
+    [onRowUpdate],
+  );
+
+  // Latest parent save, read through a ref so the batch helpers below stay stable.
+  const trackedRowUpdateRef = useRef(trackedRowUpdate);
+  trackedRowUpdateRef.current = trackedRowUpdate;
+
+  /** Send the batched cell edits of one row as a single save. */
+  const flushCellBatch = useCallback(() => {
+    const batch = cellBatchRef.current;
+    if (!batch) return;
+    cellBatchRef.current = null;
+    void trackedRowUpdateRef.current(batch.rowId, batch.values, batch.row);
+  }, []);
+
+  /** Add one finished cell edit to the row's batch (flushes a batch from another row first). */
+  const queueCellEdit = useCallback(
+    (rowId: string, values: Record<string, unknown>, row: DataRow) => {
+      if (cellBatchRef.current && cellBatchRef.current.rowId !== rowId) flushCellBatch();
+      const current = cellBatchRef.current;
+      cellBatchRef.current = {
+        rowId,
+        values: { ...(current?.values || {}), ...values },
+        row,
+      };
+    },
+    [flushCellBatch],
+  );
+
+  // The batch stays open while the user moves between cells of the same row (Tab). It is sent
+  // once the editor is no longer on that row (Enter, click elsewhere, or Escape).
+  useEffect(() => {
+    const batch = cellBatchRef.current;
+    if (!batch) return;
+    if (editingCell?.rowId === batch.rowId) return;
+    flushCellBatch();
+  }, [editingCell, flushCellBatch]);
+
+  // Never lose a batch on page close or unmount.
+  useEffect(() => {
+    const onLeave = () => flushCellBatch();
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      window.removeEventListener('beforeunload', onLeave);
+      flushCellBatch();
+    };
+  }, [flushCellBatch]);
+
   // Coalesce rapid inline edits into one PATCH per row.
-  const { queueSave, flushRow, flushAll, cancelRow } = useDebouncedRowSave(onRowUpdate, 450);
+  const { queueSave, flushRow, flushAll, cancelRow } = useDebouncedRowSave(
+    onRowUpdate ? trackedRowUpdate : undefined,
+    450,
+  );
 
   const {
     handleSort,
@@ -518,7 +632,7 @@ export function useTableState(
     setShowBulkUpdate,
     deleteTimerRef,
     editTimerRef,
-    onRowUpdate,
+    onRowUpdate: onRowUpdate ? trackedRowUpdate : undefined,
     onRowDelete,
     onDeleteRowRequest,
     onBulkUpdate,
@@ -526,6 +640,7 @@ export function useTableState(
     flushRow,
     flushAll,
     cancelRow,
+    queueCellEdit,
   });
 
   // ── Column management ──────────────────────────────────────────────────────

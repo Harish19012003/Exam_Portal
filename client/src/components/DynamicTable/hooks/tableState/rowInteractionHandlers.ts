@@ -40,6 +40,8 @@ export type RowInteractionDeps = {
   flushRow: (rowId: string) => void;
   flushAll: () => void;
   cancelRow: (rowId: string) => void;
+  /** Adds a finished cell edit to the row's batch; the batch is saved as one request later. */
+  queueCellEdit: (rowId: string, values: Record<string, unknown>, row: DataRow) => void;
 };
 
 export function useRowInteractionHandlers(deps: RowInteractionDeps) {
@@ -74,6 +76,7 @@ export function useRowInteractionHandlers(deps: RowInteractionDeps) {
     flushRow,
     flushAll,
     cancelRow,
+    queueCellEdit,
   } = deps;
 
   const resetPage = useCallback(() => setPage(1), [setPage]);
@@ -156,41 +159,34 @@ export function useRowInteractionHandlers(deps: RowInteractionDeps) {
   // ── Inline edit ────────────────────────────────────────────────────────────
   // Double-click cell edits PATCH immediately — people move cell-to-cell fast;
   // debounce was dropping clears/picks before the request left the browser.
+  // The updated row is computed here, not inside the setRows callback: React may run that
+  // callback later, which left `updated` empty and silently dropped the save.
   const handleCellSave = useCallback((rowId: string, colKey: string, newValue: unknown) => {
-    let updated: DataRow | undefined;
-    setRows((prev) => {
-      const next = prev.map((r) =>
-        r.rowId === rowId ? applyAssigneePaint(r, colKey, newValue, columns) : r,
-      );
-      updated = next.find((r) => r.rowId === rowId);
-      return next;
-    });
+    const base = rows.find((r) => r.rowId === rowId);
+    const updated = base ? applyAssigneePaint(base, colKey, newValue, columns) : undefined;
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? applyAssigneePaint(r, colKey, newValue, columns) : r)),
+    );
     setEditingCell(null);
     if (!updated || !onRowUpdate) return;
     cancelRow(rowId);
-    void onRowUpdate(rowId, { [colKey]: newValue }, updated);
-  }, [cancelRow, columns, onRowUpdate]);
+    // Batched: this edit is saved together with the other cells of the row (see useTableState).
+    queueCellEdit(rowId, { [colKey]: newValue }, updated);
+  }, [rows, cancelRow, columns, onRowUpdate, queueCellEdit]);
 
   /** One local paint + one immediate onRowUpdate for multi-cell patches (lookup group fill). */
   const handleCellsSave = useCallback((rowId: string, updates: Record<string, unknown>) => {
     if (!updates || Object.keys(updates).length === 0) return;
-    let updated: DataRow | undefined;
-    setRows((prev) => {
-      const next = prev.map((r) => {
-        if (r.rowId !== rowId) return r;
-        return Object.entries(updates).reduce(
-          (acc, [key, val]) => applyAssigneePaint(acc, key, val, columns),
-          r,
-        );
-      });
-      updated = next.find((r) => r.rowId === rowId);
-      return next;
-    });
+    const paint = (r: DataRow) =>
+      Object.entries(updates).reduce((acc, [key, val]) => applyAssigneePaint(acc, key, val, columns), r);
+    const base = rows.find((r) => r.rowId === rowId);
+    const updated = base ? paint(base) : undefined;
+    setRows((prev) => prev.map((r) => (r.rowId === rowId ? paint(r) : r)));
     setEditingCell(null);
     if (!updated || !onRowUpdate) return;
     cancelRow(rowId);
     void onRowUpdate(rowId, updates, updated);
-  }, [cancelRow, columns, onRowUpdate]);
+  }, [rows, cancelRow, columns, onRowUpdate]);
 
   const handleRowDraftChange = useCallback((rowId: string, colKey: string, newValue: unknown) => {
     setRowDrafts(prev => ({
