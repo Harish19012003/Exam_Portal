@@ -373,11 +373,11 @@ function TableDataRowComponent({
 
         const highlightBg = isHiding
           ? isDarkMode
-            ? 'bg-red-900/30 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.2)]'
+            ? 'bg-red-900/25 text-transparent !border-transparent'
             : 'bg-red-50 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.1)]'
           : isHighlighted
             ? isDarkMode
-              ? 'bg-[#13C296]/20 shadow-[inset_0_0_15px_rgba(19,194,150,0.2)] transition-all duration-300'
+              ? 'bg-[#13C296]/12 transition-all duration-300'
               : 'bg-[#13C296]/10 shadow-[inset_0_0_15px_rgba(19,194,150,0.2)] transition-all duration-300'
             : 'transition-[background-color,box-shadow,color] duration-300';
 
@@ -390,7 +390,7 @@ function TableDataRowComponent({
         const readonlyBg =
           isReadonlyCol && !isSelected && !isHighlighted && !isHiding
             ? isDarkMode
-              ? '#323846'
+              ? '#0f172a'
               : '#eceef2'
             : undefined;
         const accentHex = /^#[0-9a-f]{6}$/i.test(String(col.accentColor || ''))
@@ -463,7 +463,9 @@ function TableDataRowComponent({
             aria-readonly={!canEdit}
           >
             <div
-              className="flex items-center outline-none relative min-h-0 overflow-hidden"
+              className={`flex items-center outline-none relative min-h-0 overflow-hidden ${
+                formatCss.color || accentHex ? '' : isDarkMode ? 'text-[var(--text-table,#8b939e)]' : ''
+              }`}
               style={{
                 height: Math.max(24, rowHeight - 1),
                 minHeight: Math.max(24, rowHeight - 1),

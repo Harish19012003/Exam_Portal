@@ -32,7 +32,6 @@ import {
   Users,
   Menu,
   ChevronLeft,
-  ChevronDown,
   Crown,
   LogOut,
   ChevronRight,
@@ -47,8 +46,12 @@ import {
   Settings2,
   Zap,
   MapPin,
+  Map,
+  MapPinned,
   BookUser,
   ClipboardList,
+  Minus,
+  Plus,
   CalendarClock,
   PhoneCall,
   UsersRound,
@@ -57,7 +60,8 @@ import {
 import { ExamSwitcher } from './ExamSwitcher';
 import { HelpModal } from '../components/HelpModal/HelpModal';
 import { FeedbackModal } from '../components/Feedback/FeedbackModal';
-import { optimizedLogoUrl } from '../utils/brandingImage';
+import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
+import { useLocalBranding } from '../hooks/useLocalBranding';
 import {
   DEFAULT_DEVICE_MASTER_VIEW,
   DEVICE_MASTER_VIEWS,
@@ -74,8 +78,8 @@ const EXAM_SUB_ITEMS = [
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
   { tab: 'exam-day', label: 'Exam Day', icon: CalendarClock },
+  { tab: 'map-view', label: 'Map view', icon: Map },
 ];
-
 /** Param + Center-CSR stay pinned; remaining tabs sit under collapsible Reports. */
 const DM_PINNED_TABS = ['devices', 'center-csr-matching'];
 const DM_PINNED_VIEWS = DM_PINNED_TABS
@@ -85,7 +89,7 @@ const DM_REPORT_VIEWS = DEVICE_MASTER_VIEWS.filter((v) => !DM_PINNED_TABS.includ
 const DM_REPORTS_OPEN_KEY = 'xs:dmReportsOpen';
 
 // Top-level pages whose inner tab/section is restored when re-opened from the sidebar.
-const REMEMBERED_PATHS = ['/settings', '/vendors', '/consignees', '/device-master', '/seq-view', '/tables'];
+const REMEMBERED_PATHS = ['/settings', '/vendors', '/consignees', '/device-master', '/seq-view', '/locations', '/tables'];
 const DEFAULT_DEVICE_MASTER_PATH = deviceMasterPath(DEFAULT_DEVICE_MASTER_VIEW);
 
 const NAV_ITEMS = [
@@ -131,6 +135,13 @@ const NAV_ITEMS = [
     label: 'SeqView',
     icon: ShieldCheck,
     activeIcon: ShieldCheck,
+  },
+  {
+    to: '/locations',
+    page: 'locations',
+    label: 'Location DB',
+    icon: MapPinned,
+    activeIcon: MapPinned,
   },
   {
     to: '/tables',
@@ -322,6 +333,7 @@ const DashboardLayoutInner = () => {
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
       localStorage.removeItem('sessionActive');
+      localStorage.removeItem('accessCache');
       clearAccessCache();
       navigate('/login');
     }
@@ -357,6 +369,9 @@ const DashboardLayoutInner = () => {
     }
     if (path === '/seq-view') {
       return { label: 'SeqView', icon: ShieldCheck };
+    }
+    if (path === '/locations') {
+      return { label: 'Location DB', icon: MapPinned };
     }
     if (path === '/dashboard/users' || path === '/users') {
       return { label: 'Settings / Users & Roles', icon: Users };
@@ -404,6 +419,8 @@ const DashboardLayoutInner = () => {
   // sections are still clickable. Shares the exams-list query key, so no extra request.
   // Platform-wide settings (portal name, maintenance banner). Cached, so no refetch per page.
   const { settings: platform } = usePlatformSettings();
+  const localBranding = useLocalBranding(platform.logo_url, platform.favicon_url);
+  const sidebarLogoSrc = preferBrandingUrl(localBranding.logo, platform.logo_url, optimizedLogoUrl);
   const [helpOpen, setHelpOpen] = useState(false);
   const [reportKind, setReportKind] = useState(null); // 'bug' | 'feature' | null
   // Tab title + favicon come from DocumentBranding (works on login too).
@@ -438,9 +455,9 @@ const DashboardLayoutInner = () => {
       <aside className={`xs-sidebar ${sidebarExpanded ? 'expanded' : ''} ${mobileOpen ? 'open' : ''}`}>
 
         <div className="xs-logo">
-          <div className={`xs-logo-icon ${platform.logo_url ? 'has-image' : ''}`}>
-            {platform.logo_url ? (
-              <img src={optimizedLogoUrl(platform.logo_url)} alt="" />
+          <div className={`xs-logo-icon ${sidebarLogoSrc ? 'has-image' : ''}`}>
+            {sidebarLogoSrc ? (
+              <img src={sidebarLogoSrc} alt="" />
             ) : (
               <LayoutGrid size={20} strokeWidth={2.5} />
             )}
@@ -530,12 +547,21 @@ const DashboardLayoutInner = () => {
                         >
                           <ClipboardList className="xs-nav-icon" size={16} strokeWidth={2} />
                           <span className="xs-label">Reports</span>
-                          <ChevronDown
-                            className="xs-subnav-chevron"
-                            size={14}
-                            strokeWidth={2.5}
-                            aria-hidden="true"
-                          />
+                          {dmReportsOpen || dmOnReportTab ? (
+                            <Minus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Plus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          )}
                         </button>
                         {(dmReportsOpen || dmOnReportTab) && (
                           <div

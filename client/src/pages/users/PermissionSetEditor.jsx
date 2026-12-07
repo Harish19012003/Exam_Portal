@@ -8,6 +8,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   ListOrdered,
+  MapPinned,
   Pencil,
   Plus,
   Settings,
@@ -70,6 +71,14 @@ const AREAS = [
     description: 'SeqView records synced from the external API.',
     icon: ListOrdered,
     tables: [{ id: 'seq_views', label: 'SeqView records' }],
+  },
+  {
+    id: 'locations',
+    page: 'locations',
+    label: 'Location DB',
+    description: 'Center location master records.',
+    icon: MapPinned,
+    tables: [{ id: 'locations', label: 'Locations' }],
   },
 ];
 
@@ -204,14 +213,16 @@ const loadCatalog = () => {
       safe(apiClient.get('/vendors/config')),
       safe(apiClient.get('/consignees/config')),
       safe(apiClient.get('/seq-views/config')),
+      safe(apiClient.get('/locations/config')),
       safe(apiClient.get('/devices/config')),
       safe(apiClient.get('/center-csr-matching/config')),
-    ]).then(([exams, presets, vendors, consignees, seqViews, devices, centerCsr]) => ({
+    ]).then(([exams, presets, vendors, consignees, seqViews, locations, devices, centerCsr]) => ({
       exams: toColumns(exams?.fields),
       exam_rows: uniqueByKey((Array.isArray(presets) ? presets : []).flatMap((p) => toColumns(p.fields))),
       vendors: toColumns(vendors?.fields),
       consignees: toColumns(consignees?.fields),
       seq_views: toColumns(seqViews?.fields),
+      locations: toColumns(locations?.fields),
       devices: toColumns(devices?.fields),
       center_csr_matching: toColumns(centerCsr?.fields),
     }));
@@ -233,6 +244,7 @@ const SYSTEM_RULE_FIELDS = {
   devices: [{ key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Device ID', options: [] }],
   center_csr_matching: [{ key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Row ID', options: [] }],
   seq_views: [{ key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Record ID', options: [] }],
+  locations: [{ key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Location ID', options: [] }],
 };
 
 /* ── Helpers ───────────────────────────────────────────────────────────────────────── */

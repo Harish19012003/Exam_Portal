@@ -1,0 +1,5054 @@
+/* Restored continued field-builder/bulk styles (collapsed after bad split) */
+/* ── Field builder ────────────────────────────────────────────────────────── */
+
+.exams-field-builder {
+  max-width: min(100%, 420px);
+}
+
+.exams-drawer-header-compact {
+  padding: 12px 14px;
+  align-items: flex-start;
+}
+
+.exams-field-header-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.exams-field-header-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+  font-weight: 500;
+}
+
+.exams-drawer-close.compact {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 6px;
+}
+
+.exams-drawer-footer-compact {
+  padding: 10px 14px;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-direction: row;
+}
+
+.exams-field-list-body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.exams-fields-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.exams-field-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-card, #ffffff);
+}
+
+[data-theme='dark'] .exams-field-section-bar {
+  background: var(--bg-card, #111827);
+}
+
+.exams-text-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  color: var(--primary-color, #5c43fa);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 5px;
+}
+
+.exams-text-add-btn:hover {
+  background: rgba(92, 67, 250, 0.08);
+}
+
+.exams-text-add-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .exams-text-add-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+}
+
+.exams-type-picker {
+  padding: 0 10px 14px;
+}
+
+.exams-type-picker.with-fields {
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  margin-top: 2px;
+  padding-top: 2px;
+}
+
+.exams-type-picker .exams-field-section-bar {
+  padding-left: 4px;
+  padding-right: 4px;
+  position: static;
+}
+
+.exams-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.exams-type-tile {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary, #030712);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  min-width: 0;
+}
+
+.exams-type-tile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exams-type-tile svg {
+  color: var(--primary-color, #5c43fa);
+  flex-shrink: 0;
+}
+
+.exams-type-tile:hover {
+  border-color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.06);
+}
+
+[data-theme='dark'] .exams-type-tile {
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-field-list-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 0 10px;
+  min-height: 36px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-input, #f9fafb);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.exams-field-list-search:focus-within {
+  border-color: var(--primary-color, #5c43fa);
+  box-shadow: 0 0 0 3px rgba(92, 67, 250, 0.12);
+  background: var(--bg-card, #ffffff);
+}
+
+.exams-field-list-search>svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary, #9ca3af);
+}
+
+.exams-field-list-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #030712);
+  min-height: 44px;
+}
+
+.exams-field-list-search input::placeholder {
+  color: var(--text-tertiary, #9ca3af);
+  font-weight: 500;
+}
+
+.exams-field-list-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.exams-field-list-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary, #9ca3af);
+  cursor: pointer;
+}
+
+.exams-field-list-search-clear:hover {
+  background: rgba(92, 67, 250, 0.08);
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-field-list-empty {
+  margin: 0;
+  padding: 16px 14px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  text-align: center;
+}
+
+[data-theme='dark'] .exams-field-list-search {
+  background: rgba(3, 7, 18, 0.45);
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .exams-field-list-search:focus-within {
+  background: var(--bg-card, #111827);
+}
+
+[data-theme='dark'] .exams-field-list-search input {
+  color: var(--text-primary, #f3f4f6);
+}
+
+.exams-field-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+
+.exams-field-drag-handle:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.exams-field-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px 2px 2px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.exams-field-row:last-child {
+  border-bottom: none;
+}
+
+.exams-field-row:hover {
+  background: rgba(92, 67, 250, 0.04);
+}
+
+.exams-field-row.is-dragging {
+  opacity: 0.45;
+}
+
+.exams-field-row.is-drag-over {
+  box-shadow: inset 0 2px 0 0 var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.06);
+}
+
+[data-theme='dark'] .exams-field-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme='dark'] .exams-field-row.is-drag-over {
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.exams-field-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  min-width: 36px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary, #9ca3af);
+  cursor: grab;
+  touch-action: none;
+}
+
+.exams-field-drag-handle:active {
+  cursor: grabbing;
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-field-drag-handle:hover,
+.exams-field-row:hover .exams-field-drag-handle {
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.08);
+}
+
+.exams-field-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 8px 4px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  border-radius: 6px;
+}
+
+.exams-field-icon-wrap {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: rgba(92, 67, 250, 0.1);
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-field-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.exams-field-row-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #030712);
+  word-break: break-word;
+  line-height: 1.25;
+}
+
+.exams-field-imported-badge,
+
+.exams-field-imported-abbr,
+
+
+
+
+
+
+
+
+/* Exam Day — Center list import column checklist (Bulk add). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+.exams-bulk-examday-banner.is-collapsed .exams-bulk-examday-ready,
+
+
+
+
+
+
+
+
+
+/* Compact Exam Day import checklist: one card = shift matrix | per-day list */
+.exams-edc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.exams-edc-day {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 14px 8px;
+  /* Divider: left edge when side by side, clipped by the card when wrapped */
+  box-shadow: -1px 0 0 var(--border-color, #e5e7eb);
+  box-sizing: border-box;
+}
+
+.exams-edc-section {
+  padding: 2px 0 6px;
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-edc-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exams-edc-day-list .exams-edc-cell {
+  gap: 8px;
+}
+
+.exams-edc-day-list .exams-edc-cell-label {
+  min-width: 84px;
+  color: var(--text-primary, #030712);
+}
+
+.exams-edc-cell {
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.exams-edc-day-list .exams-edc-cell {
+  gap: 8px;
+}
+
+.exams-edc-day-list .exams-edc-cell-label {
+  min-width: 84px;
+}
+
+.exams-edc-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  font-size: 0.72rem;
+  color: var(--text-primary, #030712);
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: help;
+}
+
+.exams-edc-cell code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+  color: var(--text-secondary, #4b5563);
+}
+
+.exams-edc-cell>svg {
+  flex: 0 0 auto;
+}
+
+.exams-edc-cell.is-present {
+  border-color: color-mix(in srgb, #13c296 40%, transparent);
+}
+
+.exams-edc-cell.is-present>svg {
+  color: #0f766e;
+}
+
+.exams-edc-cell.is-missing {
+  border-color: color-mix(in srgb, #b45309 30%, transparent);
+}
+
+.exams-edc-cell.is-missing>svg {
+  color: #b45309;
+}
+
+.exams-edc-cell.is-optional {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.exams-edc-cell.is-optional>svg {
+  color: var(--text-secondary, #9ca3af);
+}
+
+.exams-edc-cell-label {
+  font-weight: 600;
+}
+
+.exams-edc-opt {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-edc-table-wrap {
+  flex: 0 0 auto;
+  /* Divider below the table when the day list wraps underneath (clipped otherwise) */
+  box-shadow: 0 1px 0 var(--border-color, #e5e7eb);
+  max-width: 100%;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+
+.exams-edc-table {
+  border-collapse: collapse;
+  font-size: 0.72rem;
+}
+
+.exams-edc-table th,
+.exams-edc-table td {
+  padding: 3px 16px 3px 0;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color, #e5e7eb) 70%, transparent);
+}
+
+.exams-edc-table th:first-child {
+  padding-left: 12px;
+  padding-right: 20px;
+}
+
+.exams-edc-table tr> :last-child {
+  padding-right: 14px;
+}
+
+.exams-edc-table tbody tr:last-child th,
+.exams-edc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.exams-edc-table tbody tr:hover {
+  background: color-mix(in srgb, #0f766e 4%, transparent);
+}
+
+.exams-edc-table thead th {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-secondary, #f9fafb);
+}
+
+.exams-edc-table tbody th {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text-primary, #030712);
+}
+
+.exams-edc-shift {
+  display: inline-block;
+  min-width: 44px;
+}
+
+.exams-edc-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-secondary, #f3f4f6);
+  color: var(--text-secondary, #6b7280);
+  font-size: 0.64rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+.exams-edc-progress.is-partial {
+  background: color-mix(in srgb, #b45309 12%, transparent);
+  color: #b45309;
+}
+
+.exams-edc-progress.is-done {
+  background: color-mix(in srgb, #13c296 16%, transparent);
+  color: #0f766e;
+}
+
+
+/* Plain cells inside the matrix: missing = quiet, present = green pill */
+.exams-edc-cell.is-plain {
+  min-height: 22px;
+  padding: 1px 8px 1px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 1;
+}
+
+.exams-edc-cell.is-plain code {
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 0.7rem;
+}
+
+.exams-edc-cell.is-plain.is-missing>svg,
+.exams-edc-cell.is-plain.is-optional>svg {
+  color: var(--text-secondary, #9ca3af);
+  opacity: 0.7;
+}
+
+.exams-edc-cell.is-plain.is-missing code {
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-edc-cell.is-plain.is-present {
+  background: color-mix(in srgb, #13c296 12%, transparent);
+}
+
+.exams-edc-cell.is-plain.is-present>svg {
+  color: #0f766e;
+}
+
+.exams-edc-cell.is-plain.is-present code {
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.exams-edc-table thead th:not(:first-child) {
+  min-width: 96px;
+}
+
+.exams-edc-empty {
+  color: var(--text-secondary, #9ca3af);
+}
+
+
+
+
+
+
+.exams-bulk-unique-role.is-sum,
+
+
+
+.exams-field-row-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exams-list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: clamp(32px, 8vw, 56px) 16px;
+  border: 1px dashed var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-secondary, #6b7280);
+  text-align: center;
+}
+
+.exams-list-empty p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, #030712);
+}
+
+[data-theme='dark'] .exams-list-empty {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exams-list-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-card, #ffffff);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+[data-theme='dark'] .exams-list-item {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-list-item-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exams-list-item-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary, #030712);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exams-list-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exams-list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-primary, #f9fafb);
+  border: 1px solid var(--border-color, #e5e7eb);
+  font-size: 11.5px;
+  color: var(--text-primary, #030712);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exams-list-chip-label {
+  color: var(--text-secondary, #6b7280);
+  font-weight: 550;
+}
+
+.exams-list-chip-label::after {
+  content: ':';
+}
+
+.exams-list-item-time {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-list-item .exams-icon-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.exams-create-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 40px 16px;
+  color: var(--text-primary, #030712);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.exams-create-empty p {
+  margin: 0;
+}
+
+.exams-create-empty-hint {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: var(--text-secondary, #6b7280) !important;
+  max-width: 320px;
+}
+
+.exams-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.exams-options-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Sequence field settings — matches exams-form-group inputs */
+.exams-sequence-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-secondary, #f9fafb);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+[data-theme='dark'] .exams-sequence-block {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.exams-sequence-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.exams-sequence-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, #9ca3af);
+}
+
+.exams-sequence-preview-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: clamp(1rem, 2.5vw, 1.15rem);
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  letter-spacing: 0.02em;
+  word-break: break-all;
+}
+
+.exams-sequence-preview-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-sequence-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.exams-sequence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .exams-sequence-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .exams-sequence-block {
+    padding: 10px;
+  }
+
+  .exams-sequence-actions .exams-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+.exams-source-toggle {
+  display: inline-flex;
+  width: 100%;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-primary, #f9fafb);
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .exams-source-toggle {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.exams-source-btn {
+  flex: 1;
+  min-height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exams-source-btn.active {
+  background: var(--primary-color, #5c43fa);
+  color: #ffffff;
+}
+
+.exams-config-empty-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary, #6b7280);
+  line-height: 1.45;
+}
+
+.exams-config-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.exams-options-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.exams-option-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, #4b5563);
+  background: var(--bg-primary, #f3f4f6);
+  border: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .exams-option-chip {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+
+.exams-field-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-primary, #f3f4f6);
+}
+
+[data-theme='dark'] .exams-field-row-actions {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+
+@media (max-width: 768px) {
+  .exams-drawer {
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .exams-drawer-header,
+  .exams-drawer-body,
+  .exams-drawer-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .exams-drawer-footer,
+  .exams-drawer-footer-compact {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .exams-drawer-footer .exams-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .exams-btn.compact,
+  .exams-icon-btn,
+  .exams-drawer-close.compact {
+    min-height: 44px;
+  }
+
+  .exams-icon-btn,
+  .exams-drawer-close.compact {
+    width: 44px;
+    min-width: 44px;
+  }
+
+  .exams-field-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .exams-type-tile {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .exams-header-bar {
+    gap: 8px;
+  }
+}
+
+/* Fields drawer: bulk add */
+.exams-field-section-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.exams-field-builder textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-input, var(--bg-card, #fff));
+  color: var(--text-primary, #030712);
+  font: inherit;
+  resize: vertical;
+}
+
+.exams-bulk-item.has-error .exams-field-row-label,
+.exams-bulk-item.has-error .exams-field-row-meta {
+  color: #dc2626;
+}
+
+/* ── Bulk add fields modal ───────────────────────────────────────── */
+.exams-bulk-overlay {
+  position: fixed;
+  inset: 0;
+  /* Above field-builder drawer (1000) so background edit icons never paint through. */
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 7, 18, 0.55);
+  box-sizing: border-box;
+  isolation: isolate;
+}
+
+.exams-bulk-modal {
+  display: flex;
+  flex-direction: column;
+  width: 1100px;
+  max-width: 92vw;
+  max-height: 90vh;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #030712);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(3, 7, 18, 0.35);
+  box-sizing: border-box;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+[data-theme='dark'] .exams-bulk-modal {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-bulk-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-bulk-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.exams-bulk-sub {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #6b7280);
+  overflow-wrap: anywhere;
+}
+
+.exams-bulk-sub strong {
+  color: var(--text-primary, #0f172a);
+  font-weight: 650;
+}
+
+.exams-bulk-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  padding: 0.55rem clamp(12px, 2vw, 18px);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  background: rgba(92, 67, 250, 0.07);
+  min-width: 0;
+}
+
+.exams-bulk-context-label {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6d28d9;
+}
+
+.exams-bulk-context-path {
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  overflow-wrap: anywhere;
+}
+
+.exams-bulk-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px 10px;
+}
+
+.exams-bulk-table {
+  width: max(100%, 1550px);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.exams-bulk-phone-validation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.exams-bulk-validation-cell input[type='text'] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+}
+
+.exams-bulk-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 5px 5px;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-card, #ffffff);
+}
+
+[data-theme='dark'] .exams-bulk-table th {
+  background: var(--bg-card, #111827);
+}
+
+.exams-bulk-table td {
+  padding: 3px 4px;
+  vertical-align: top;
+}
+
+.exams-bulk-table .col-num {
+  width: 118px;
+  min-width: 118px;
+  padding-top: 8px;
+  color: var(--text-secondary, #6b7280);
+  font-size: 0.75rem;
+}
+
+.exams-bulk-table .col-req {
+  width: 72px;
+  text-align: center;
+}
+
+.exams-bulk-table .col-act {
+  width: 44px;
+}
+
+.exams-bulk-table input[type='text'],
+.exams-bulk-table select {
+  width: 100%;
+  min-height: 34px;
+  height: 34px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-primary, #030712);
+  background: var(--bg-card, #ffffff);
+  border: 1px solid #e5e7eb;
+  border-radius: 7px;
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .exams-bulk-table input[type='text'],
+[data-theme='dark'] .exams-bulk-table select {
+  color: var(--text-primary, #f3f4f6);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-bulk-table input:focus,
+.exams-bulk-table select:focus {
+  outline: none;
+  border-color: var(--primary-color, #5c43fa);
+  box-shadow: none;
+}
+
+.exams-bulk-table input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.exams-bulk-table input.invalid {
+  border-color: #dc2626;
+}
+
+.exams-bulk-table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin-top: 10px;
+}
+
+.exams-bulk-err {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: #dc2626;
+}
+
+.exams-bulk-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.exams-bulk-remove:hover {
+  color: #dc2626;
+  border-color: var(--border-color, #e5e7eb);
+}
+
+.exams-bulk-add-row {
+  margin-top: 8px;
+}
+
+.exams-bulk-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-bulk-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exams-bulk-footer .exams-btn {
+  min-height: 34px;
+  height: 34px;
+  padding: 6px 12px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.exams-bulk-footer .exams-btn.secondary {
+  border: 1px solid var(--border-color, #e5e7eb);
+  color: var(--text-secondary, #4b5563);
+  background: #ffffff;
+}
+
+.exams-bulk-status {
+  font-size: 0.78rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-bulk-status.has-error {
+  color: #dc2626;
+}
+
+.exams-bulk-status-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 0;
+}
+
+@media (max-width: 768px) {
+
+  .exams-bulk-footer-actions,
+  .exams-bulk-footer-actions .exams-btn {
+    width: 100%;
+  }
+
+  .exams-bulk-footer-actions .exams-btn {
+    min-height: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+}
+
+/* Phones: each row becomes a stacked card instead of a wide table */
+@media (max-width: 480px) {
+  .exams-bulk-overlay {
+    padding: 8px;
+  }
+
+  .exams-bulk-table,
+  .exams-bulk-table tbody,
+  .exams-bulk-table tr,
+  .exams-bulk-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .exams-bulk-table thead {
+    display: none;
+  }
+
+  .exams-bulk-table tr {
+    margin-bottom: 12px;
+    padding: 10px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    box-sizing: border-box;
+  }
+
+  .exams-bulk-table tr.has-error {
+    border-color: #dc2626;
+  }
+
+  .exams-bulk-table td {
+    padding: 4px 0;
+  }
+
+  .exams-bulk-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-secondary, #6b7280);
+  }
+
+  .exams-bulk-table .col-act::before {
+    content: none;
+  }
+
+  .exams-bulk-table .col-act {
+    text-align: right;
+  }
+
+  .exams-bulk-table .col-num {
+    padding-top: 0;
+  }
+
+  .exams-bulk-table input[type='text'],
+  .exams-bulk-table select,
+  .exams-bulk-remove {
+    min-height: 44px;
+  }
+
+  .exams-bulk-remove {
+    width: 44px;
+  }
+}
+
+/* Bulk modal: toolbar, notice, row status */
+.exams-bulk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 6px clamp(12px, 2vw, 18px);
+  font-size: 0.8rem;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-primary, #f9fafb);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+[data-theme='dark'] .exams-bulk-toolbar {
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom-color: var(--border-color, #1f2937);
+}
+
+.exams-bulk-tip {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+.exams-bulk-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Bulk fields: search / filter */
+.exams-bulk-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 220px;
+  min-width: min(180px, 100%);
+  max-width: min(280px, 100%);
+  min-height: 32px;
+  height: 32px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 7px;
+  background: var(--bg-card, #fff);
+  color: var(--text-secondary, #6b7280);
+  box-sizing: border-box;
+}
+
+.exams-bulk-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary, #030712);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.exams-bulk-search input::placeholder {
+  color: var(--text-secondary, #9ca3af);
+  font-weight: 400;
+}
+
+.exams-bulk-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.exams-bulk-search-clear:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-primary, #030712);
+}
+
+.exams-bulk-empty-search td {
+  padding: 28px 16px !important;
+  text-align: center;
+  color: var(--text-secondary, #6b7280);
+  font-size: 0.875rem;
+}
+
+.exams-bulk-headrow .exams-bulk-search {
+  order: -1;
+  margin-right: auto;
+}
+
+[data-theme='dark'] .exams-bulk-search {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .exams-bulk-search-clear:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 768px) {
+  .exams-bulk-search {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .exams-bulk-search-clear {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.exams-bulk-notice {
+  padding: 8px clamp(12px, 2vw, 18px);
+  font-size: 0.8rem;
+  color: #166534;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.exams-bulk-rownum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.exams-bulk-rownum .is-ok {
+  color: #16a34a;
+}
+
+.exams-bulk-rownum .is-bad {
+  color: #dc2626;
+}
+
+.exams-bulk-table .col-act {
+  white-space: nowrap;
+}
+
+.exams-bulk-table tbody tr:focus-within td {
+  background: rgba(92, 67, 250, 0.04);
+}
+
+.exams-bulk-table input[data-col='key'] {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 480px) {
+  .exams-bulk-tip {
+    display: none;
+  }
+}
+
+/* Bulk modal: fixed column widths, horizontal scroll, pinned action column */
+.exams-bulk-body {
+  overscroll-behavior: contain;
+}
+
+
+.exams-bulk-table th.col-act,
+.exams-bulk-table td.col-act {
+  position: sticky;
+  right: 0;
+  /* Above left pinned columns so Delete / Duplicate stay clickable while scrolling sideways. */
+  background: var(--bg-card, #ffffff);
+  box-shadow: -8px 0 8px -8px rgba(3, 7, 18, 0.18);
+}
+
+.exams-bulk-table th.col-act {
+  z-index: 6;
+}
+
+.exams-bulk-table td.col-act {
+  z-index: 5;
+}
+
+[data-theme='dark'] .exams-bulk-table th.col-act,
+[data-theme='dark'] .exams-bulk-table td.col-act {
+  background: var(--bg-card, #111827);
+  box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.6);
+}
+
+.exams-bulk-table tbody tr:hover td.col-act,
+.exams-bulk-table tbody tr:focus-within td.col-act {
+  background: var(--bg-card, #ffffff);
+}
+
+[data-theme='dark'] .exams-bulk-table tbody tr:hover td.col-act,
+[data-theme='dark'] .exams-bulk-table tbody tr:focus-within td.col-act {
+  background: var(--bg-card, #111827);
+}
+
+@media (max-width: 480px) {
+  .exams-bulk-table {
+    min-width: 0;
+  }
+
+  .exams-bulk-table colgroup {
+    display: none;
+  }
+
+  .exams-bulk-table td.col-act {
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+}
+
+.exams-bulk-body {
+  padding-right: 0;
+  /* No top padding: a sticky header sticks below it, letting rows show above the header. */
+  padding-top: 0;
+  background: var(--bg-card, #ffffff);
+}
+
+[data-theme='dark'] .exams-bulk-body {
+  background: var(--bg-card, #111827);
+}
+
+.exams-bulk-table td.col-act {
+  text-align: center;
+  padding-right: 8px;
+}
+
+@media (max-width: 480px) {
+  .exams-bulk-body {
+    padding-right: clamp(10px, 2vw, 16px);
+  }
+
+  .exams-bulk-table {
+    width: 100%;
+  }
+}
+
+/* Bulk modal: pinned (frozen) columns — tables only, phones use stacked cards */
+@media (min-width: 481px) {
+
+  .exams-bulk-table th.is-pinned,
+  .exams-bulk-table td.is-pinned {
+    position: sticky;
+    background: var(--bg-card, #ffffff);
+  }
+
+  /* Keep below right action column (z-index 5/6) so actions are never covered. */
+  .exams-bulk-table td.is-pinned {
+    z-index: 2;
+  }
+
+  .exams-bulk-table th.is-pinned {
+    z-index: 4;
+  }
+
+  .exams-bulk-table th.is-pinned.col-act {
+    z-index: 6;
+  }
+
+  .exams-bulk-table td.is-pinned.col-act {
+    z-index: 5;
+  }
+
+  .exams-bulk-table th.pin-edge,
+  .exams-bulk-table td.pin-edge {
+    box-shadow: 8px 0 8px -8px rgba(3, 7, 18, 0.18);
+  }
+
+  [data-theme='dark'] .exams-bulk-table th.is-pinned,
+  [data-theme='dark'] .exams-bulk-table td.is-pinned {
+    background: var(--bg-card, #111827);
+  }
+}
+
+/* Pin buttons appear on header hover/focus; the active one stays visible. Touch has no hover. */
+.exams-bulk-pin-btn {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.exams-bulk-table th:hover .exams-bulk-pin-btn,
+.exams-bulk-pin-btn:focus-visible,
+.exams-bulk-pin-btn.is-open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .exams-bulk-pin-btn {
+    opacity: 0.6;
+  }
+}
+
+/* Bulk modal: type help panel */
+.exams-bulk-th-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exams-bulk-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.exams-bulk-info-btn:hover,
+.exams-bulk-info-btn.is-open {
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.1);
+}
+
+.exams-bulk-tooltip {
+  position: fixed;
+  z-index: 1300;
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(3, 7, 18, 0.25);
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .exams-bulk-tooltip {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-bulk-tooltip strong {
+  color: var(--text-primary, #030712);
+}
+
+[data-theme='dark'] .exams-bulk-tooltip strong {
+  color: var(--text-primary, #f3f4f6);
+}
+
+.exams-bulk-tooltip p {
+  margin: 4px 0 8px;
+}
+
+.exams-bulk-tooltip ul {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exams-bulk-tooltip li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exams-bulk-type-name {
+  font-weight: 600;
+  color: var(--text-primary, #030712);
+}
+
+[data-theme='dark'] .exams-bulk-type-name {
+  color: var(--text-primary, #f3f4f6);
+}
+
+.exams-bulk-type-words {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+}
+
+.exams-bulk-typeinfo-foot {
+  margin-bottom: 0 !important;
+}
+
+/* Shared SearchableSelect inside the bulk grid (menu is portaled to <body>) */
+.exams-bulk-table .exams-form-group.exams-bulk-select {
+  margin: 0;
+}
+
+.exams-bulk-table .exams-bulk-select .exams-search-select-trigger {
+  min-height: 34px;
+  height: 34px;
+  padding: 5px 8px;
+  font-size: 0.8125rem;
+  border-radius: 7px;
+}
+
+.exams-search-select-portal {
+  position: fixed;
+  /* Above Bulk Import (10000), Import-fields (1500), and Bulk add (1300). */
+  z-index: 11000;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.exams-search-select-portal .exams-search-select-menu {
+  position: static;
+  max-height: inherit;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media (max-width: 480px) {
+  .exams-bulk-table .exams-bulk-select .exams-search-select-trigger {
+    min-height: 44px;
+  }
+}
+
+/* Bulk modal: Options cell adapts to its source (typed / Config list / table column) */
+.exams-bulk-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.exams-bulk-hint {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* Field builder: columns that become Linked value fields */
+.exams-fill-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.exams-fill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 4px 12px;
+}
+
+.exams-fill-grid .exams-check-row {
+  min-height: 36px;
+}
+
+/* Bulk modal: tabs */
+.exams-bulk-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-bulk-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+
+.exams-bulk-tab.active {
+  color: var(--primary-color, #5c43fa);
+  border-bottom-color: var(--primary-color, #5c43fa);
+}
+
+.exams-bulk-tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.14);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.exams-bulk-tab.active .exams-bulk-tab-count {
+  background: rgba(92, 67, 250, 0.14);
+}
+
+.exams-bulk-tab-warn {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+}
+
+/* Bulk modal: Date shifts template */
+.exams-bulk-date-shifts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: min(420px, 55vh);
+}
+
+.exams-date-shifts-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: clamp(12px, 2vw, 18px);
+  align-items: start;
+  min-width: 0;
+}
+
+.exams-date-shifts-panel,
+.exams-date-shifts-preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 16px);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 14px;
+  background: var(--bg-secondary, #fff);
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-panel {
+  border-left: 3px solid var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-preview-panel {
+  background: var(--bg-primary, #f8fafc);
+}
+
+[data-theme='dark'] .exams-date-shifts-panel,
+[data-theme='dark'] .exams-date-shifts-preview-panel {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-date-shifts-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 2px;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.exams-date-shifts-flow span:nth-child(odd) {
+  color: var(--text-secondary, #64748b);
+}
+
+.exams-date-shifts-px {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-secondary, #fff);
+  box-sizing: border-box;
+  margin-left: auto;
+}
+
+.exams-date-shifts-px.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.exams-date-shifts-px input {
+  width: 3.25rem;
+  min-width: 3.25rem;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  text-align: right;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #111827);
+  outline: none;
+  -moz-appearance: textfield;
+}
+
+.exams-date-shifts-px input::-webkit-outer-spin-button,
+.exams-date-shifts-px input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.exams-date-shifts-px-unit {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #94a3b8);
+}
+
+[data-theme='dark'] .exams-date-shifts-px {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.exams-date-shifts-step-head .exams-date-shifts-px {
+  margin-left: 0;
+}
+
+@media (max-width: 480px) {
+
+  .exams-date-shifts-px,
+  .exams-date-shifts-px input {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
+.exams-date-shifts-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-primary, #f8fafc);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.exams-date-shifts-step.is-on {
+  border-color: rgba(92, 67, 250, 0.4);
+  background: rgba(92, 67, 250, 0.05);
+}
+
+.exams-date-shifts-step.is-core {
+  border-color: rgba(92, 67, 250, 0.22);
+  background: var(--bg-secondary, #fff);
+  box-shadow: inset 0 0 0 1px rgba(92, 67, 250, 0.04);
+}
+
+[data-theme='dark'] .exams-date-shifts-step {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+[data-theme='dark'] .exams-date-shifts-step.is-core {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.exams-date-shifts-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.exams-date-shifts-step-head .exams-date-shifts-option-toggle {
+  flex: 0 1 auto;
+}
+
+.exams-date-shifts-step-head .exams-date-shifts-panel-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.exams-date-shifts-step-head .exams-btn {
+  margin-left: auto;
+}
+
+.exams-date-shifts-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.12);
+}
+
+.exams-date-shifts-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-primary, #111827);
+}
+
+.exams-date-shifts-panel-title .exams-bulk-info-btn {
+  flex: 0 0 auto;
+}
+
+.exams-date-shifts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exams-date-shifts-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-primary, #f9fafb);
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-row .exams-date-shifts-px {
+  margin-left: 0;
+}
+
+.exams-date-shifts-max-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-secondary, #fff);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.exams-date-shifts-max-toggle input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--primary-color, #5c43fa);
+  cursor: pointer;
+}
+
+.exams-date-shifts-max-toggle.is-on {
+  border-color: rgba(92, 67, 250, 0.35);
+  background: rgba(92, 67, 250, 0.08);
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-max-toggle:hover {
+  border-color: var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-max-toggle input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--primary-color, #5c43fa);
+  outline-offset: 2px;
+}
+
+[data-theme='dark'] .exams-date-shifts-max-toggle {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .exams-date-shifts-max-toggle.is-on {
+  background: rgba(92, 67, 250, 0.16);
+}
+
+[data-theme='dark'] .exams-date-shifts-row {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.exams-date-shifts-sheet-table th.exams-date-shifts-lead-group {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+  background: rgba(15, 118, 110, 0.06);
+}
+
+.exams-date-shifts-sheet-table th.exams-date-shifts-shift-max,
+.exams-date-shifts-sheet-table td.exams-date-shifts-shift-max {
+  min-width: 88px;
+  font-weight: 700;
+  background: rgba(15, 118, 110, 0.1);
+}
+
+.exams-date-shifts-num {
+  flex: 0 0 22px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary, #6b7280);
+  text-align: center;
+}
+
+.exams-date-shifts-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-primary, #111827);
+  background: var(--bg-secondary, #fff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-input:focus {
+  outline: none;
+  border-color: var(--primary-color, #5c43fa);
+  box-shadow: 0 0 0 3px rgba(92, 67, 250, 0.12);
+}
+
+[data-theme='dark'] .exams-date-shifts-input {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-date-shifts-grip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 34px;
+  min-width: 24px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #9ca3af);
+  cursor: grab;
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-grip:hover,
+.exams-date-shifts-grip:focus-visible {
+  background: var(--bg-secondary, #f3f4f6);
+  color: var(--primary-color, #5c43fa);
+  outline: 0;
+}
+
+.exams-date-shifts-grip:active {
+  cursor: grabbing;
+}
+
+.exams-date-shifts-row.is-dragging {
+  opacity: 0.45;
+}
+
+.exams-date-shifts-row.is-drag-over {
+  box-shadow: inset 0 2px 0 var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-sheet-table th.exams-date-shifts-all-day,
+.exams-date-shifts-sheet-table td.exams-date-shifts-all-day {
+  min-width: 96px;
+  font-weight: 700;
+  vertical-align: middle;
+  background: rgba(92, 67, 250, 0.12);
+}
+
+.exams-date-shifts-option-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--text-primary, #111827);
+}
+
+.exams-date-shifts-option-toggle input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1.5px solid var(--border-color, #cbd5e1);
+  border-radius: 5px;
+  background: var(--bg-card, #fff) center / 12px 12px no-repeat;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.exams-date-shifts-option-toggle:hover input[type='checkbox'] {
+  border-color: var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-option-toggle input[type='checkbox']:checked {
+  border-color: var(--primary-color, #5c43fa);
+  background-color: var(--primary-color, #5c43fa);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E");
+}
+
+.exams-date-shifts-option-toggle input[type='checkbox']:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(92, 67, 250, 0.22);
+}
+
+[data-theme='dark'] .exams-date-shifts-option-toggle input[type='checkbox']:not(:checked) {
+  background-color: transparent;
+  border-color: #4b5563;
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-option-toggle input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.exams-date-shifts-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exams-date-shifts-option-toggle strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.exams-date-shifts-option-hint {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-date-shifts-step .exams-date-shifts-type-seg {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.exams-date-shifts-type-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.exams-date-shifts-color-inline {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 4px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--bg-secondary, #fff);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+}
+
+.exams-date-shifts-color-inline.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.exams-date-shifts-color-well {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  /* Empty = checker. Filled color comes from inline background (no pattern). */
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #d1d5db 25%, transparent 25%),
+    linear-gradient(-45deg, #d1d5db 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d1d5db 75%),
+    linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+  overflow: hidden;
+  cursor: pointer;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.exams-date-shifts-color-well.is-filled {
+  background-image: none;
+}
+
+.exams-date-shifts-color-well input[type='color'] {
+  position: absolute;
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.exams-date-shifts-color-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.exams-date-shifts-color-dot {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.1);
+}
+
+.exams-date-shifts-color-dot.is-active {
+  border-color: #111827;
+  box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.28);
+}
+
+.exams-date-shifts-color-clear {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.exams-date-shifts-color-clear:hover {
+  color: var(--text-primary, #111827);
+  background: rgba(148, 163, 184, 0.16);
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-color-inline {
+    height: 40px;
+    padding: 0 8px;
+  }
+
+  .exams-date-shifts-color-well,
+  .exams-date-shifts-color-clear {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+  }
+
+  .exams-date-shifts-color-dot {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    min-height: 18px;
+  }
+}
+
+.exams-date-shifts-type-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  min-width: 0;
+  background: var(--bg-secondary, #fff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-type-seg.is-disabled {
+  opacity: 0.45;
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-type-seg {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exams-date-shifts-input {
+    min-height: 44px;
+  }
+
+  .exams-date-shifts-type-btn {
+    min-height: 40px;
+  }
+}
+
+[data-theme='dark'] .exams-date-shifts-type-seg {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+.exams-date-shifts-type-btn {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.exams-date-shifts-type-btn:hover:not(:disabled) {
+  color: var(--text-primary, #111827);
+  background: rgba(100, 116, 139, 0.1);
+}
+
+.exams-date-shifts-type-btn:disabled {
+  cursor: not-allowed;
+}
+
+.exams-date-shifts-type-btn.is-active {
+  color: #fff;
+  background: var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-custom-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text-primary, #111827);
+  background: var(--bg-secondary, #fff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-custom-input:focus {
+  outline: none;
+  border-color: var(--primary-color, #5c43fa);
+  box-shadow: 0 0 0 3px rgba(92, 67, 250, 0.12);
+}
+
+[data-theme='dark'] .exams-date-shifts-custom-input {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+@media (max-width: 480px) {
+
+  .exams-date-shifts-type-btn,
+  .exams-date-shifts-custom-input {
+    min-height: 44px;
+  }
+}
+
+.exams-date-shifts-sheet {
+  min-width: 0;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-secondary, #fff);
+  overflow: hidden;
+}
+
+[data-theme='dark'] .exams-date-shifts-sheet {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.exams-date-shifts-sheet-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.exams-date-shifts-sheet-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.exams-date-shifts-sheet-table th,
+.exams-date-shifts-sheet-table td {
+  min-width: 84px;
+  max-width: 140px;
+  padding: 8px 10px;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  text-align: center;
+  border: 1px solid var(--border-color, #e5e7eb);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.exams-date-shifts-sheet-table thead tr:first-child th {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary, #111827);
+  background: rgba(92, 67, 250, 0.1);
+}
+
+.exams-date-shifts-sheet-table thead tr:last-child th {
+  font-weight: 600;
+  color: var(--text-secondary, #4b5563);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.exams-date-shifts-sheet-table th.is-max,
+.exams-date-shifts-sheet-table td.is-max {
+  /* Same purple as shift columns — Max all day / Max Day N are part of the format. */
+  background: rgba(92, 67, 250, 0.1);
+}
+
+.exams-date-shifts-sheet-table th.is-empty,
+.exams-date-shifts-sheet-table td.is-empty {
+  color: var(--text-secondary, #9ca3af);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.exams-date-shifts-sheet-table td {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #111827);
+  background: var(--bg-secondary, #fff);
+}
+
+[data-theme='dark'] .exams-date-shifts-sheet-table td {
+  background: transparent;
+}
+
+@media (max-width: 1024px) {
+  .exams-date-shifts-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-row {
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  .exams-date-shifts-input {
+    flex: 1 1 calc(100% - 40px);
+    min-height: 44px;
+  }
+
+  .exams-date-shifts-grip {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .exams-date-shifts-max-toggle {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .exams-date-shifts-max-toggle input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+  }
+
+  .exams-date-shifts-option,
+  .exams-date-shifts-panel-head .exams-btn {
+    min-height: 44px;
+  }
+}
+
+/* Bulk modal: dependencies manager */
+.exams-bulk-deps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.exams-bulk-deps-intro {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-bulk-deps-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exams-bulk-deps-group-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-bulk-deps-group-hint {
+  margin: -2px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-bulk-deps-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-bulk-deps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.exams-dep-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-left: 2px solid var(--primary-color, #5c43fa);
+  border-radius: 10px;
+  background: var(--bg-card, #ffffff);
+}
+
+.exams-dep-card.is-phone-match {
+  border-left-color: #ea580c;
+  background: color-mix(in srgb, #ea580c 4%, var(--bg-card, #ffffff));
+}
+
+.exams-dep-head-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.exams-dep-mode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(234, 88, 12, 0.12);
+  color: #c2410c;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.exams-dep-mode.is-pick {
+  background: rgba(92, 67, 250, 0.1);
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-dep-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-dep-hint.is-warn {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(234, 88, 12, 0.08);
+  color: #9a3412;
+}
+
+.exams-dep-warn {
+  border-left-color: #dc2626;
+}
+
+.exams-dep-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.exams-dep-source {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(92, 67, 250, 0.1);
+  color: var(--primary-color, #5c43fa);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.exams-dep-sub {
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-dep-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.exams-dep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary, #4b5563);
+  background: transparent;
+  border: 1px dashed var(--border-color, #d1d5db);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.exams-dep-chip:hover {
+  border-color: var(--primary-color, #5c43fa);
+  color: var(--text-primary, #111827);
+}
+
+.exams-dep-chip.on {
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.1);
+  border: 1px solid rgba(92, 67, 250, 0.35);
+}
+
+.exams-dep-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exams-dep-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-dep-item-map {
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-primary, #f9fafb);
+}
+
+.exams-dep-item-map .exams-dep-target {
+  flex: 1 1 150px;
+  min-width: min(100%, 150px);
+  max-width: 220px;
+}
+
+.exams-dep-item-map.is-existing .exams-dep-target {
+  flex: 1 1 220px;
+  max-width: none;
+}
+
+.exams-dep-item-map .exams-search-select-trigger,
+.exams-dep-item input {
+  min-height: 30px;
+  height: 30px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  border-radius: 6px;
+  background: var(--bg-card, #ffffff);
+}
+
+.exams-dep-item input {
+  flex: 1 1 120px;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text-primary, #030712);
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-dep-item input.invalid {
+  border-color: #dc2626;
+}
+
+.exams-dep-col {
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-dep-item-stack>* {
+  flex: 1 1 140px;
+}
+
+.exams-dep-item-stack .exams-bulk-remove {
+  flex: 0 0 auto;
+}
+
+.exams-dep-orphan-name {
+  font-weight: 600;
+  color: var(--text-primary, #030712);
+}
+
+@media (max-width: 480px) {
+  .exams-dep-chip {
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  .exams-dep-item-map .exams-search-select-trigger,
+  .exams-dep-item input {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
+/* Bulk modal: read-only chips in the Fields grid for linked rows */
+button.exams-bulk-static-chip {
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  button.exams-bulk-static-chip {
+    min-height: 44px;
+  }
+}
+
+.exams-bulk-static-chip,
+.exams-bulk-dep-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 0.82rem;
+  border-radius: 6px;
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.08);
+  border: 1px solid transparent;
+}
+
+.exams-bulk-dep-link {
+  width: 100%;
+  cursor: pointer;
+}
+
+.exams-bulk-dep-link.invalid,
+.exams-bulk-static-chip.invalid {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+/* Searchable select: group headings (e.g. a table name above its columns) */
+.exams-search-select-group {
+  padding: 8px 8px 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-search-select-option.is-grouped {
+  padding-left: 18px;
+}
+
+/* Bulk modal: tabs and the row actions share one row */
+.exams-bulk-headrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-bulk-headrow .exams-bulk-tabs {
+  border-bottom: 0;
+  flex: 0 0 auto;
+  padding-left: 8px;
+}
+
+.exams-bulk-headrow .exams-bulk-toolbar {
+  flex: 1 1 auto;
+  align-self: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px 10px;
+  padding: 4px 12px 4px 0;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.exams-bulk-headrow .exams-bulk-tip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.exams-bulk-headrow .exams-bulk-tip-text {
+  display: none;
+}
+
+.exams-bulk-headrow .exams-bulk-toolbar-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.exams-bulk-headrow .exams-text-add-btn {
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .exams-bulk-headrow .exams-bulk-tip {
+    display: inline-flex;
+  }
+
+  .exams-bulk-headrow .exams-bulk-toolbar {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    padding: 6px clamp(12px, 2vw, 18px);
+    border-top: 1px solid var(--border-color, #e5e7eb);
+  }
+
+  .exams-bulk-headrow .exams-bulk-toolbar-actions {
+    flex-wrap: wrap;
+  }
+}
+
+/* Bulk grid: drag handle for reordering rows */
+.exams-bulk-table .col-num {
+  white-space: nowrap;
+}
+
+.exams-bulk-table th:nth-child(2),
+.exams-bulk-table td[data-label='Label'] {
+  min-width: 240px;
+  width: 240px;
+}
+
+.exams-bulk-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #9ca3af);
+  vertical-align: middle;
+  cursor: grab;
+}
+
+.exams-bulk-grip:hover,
+.exams-bulk-grip:focus-visible {
+  background: var(--bg-secondary, #f3f4f6);
+  color: var(--primary-color, #5c43fa);
+  outline: 0;
+}
+
+.exams-bulk-grip:active {
+  cursor: grabbing;
+}
+
+.exams-bulk-rownum {
+  vertical-align: middle;
+}
+
+.exams-bulk-table tr.is-dragging {
+  opacity: 0.45;
+}
+
+.exams-bulk-table tr.is-drag-over td {
+  box-shadow: inset 0 2px 0 var(--primary-color, #5c43fa);
+}
+
+@media (max-width: 768px) {
+  .exams-bulk-grip {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Bulk grid, desktop/tablet: denser rows, spreadsheet-style cells (boxes appear on hover/focus) */
+@media (min-width: 481px) {
+  .exams-bulk-table th {
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    font-size: 0.7rem;
+    letter-spacing: 0.06em;
+  }
+
+  .exams-bulk-table td {
+    padding: 2px 4px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-color, #eef0f3);
+  }
+
+  .exams-bulk-table td:not(.col-num):not(.col-act) {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .exams-bulk-table input[type='text'],
+  .exams-bulk-table select {
+    min-height: 34px;
+    padding: 4px 8px;
+    border-color: transparent;
+    background-color: transparent;
+    border-radius: 6px;
+    transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .exams-bulk-table tbody tr:hover input[type='text'],
+  .exams-bulk-table tbody tr:hover select {
+    border-color: var(--border-color, #e5e7eb);
+  }
+
+  .exams-bulk-table input[type='text']:hover,
+  .exams-bulk-table select:hover {
+    background-color: var(--bg-primary, #f9fafb);
+  }
+
+  .exams-bulk-table input[type='text']:focus,
+  .exams-bulk-table select:focus {
+    background-color: var(--bg-card, #fff);
+    border-color: var(--primary-color, #5c43fa);
+  }
+
+  .exams-bulk-table input.invalid {
+    border-color: #dc2626;
+    background-color: rgba(220, 38, 38, 0.04);
+  }
+
+  .exams-bulk-table input:disabled {
+    background-color: transparent;
+    border-color: transparent;
+    opacity: 0.55;
+  }
+
+  /* No left padding on the scroller: pinned cells stick to its edge, so any gap would show scrolled content. */
+  .exams-bulk-body {
+    padding-left: 0;
+  }
+
+  .exams-bulk-table .col-num,
+  .exams-bulk-table th.col-num {
+    padding: 2px 6px 2px clamp(10px, 2vw, 16px);
+    width: 124px;
+    min-width: 124px;
+  }
+
+  .exams-bulk-table th.col-num {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .exams-bulk-table input[type='checkbox'] {
+    margin-top: 0;
+    vertical-align: middle;
+  }
+
+  .exams-bulk-table tbody tr:hover td {
+    background: rgba(92, 67, 250, 0.03);
+  }
+
+  .exams-bulk-table tbody tr:hover td.is-pinned {
+    background: var(--bg-card, #fff);
+  }
+
+  /* Row actions only on hover/focus so the grid stays quiet */
+  .exams-bulk-table td.col-act .exams-bulk-remove {
+    opacity: 0.35;
+    transition: opacity 0.12s ease;
+  }
+
+  .exams-bulk-table tbody tr:hover td.col-act .exams-bulk-remove,
+  .exams-bulk-table tbody tr:focus-within td.col-act .exams-bulk-remove {
+    opacity: 1;
+  }
+
+  .exams-bulk-grip {
+    opacity: 0.35;
+  }
+
+  .exams-bulk-table tbody tr:hover .exams-bulk-grip,
+  .exams-bulk-grip:focus-visible {
+    opacity: 1;
+  }
+
+  .exams-bulk-rownum {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+/* Bulk modal header: title and "Working on" on one row */
+.exams-bulk-header {
+  align-items: center;
+}
+
+.exams-bulk-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.exams-bulk-heading .exams-bulk-title {
+  flex-shrink: 0;
+}
+
+.exams-bulk-heading .exams-bulk-sub {
+  margin: 0;
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--border-color, #e5e7eb);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .exams-bulk-heading .exams-bulk-sub {
+    flex: 1 1 100%;
+    padding-left: 0;
+    border-left: 0;
+    white-space: normal;
+  }
+}
+
+/* Date shifts select modal (Center list) */
+.exams-date-shifts-select-modal {
+  max-width: min(640px, 96vw);
+}
+
+.exams-date-shifts-select-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* The table modal zeroes the body's side/top padding; this dialog has no sticky table. */
+  padding: clamp(14px, 2.5vw, 20px);
+}
+
+.exams-date-shifts-summary-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-date-shifts-format-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-primary, #f8fafc);
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-format-head {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.exams-date-shifts-format-bar .exams-date-shifts-summary-label {
+  white-space: nowrap;
+}
+
+.exams-date-shifts-format-bar .exams-date-shifts-preview-subs {
+  flex: 1 1 0;
+  min-width: min(100%, 200px);
+  gap: 4px;
+}
+
+.exams-date-shifts-format-bar .exams-date-shifts-preview-chip {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+}
+
+.exams-date-shifts-preview-chip--toggle {
+  gap: 4px;
+  border: 1px solid rgba(92, 67, 250, 0.28);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+
+.exams-date-shifts-preview-chip--toggle:hover {
+  border-color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.16);
+}
+
+.exams-date-shifts-preview-chip.is-hidden,
+.exams-date-shifts-preview-chip--toggle.is-hidden {
+  opacity: 0.55;
+  background: transparent;
+  border: 1px dashed var(--border-color, #d1d5db);
+  color: var(--text-secondary, #6b7280);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.exams-date-shifts-preview-chip--toggle.is-hidden:hover {
+  opacity: 0.9;
+  border-color: var(--primary-color, #5c43fa);
+  color: var(--text-primary, #111827);
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-preview-chip--toggle {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Compact header: title and subtitle share one row; the subtitle truncates instead of wrapping. */
+.exams-date-shifts-select-modal .exams-bulk-header {
+  align-items: center;
+  padding: 10px clamp(12px, 2vw, 16px);
+}
+
+.exams-date-shifts-select-modal .exams-bulk-heading {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.exams-date-shifts-select-modal .exams-bulk-title {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.exams-date-shifts-select-modal .exams-bulk-heading .exams-bulk-sub {
+  flex: 1 1 auto;
+  padding-left: 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exams-date-shifts-select-modal .exams-drawer-close {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-select-modal .exams-bulk-heading {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  .exams-date-shifts-select-modal .exams-bulk-heading .exams-bulk-sub {
+    flex: 1 1 100%;
+    padding-left: 0;
+    border-left: 0;
+    white-space: normal;
+  }
+}
+
+/* Long date lists scroll on their own instead of scrolling the whole dialog. */
+.exams-date-shifts-select-modal .exams-date-shifts-list {
+  max-height: min(280px, 36vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+.exams-date-shifts-select-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  color: var(--primary-color, #5c43fa);
+  background: rgba(92, 67, 250, 0.1);
+}
+
+.exams-date-shifts-select-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--border-color, #d1d5db);
+  border-radius: 12px;
+  color: var(--text-secondary, #6b7280);
+  font-size: 0.85rem;
+}
+
+.exams-date-shifts-select-empty strong {
+  color: var(--text-primary, #111827);
+  font-size: 0.92rem;
+}
+
+.exams-date-shifts-select-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.exams-date-shifts-select-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 280px;
+}
+
+.exams-date-shifts-select-picker input[type='date'] {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  font: inherit;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-secondary, #fff);
+  color: var(--text-primary, #111827);
+  box-sizing: border-box;
+}
+
+.exams-date-shifts-select-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-primary, #f8fafc);
+}
+
+.exams-date-shifts-preview-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(260px, 34vh);
+  overflow-y: auto;
+}
+
+.exams-date-shifts-preview-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg-secondary, #fff);
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+
+[data-theme='dark'] .exams-date-shifts-preview-group {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.exams-date-shifts-preview-group-title {
+  flex: 0 0 128px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary, #111827);
+}
+
+.exams-date-shifts-preview-group-remove {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.exams-date-shifts-preview-group .exams-date-shifts-preview-subs {
+  order: 0;
+}
+
+/* Editable date title: calendar icon + text box that looks like a field on hover/focus. */
+.exams-date-shifts-preview-group-edit {
+  display: inline-flex;
+  flex: 0 0 128px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 6px;
+  color: var(--text-secondary, #6b7280);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  background: var(--bg-primary, #f8fafc);
+  box-sizing: border-box;
+  cursor: text;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease;
+}
+
+.exams-date-shifts-preview-group-edit svg {
+  flex: 0 0 auto;
+}
+
+.exams-date-shifts-preview-group-edit input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary, #111827);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.exams-date-shifts-preview-group-edit:hover {
+  border-color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5c43fa);
+}
+
+.exams-date-shifts-preview-group-edit:focus-within {
+  border-color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5c43fa);
+  box-shadow: 0 0 0 3px rgba(92, 67, 250, 0.12);
+}
+
+@media (max-width: 480px) {
+  .exams-date-shifts-preview-group-edit {
+    flex: 1 1 calc(100% - 52px);
+    min-height: 44px;
+  }
+
+  .exams-date-shifts-preview-group-remove {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.exams-date-shifts-preview-group .exams-date-shifts-preview-subs {
+  flex: 1 1 200px;
+  gap: 4px;
+}
+
+.exams-date-shifts-preview-group .exams-date-shifts-preview-chip {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+}
+
+.exams-date-shifts-preview-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exams-date-shifts-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  border-radius: 8px;
+  background: rgba(92, 67, 250, 0.1);
+  color: var(--text-primary, #111827);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.exams-date-shifts-preview-chip.is-max {
+  background: rgba(92, 67, 250, 0.1);
+}
+
+@media (max-width: 480px) {
+
+  .exams-date-shifts-select-picker input[type='date'],
+  .exams-date-shifts-select-toolbar .exams-btn {
+    min-height: 44px;
+  }
+
+  .exams-date-shifts-select-picker {
+    max-width: none;
+  }
+}
+
+.exams-title {
+  font-family: var(--font-display);
+}
+
+/* Field builder: multi-select + bulk delete */
+.exams-field-select-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 6px 14px;
+  background: rgba(92, 67, 250, 0.06);
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.exams-field-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #111827);
+  cursor: pointer;
+}
+
+.exams-field-select-all input,
+.exams-field-row-check {
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 10px;
+  flex-shrink: 0;
+  accent-color: var(--primary-color, #5c43fa);
+  cursor: pointer;
+}
+
+.exams-field-select-all input {
+  margin: 0;
+}
+
+.exams-field-select-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.exams-field-select-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.exams-field-row.is-selected {
+  background: rgba(92, 67, 250, 0.08);
+}
+
+@media (max-width: 768px) {
+
+  .exams-field-select-all,
+  .exams-field-select-delete {
+    min-height: 44px;
+  }
+
+  .exams-field-row-check {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* ── Field builder · page variant (full-page editors, e.g. Settings → Field presets) ── */
+
+.exams-field-builder-host {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.exams-field-builder--page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--bg-card, #ffffff);
+}
+
+.exams-field-builder--page .exams-drawer-body,
+.exams-field-builder--page .exams-field-list-body {
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.exams-field-builder--page .exams-drawer-form>.exams-drawer-body {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.exams-drawer-footer--sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  justify-content: flex-end;
+  padding: 12px clamp(12px, 3vw, 24px);
+  box-shadow: 0 -6px 18px rgba(3, 7, 18, 0.06);
+}
+
+.exams-drawer-footer--sticky .exams-btn {
+  flex: 0 0 auto;
+  min-width: 120px;
+}
+
+[data-theme='dark'] .exams-drawer-footer--sticky {
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 768px) {
+  .exams-drawer-footer--sticky .exams-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* ── Field builder · page rail (Access-Rights style split: groups left, list right) ── */
+
+.efb-flow {
+  display: contents;
+}
+
+.exams-field-builder--page .efb-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+}
+
+.efb-rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #f9fafb);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.efb-rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.efb-rail-title {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.efb-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary, #030712);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  min-width: 0;
+}
+
+.efb-rail-item svg {
+  flex-shrink: 0;
+  color: var(--text-secondary, #6b7280);
+}
+
+.efb-rail-item:hover {
+  background: rgba(92, 67, 250, 0.06);
+}
+
+.efb-rail-item:focus-visible {
+  outline: 2px solid var(--primary-color, #5c43fa);
+  outline-offset: 1px;
+}
+
+.efb-rail-item.is-active {
+  background: rgba(92, 67, 250, 0.1);
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-rail-item.is-active svg {
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-rail-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.efb-rail-calling-rule {
+  padding: 0 4px 4px;
+}
+
+.efb-rail-calling-rule .exams-search-select {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.efb-rail-calling-rule .exams-search-select-trigger {
+  min-height: 44px;
+  width: 100%;
+}
+
+.efb-rail-count {
+  flex-shrink: 0;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  color: var(--text-secondary, #6b7280);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.efb-rail-item.is-active .efb-rail-count {
+  border-color: rgba(92, 67, 250, 0.3);
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-rail-alert {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.efb-detail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.efb-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.efb-group-hint {
+  margin: -4px 0 8px;
+  padding: 0 clamp(12px, 3vw, 24px);
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* "Used by" — which fields read from this one (linked fill, formula, same-as, combined). */
+.efb-used-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.efb-used-by-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary, #6b7280);
+  margin-right: 2px;
+}
+
+.efb-used-by-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #047857;
+  font-size: 11px;
+  font-weight: 600;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.efb-used-by-chip em {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.efb-used-by-chip.is-more {
+  background: transparent;
+}
+
+.exams-field-builder--page .exams-field-imported-badge {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid rgba(92, 67, 250, 0.22);
+}
+
+.exams-field-builder--page .exams-field-imported-abbr {
+  max-width: 4.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.exams-field-builder--page .exams-field-row {
+  gap: 4px;
+  padding: 4px 12px 4px 6px;
+  border-bottom-color: var(--border-color, #f3f4f6);
+}
+
+.exams-field-builder--page .exams-field-row-main {
+  gap: 10px;
+  padding: 6px 4px;
+}
+
+.exams-field-builder--page .exams-field-icon-wrap {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(92, 67, 250, 0.08);
+}
+
+.exams-field-builder--page .exams-field-row-label {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.exams-field-builder--page .exams-field-row-meta {
+  font-size: 0.6875rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+.exams-field-builder--page .exams-field-row-actions {
+  padding: 0;
+  background: transparent;
+  opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+
+.exams-field-builder--page .exams-field-row:hover .exams-field-row-actions,
+.exams-field-builder--page .exams-field-row:focus-within .exams-field-row-actions {
+  opacity: 1;
+}
+
+.exams-field-builder--page .exams-field-drag-handle {
+  width: 32px;
+  min-width: 32px;
+  height: 36px;
+  min-height: 36px;
+  color: var(--text-tertiary, #d1d5db);
+}
+
+.exams-field-builder--page .efb-used-by {
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.exams-field-builder--page .efb-used-by-label {
+  font-family: var(--font-display);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.exams-field-builder--page .efb-used-by-chip {
+  padding: 0 6px;
+  border-radius: 5px;
+  border-color: rgba(100, 116, 139, 0.2);
+  background: rgba(100, 116, 139, 0.06);
+  color: var(--text-secondary, #475569);
+  font-size: 0.625rem;
+  font-weight: 500;
+}
+
+.exams-field-builder--page .efb-rail-title {
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.exams-field-builder--page .efb-rail-item {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.exams-field-builder--page .efb-rail-count {
+  min-width: 24px;
+  padding: 1px 7px;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .exams-field-builder--page .exams-field-drag-handle {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .exams-field-builder--page .exams-field-row-actions {
+    opacity: 1;
+  }
+}
+
+[data-theme='dark'] .efb-rail {
+  background: rgba(255, 255, 255, 0.02);
+  border-right-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .efb-rail-item {
+  color: var(--text-primary, #f9fafb);
+}
+
+[data-theme='dark'] .efb-rail-item:hover {
+  background: rgba(139, 122, 255, 0.1);
+}
+
+[data-theme='dark'] .efb-rail-item.is-active {
+  background: rgba(139, 122, 255, 0.18);
+  color: #b4a8ff;
+}
+
+[data-theme='dark'] .efb-rail-item.is-active svg,
+[data-theme='dark'] .efb-rail-item.is-active .efb-rail-count {
+  color: #b4a8ff;
+}
+
+[data-theme='dark'] .efb-rail-count {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .efb-used-by-chip {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+@media (max-width: 1024px) {
+  .exams-field-builder--page .efb-split {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
+  }
+}
+
+/* Phones / small tablets: rail becomes a horizontally scrolling chip strip above the list. */
+@media (max-width: 768px) {
+  .exams-field-builder--page .efb-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .efb-rail {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    flex-direction: row;
+    gap: 6px;
+    max-height: none;
+    min-height: 0;
+    padding: 8px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-color, #e5e7eb);
+    background: var(--bg-card, #ffffff);
+    scrollbar-width: none;
+  }
+
+  .efb-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .efb-rail-section {
+    flex-direction: row;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .efb-rail-title {
+    display: none;
+  }
+
+  .efb-rail-item {
+    width: auto;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .efb-rail-label {
+    max-width: 180px;
+  }
+
+  [data-theme='dark'] .efb-rail {
+    background: var(--bg-card, #111827);
+  }
+}
+
+/* Page mode: title | search | actions on one aligned grid row. */
+.exams-field-builder--page .exams-field-section-bar {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(140px, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  flex-wrap: nowrap;
+  padding: 10px clamp(12px, 3vw, 20px);
+  border-bottom: 1px solid var(--border-color, #f3f4f6);
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: inherit;
+}
+
+.exams-field-builder--page .efb-group-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-primary, #111827);
+}
+
+.exams-field-list-search--inline {
+  width: 100%;
+  max-width: 420px;
+  margin: 0;
+  min-height: 34px;
+  height: 34px;
+  text-transform: none;
+  letter-spacing: normal;
+  justify-self: stretch;
+}
+
+.exams-field-list-search--inline input {
+  min-height: 32px;
+  padding: 4px 0;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: none;
+}
+
+.exams-field-builder--page .exams-field-section-actions {
+  flex-shrink: 0;
+  justify-self: end;
+  gap: 2px 6px;
+  flex-wrap: nowrap;
+}
+
+.exams-field-builder--page .exams-text-add-btn {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: 7px;
+}
+
+.exams-field-builder--page .efb-group-hint {
+  margin: 0;
+  padding: 8px clamp(12px, 3vw, 20px) 4px;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+/* Tablet: keep one row but let the search shrink first. */
+@media (max-width: 1024px) {
+  .exams-field-builder--page .exams-field-section-bar {
+    grid-template-columns: minmax(0, 0.9fr) minmax(120px, 1fr) auto;
+  }
+}
+
+/* Mobile: search drops to its own full-width row under the title + actions. */
+@media (max-width: 768px) {
+  .exams-field-builder--page .exams-field-section-bar {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .exams-field-list-search--inline {
+    order: 3;
+    flex: 1 1 100%;
+    max-width: none;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+  }
+
+  .exams-field-list-search--inline input {
+    min-height: 44px;
+  }
+
+  .exams-field-builder--page .exams-text-add-btn {
+    min-height: 44px;
+  }
+}
+
+/* Page mode: list fills free space down to Save; Save sits on the Support strip. */
+.exams-field-builder--page {
+  --efb-split-max: max(420px, calc(100dvh - 160px));
+}
+
+.exams-field-builder--page .efb-split {
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: var(--efb-split-max);
+  height: var(--efb-split-max);
+  max-height: var(--efb-split-max);
+  overflow: hidden;
+}
+
+.exams-field-builder--page .efb-rail {
+  position: static;
+  align-self: stretch;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.exams-field-builder--page .efb-detail {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.exams-field-builder--page .exams-drawer-footer--sticky {
+  flex-shrink: 0;
+}
+
+/* Phones: rail is a chip strip, so let the page scroll naturally instead. */
+@media (max-width: 768px) {
+  .exams-field-builder--page .efb-split,
+  .exams-field-builder--page .efb-detail {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .exams-field-builder--page .efb-rail {
+    position: sticky;
+    height: auto;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+}
+
+/* Rail action (e.g. "+ Import from preset") — dashed, accent text, sits under its section. */
+.efb-rail-action {
+  margin-top: 4px;
+  border: 1px dashed rgba(92, 67, 250, 0.35);
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-rail-action svg {
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-rail-action:hover,
+.efb-rail-action.is-open {
+  border-style: solid;
+  background: rgba(92, 67, 250, 0.06);
+}
+
+.efb-rail-import {
+  position: relative;
+  margin-top: 4px;
+}
+
+.efb-rail-import .efb-rail-action {
+  margin-top: 0;
+  width: 100%;
+}
+
+.efb-rail-import-menu {
+  position: fixed;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-card, #ffffff);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+  box-sizing: border-box;
+}
+
+.efb-rail-import-hint {
+  padding: 4px 8px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+}
+
+.efb-rail-import-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary, #030712);
+  cursor: pointer;
+}
+
+.efb-rail-import-option:hover,
+.efb-rail-import-option:focus-visible {
+  background: rgba(92, 67, 250, 0.08);
+  outline: none;
+}
+
+.efb-rail-import-name {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.efb-rail-import-meta {
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary, #6b7280);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.efb-rail-import-count {
+  font-weight: 400;
+  color: var(--text-secondary, #9ca3af);
+}
+
+[data-theme='dark'] .efb-rail-action,
+[data-theme='dark'] .efb-rail-action svg {
+  color: #b4a8ff;
+  border-color: rgba(139, 122, 255, 0.4);
+}
+
+[data-theme='dark'] .efb-rail-import-menu {
+  background: #111827;
+  border-color: #1f2937;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='dark'] .efb-rail-import-option:hover,
+[data-theme='dark'] .efb-rail-import-option:focus-visible {
+  background: rgba(139, 122, 255, 0.14);
+}
+
+@media (max-width: 768px) {
+  .efb-rail-action {
+    margin-top: 0;
+  }
+}
+
+/* ── Page mode: field editor opens inline, right under the row being edited ─────── */
+.exams-field-row.is-editing {
+  background: rgba(92, 67, 250, 0.06);
+  box-shadow: inset 3px 0 0 var(--primary-color, #5c43fa);
+}
+
+.efb-inline-editor {
+  list-style: none;
+  margin: 4px clamp(8px, 2vw, 16px) 12px;
+  border: 1px solid rgba(92, 67, 250, 0.3);
+  border-radius: 12px;
+  background: var(--bg-card, #ffffff);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  animation: efbInlineIn 0.18s ease-out;
+}
+
+.efb-inline-editor--new {
+  margin-top: 12px;
+}
+
+@keyframes efbInlineIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.efb-inline-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  background: rgba(92, 67, 250, 0.05);
+  font-size: 12.5px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.efb-inline-editor-head svg {
+  color: var(--primary-color, #5c43fa);
+}
+
+.efb-inline-editor-head strong {
+  color: var(--text-primary, #030712);
+}
+
+/* Page mode: edit / create field in a centered modal (not inline under the row). */
+.efb-field-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 7, 18, 0.55);
+  box-sizing: border-box;
+}
+
+.efb-field-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 92vw);
+  max-height: 90vh;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #1e2022);
+  border: 1px solid var(--border-color, #e6e8eb);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(3, 7, 18, 0.28);
+  box-sizing: border-box;
+  overflow: hidden;
+  /* Platform Settings → selected heading font */
+  font-family: var(--font-display);
+}
+
+[data-theme='dark'] .efb-field-modal {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #1f2937);
+}
+
+.efb-field-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 8px;
+  border-bottom: 0;
+  background: var(--bg-card, #ffffff);
+  flex-shrink: 0;
+}
+
+.efb-field-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary, #111827);
+}
+
+.efb-field-modal-title svg {
+  flex-shrink: 0;
+  color: var(--primary-color, #5f6af7);
+}
+
+.efb-field-modal-title strong {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.efb-field-modal .exams-drawer-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  font-family: var(--font-display);
+}
+
+.efb-field-modal .exams-drawer-form > .exams-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 24px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Drawer: stack pairs. Modal: two equal columns (like the reference date/rate rows). */
+.efb-field-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.efb-field-modal .efb-field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: start;
+}
+
+.efb-field-modal .efb-field-pair--type {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.efb-field-modal .exams-form-group {
+  gap: 5px;
+}
+
+.efb-field-modal .exams-form-group label,
+.efb-field-modal .exams-audit-label {
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary, #6b7280);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.efb-field-modal .exams-form-group input,
+.efb-field-modal .exams-search-select-trigger,
+.efb-field-modal .exams-form-group textarea {
+  min-height: 40px;
+  height: 40px;
+  padding: 8px 12px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--text-primary, #111827);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.efb-field-modal .exams-form-group textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 8px 12px;
+}
+
+.efb-field-modal .exams-form-group input:focus,
+.efb-field-modal .exams-search-select-trigger.open,
+.efb-field-modal .exams-search-select-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary-color, #5f6af7);
+  box-shadow: none;
+}
+
+.efb-field-modal .exams-form-group input:disabled,
+.efb-field-modal .exams-form-group input[readonly] {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+  opacity: 1;
+  color: var(--text-secondary, #6b7280);
+  font-family: var(--font-code);
+  font-size: 0.8125rem;
+}
+
+.efb-field-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.efb-field-check {
+  min-height: 32px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary, #111827);
+}
+
+.efb-field-modal .exams-options-block {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.efb-field-modal .exams-options-block > .exams-config-empty-hint,
+.efb-field-modal .exams-options-block > .exams-config-preview,
+.efb-field-modal .exams-options-block > .exams-text-add-btn,
+.efb-field-modal .exams-options-block > .exams-tag-pick,
+.efb-field-modal .exams-options-block > .exams-form-group:has(textarea),
+.efb-field-modal .exams-options-block > .exams-form-group:has(.exams-source-toggle),
+.efb-field-modal .exams-options-block > .exams-check-row,
+.efb-field-modal .exams-options-block > .exams-search-select:first-child {
+  grid-column: 1 / -1;
+}
+
+.efb-field-modal .exams-source-toggle {
+  background: #f3f4f6;
+  border: 0;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.efb-field-modal .exams-source-btn {
+  min-height: 36px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.efb-field-modal .exams-sequence-block {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.efb-field-modal .exams-sequence-block > .exams-sequence-preview,
+.efb-field-modal .exams-sequence-block > .exams-sequence-actions {
+  grid-column: 1 / -1;
+}
+
+.efb-field-modal .exams-text-add-btn {
+  font-family: var(--font-display);
+  font-weight: 650;
+}
+
+.efb-field-modal-foot {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 4px 24px 16px;
+  border-top: 0;
+  background: var(--bg-card, #ffffff);
+}
+
+.efb-field-modal-foot .efb-field-modal-btn {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 14px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.efb-field-modal-foot .efb-field-modal-btn.secondary {
+  border: 1px solid var(--border-color, #e5e7eb);
+  color: var(--text-secondary, #4b5563);
+  background: #ffffff;
+}
+
+.efb-field-modal-foot .efb-field-modal-btn.secondary:hover {
+  background: #f9fafb;
+  border-color: var(--border-color, #d1d5db);
+  color: var(--text-primary, #111827);
+}
+
+.efb-field-modal-foot .efb-field-modal-btn.primary {
+  background: var(--primary-color, #5f6af7);
+  border: 1.5px solid var(--primary-color, #5f6af7);
+  color: #ffffff;
+}
+
+.efb-field-modal-foot .efb-field-modal-btn.primary:hover {
+  opacity: 1;
+  filter: brightness(1.03);
+}
+
+[data-theme='dark'] .efb-field-modal-head {
+  background: var(--bg-card, #111827);
+}
+
+[data-theme='dark'] .efb-field-modal .exams-form-group input,
+[data-theme='dark'] .efb-field-modal .exams-search-select-trigger,
+[data-theme='dark'] .efb-field-modal .exams-source-toggle {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .efb-field-modal .exams-form-group input:disabled,
+[data-theme='dark'] .efb-field-modal .exams-form-group input[readonly] {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme='dark'] .efb-field-modal-foot .efb-field-modal-btn.secondary {
+  border-color: var(--border-color, #374151);
+  color: var(--text-secondary, #d1d5db);
+  background: transparent;
+}
+
+[data-theme='dark'] .efb-field-modal-head,
+[data-theme='dark'] .efb-field-modal-foot {
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .efb-field-modal-title,
+[data-theme='dark'] .efb-field-modal-title strong {
+  color: var(--text-primary, #f9fafb);
+}
+
+[data-theme='dark'] .efb-field-modal-foot {
+  background: var(--bg-card, #111827);
+}
+
+@media (max-width: 768px) {
+  .efb-field-modal .efb-field-pair,
+  .efb-field-modal .exams-options-block,
+  .efb-field-modal .exams-sequence-block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .efb-field-modal-foot .efb-field-modal-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+  }
+}
+
+[data-theme='dark'] .exams-field-row.is-editing {
+  background: rgba(139, 122, 255, 0.1);
+}
+
+[data-theme='dark'] .efb-inline-editor {
+  background: var(--bg-card, #111827);
+  border-color: rgba(139, 122, 255, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme='dark'] .efb-inline-editor-head,
+[data-theme='dark'] .efb-inline-editor-foot {
+  border-color: var(--border-color, #1f2937);
+}
+
+[data-theme='dark'] .efb-inline-editor-head strong {
+  color: var(--text-primary, #f9fafb);
+}
+
+[data-theme='dark'] .efb-inline-editor-foot {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+@media (max-width: 768px) {
+  .efb-inline-editor {
+    margin-inline: 0;
+    border-radius: 10px;
+  }
+
+  .efb-inline-editor-foot .exams-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .efb-inline-editor {
+    animation: none;
+  }
+}
+
+/* Let in-form dropdowns overflow the inline card; round the head/foot instead of clipping. */
+.efb-inline-editor,
+.exams-field-builder--page .efb-inline-editor .exams-drawer-form {
+  overflow: visible;
+}
+
+.efb-inline-editor-head {
+  border-radius: 11px 11px 0 0;
+}
+
+.efb-inline-editor-foot {
+  border-radius: 0 0 11px 11px;
+}
+
+/* ── Device Master · empty placeholder pages ──────────────────────────────── */

@@ -36,6 +36,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Main bundle is currently ~16MB; default 2MiB cap aborts `vite build`.
+        // Prefer code-splitting later; until then allow precache of the shell chunk.
+        maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         // Only cache the API routes minimally, primarily cache the HTML/CSS/JS shell
         runtimeCaching: [
           {

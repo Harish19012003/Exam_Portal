@@ -19,6 +19,8 @@ import { calculateAutoFitColumnWidth } from '../utils/textWidth';
 import { opaqueAccentBackground } from '../utils/tableTheme';
 import { isAuditColumnKey } from '../utils/prefsStorage';
 import '../stickyCells.css';
+import { TableHeaderIndeterminateCheckbox } from './TableHeaderIndeterminateCheckbox';
+import { TableHeaderColumnMenu } from './TableHeaderColumnMenu';
 
 interface TableHeaderProps {
   columns: ColumnConfig[];
@@ -206,20 +208,20 @@ export function TableHeader({
   const hasSelectionIcon = Boolean(selectionColumn?.iconName || selectionColumn?.renderIcon);
   const selectionMode = selectionColumn?.mode ?? (enableRowSelection ? (hasSelectionIcon ? 'checkbox-and-icon' : 'checkbox') : (hasSelectionIcon ? 'icon-only' : 'none'));
 
-  // Portal theme header — solid violet (inline style beats washed Tailwind/CSS fights)
-  const thBg = isDarkMode ? 'bg-gray-800' : 'bg-violet-100';
-  const thStyleBg = isDarkMode ? '#1f2937' : '#ede9fe';
-  const thStyleFg = isDarkMode ? '#e5e7eb' : '#4c1d95';
-  const borderCls = isDarkMode ? 'border-gray-700' : 'border-violet-200';
-  const textCls = isDarkMode ? 'text-gray-200' : 'text-violet-900';
+  // Portal theme header — solid violet in light; page black in dark (same as --bg-app)
+  const thBg = isDarkMode ? 'bg-[var(--bg-app,#030712)]' : 'bg-violet-100';
+  const thStyleBg = isDarkMode ? '#030712' : '#ede9fe';
+  const thStyleFg = isDarkMode ? '#9ca3af' : '#4c1d95';
+  const borderCls = isDarkMode ? 'border-white/15' : 'border-violet-200';
+  const textCls = isDarkMode ? 'text-gray-400' : 'text-violet-900';
   const resizeLineCls = isDarkMode
-    ? 'bg-blue-400/70 group-hover/resize:bg-[var(--primary-color,#3b82f6)] group-active/resize:bg-[var(--primary-color,#3b82f6)]'
+    ? 'bg-[#13C296]/45 group-hover/resize:bg-[#13C296] group-active/resize:bg-[#13C296]'
     : 'bg-violet-500/50 group-hover/resize:bg-[var(--primary-color,#5c43fa)] group-active/resize:bg-[var(--primary-color,#5c43fa)]';
 
   const resolveAccent = (col: ColumnConfig) => {
     const raw = String(col.accentColor || '').trim();
     if (!/^#[0-9a-f]{6}$/i.test(raw)) return null;
-    const bg = opaqueAccentBackground(raw, isDarkMode, isDarkMode ? 0.34 : 0.18);
+    const bg = opaqueAccentBackground(raw, isDarkMode, isDarkMode ? 0.2 : 0.18);
     if (!bg) return null;
     return { fg: raw, bg };
   };
@@ -461,10 +463,10 @@ export function TableHeader({
   const menuFiltered = menuKey ? hasFilter(menuKey) : false;
   const menuItemCls = `flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium cursor-pointer transition-colors w-full text-left min-h-[36px]
     ${isDarkMode
-      ? 'text-gray-300 hover:bg-gray-800 hover:text-white'
+      ? 'text-gray-300 hover:bg-white/[0.04] hover:text-gray-100'
       : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'}`;
   const menuActiveCls = isDarkMode
-    ? 'bg-[rgba(59,130,246,0.15)] text-[var(--primary-color,#60a5fa)]'
+    ? 'bg-[#13C296]/15 text-[#5eead4]'
     : 'bg-[rgba(92,67,250,0.08)] text-[var(--primary-color,#5c43fa)]';
   const closeMenu = () => {
     setMenuKey(null);
@@ -498,7 +500,7 @@ export function TableHeader({
 
 
               {(selectionMode === 'checkbox' || selectionMode === 'checkbox-and-icon') && (
-                <IndeterminateCheckbox
+                <TableHeaderIndeterminateCheckbox
                   checked={allColumnsSelected}
                   indeterminate={someRowsSelected && !allColumnsSelected}
                   onChange={onSelectAll}
@@ -532,14 +534,14 @@ export function TableHeader({
           const isColSelected = selectedColSet.current.has(col.key);
           
           const highlightBg = isHiding 
-            ? (isDarkMode ? 'bg-red-900/30 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.2)]' : 'bg-red-50 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.1)]')
+            ? (isDarkMode ? 'bg-red-900/25 text-transparent !border-transparent' : 'bg-red-50 text-transparent !border-transparent shadow-[inset_0_0_15px_rgba(239,68,68,0.1)]')
             : isColSelected
               ? (isDarkMode
-                  ? 'bg-[rgba(59,130,246,0.28)] shadow-[inset_0_-2px_0_0_var(--primary-color,#3b82f6)] transition-all duration-150'
+                  ? 'bg-[#13C296]/18 shadow-[inset_0_-2px_0_0_rgba(19,194,150,0.55)] transition-all duration-150'
                   : 'bg-[rgba(92,67,250,0.16)] shadow-[inset_0_-2px_0_0_var(--primary-color,#5c43fa)] transition-all duration-150')
             : isHighlighted 
               ? (isDarkMode
-                  ? 'bg-[rgba(59,130,246,0.22)] shadow-[inset_0_0_15px_rgba(59,130,246,0.25)] transition-all duration-300'
+                  ? 'bg-white/[0.05] transition-all duration-300'
                   : 'bg-[rgba(92,67,250,0.12)] shadow-[inset_0_0_15px_rgba(92,67,250,0.18)] transition-all duration-300')
               : 'transition-[background-color,box-shadow,color] duration-300';
 
@@ -848,239 +850,32 @@ export function TableHeader({
       </div>,
       document.body,
     )}
-    {menuCol && menuPos && createPortal(
-      <div
-        ref={menuRef}
-        role="menu"
-        aria-label={`Options for ${menuCol.label}`}
-        style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 10000 }}
-        className={`min-w-[200px] max-w-[min(92vw,240px)] rounded-xl border shadow-xl py-1 px-1
-          ${isDarkMode ? 'bg-gray-900 border-gray-700/80 shadow-black/40' : 'bg-white border-gray-200 shadow-gray-200/80'}`}
-      >
-        <div className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider truncate
-          ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-          {menuCol.label}
-        </div>
-
-        {isFieldColumn(menuCol) && menuCol.sortable !== false && (
-          <>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemCls} ${menuSort?.direction === 'asc' ? menuActiveCls : ''}`}
-              onClick={() => {
-                closeMenu();
-                if (onSetSortDirection) onSetSortDirection(menuCol.key, 'asc');
-                else if (menuSort?.direction !== 'asc') onSort(menuCol.key, false);
-              }}
-            >
-              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-              Sort ascending
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={`${menuItemCls} ${menuSort?.direction === 'desc' ? menuActiveCls : ''}`}
-              onClick={() => {
-                closeMenu();
-                if (onSetSortDirection) onSetSortDirection(menuCol.key, 'desc');
-                else if (menuSort?.direction === 'asc') onSort(menuCol.key, false);
-                else if (!menuSort) {
-                  onSort(menuCol.key, false);
-                  onSort(menuCol.key, false);
-                }
-              }}
-            >
-              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-              Sort descending
-            </button>
-            {menuSort && (
-              <button
-                type="button"
-                role="menuitem"
-                className={menuItemCls}
-                onClick={() => {
-                  closeMenu();
-                  if (onSetSortDirection) onSetSortDirection(menuCol.key, null);
-                  else onSort(menuCol.key, false);
-                }}
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-                Clear sort
-              </button>
-            )}
-          </>
-        )}
-
-        {isFieldColumn(menuCol) && menuCol.filterable !== false && (
-          <button
-            type="button"
-            role="menuitem"
-            className={`${menuItemCls} ${menuFiltered ? menuActiveCls : ''}`}
-            onClick={() => {
-              const btn = document.querySelector(`[data-col-menu-btn="${menuCol.key}"]`) as HTMLElement | null;
-              const rect = btn?.getBoundingClientRect() || new DOMRect(menuPos.left, menuPos.top, 0, 0);
-              closeMenu();
-              onOpenFilter(menuCol.key, rect);
-            }}
-          >
-            <Filter className="w-3.5 h-3.5" aria-hidden="true" />
-            {menuFiltered ? 'Edit filter' : 'Filter…'}
-          </button>
-        )}
-
-        <button
-          type="button"
-          role="menuitem"
-          className={`${menuItemCls} ${selectedColSet.current.has(menuCol.key) ? menuActiveCls : ''}`}
-          onClick={() => {
-            closeMenu();
-            setSelectedColKeys((prev) => {
-              const next = new Set(prev);
-              if (next.has(menuCol.key)) next.delete(menuCol.key);
-              else next.add(menuCol.key);
-              selectAnchorRef.current = menuCol.key;
-              return columns.map((c) => c.key).filter((k) => next.has(k));
-            });
-          }}
-        >
-          <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-          {selectedColSet.current.has(menuCol.key) ? 'Deselect for resize' : 'Select for resize'}
-        </button>
-        {selectedColKeys.length > 0 && (
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItemCls}
-            onClick={() => {
-              closeMenu();
-              clearColSelection();
-            }}
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            Clear column selection ({selectedColKeys.length})
-          </button>
-        )}
-
-        <button
-          type="button"
-          role="menuitem"
-          className={`${menuItemCls} ${menuCol.pinned === 'left' ? menuActiveCls : ''}`}
-          onClick={() => {
-            closeMenu();
-            onPinColumn(menuCol.key, menuCol.pinned === 'left' ? null : 'left');
-          }}
-        >
-          <Pin className="w-3.5 h-3.5" aria-hidden="true" />
-          {menuCol.pinned === 'left' ? 'Unpin' : 'Pin left'}
-        </button>
-        {/* Pin up to here: pin this column + all columns to its left */}
-        {onPinColumnsUntil && (() => {
-          const colIdx = columns.findIndex(c => c.key === menuCol.key);
-          // Show only when the column is not the first column and not already the last left-pinned
-          const leftPinnedCount = columns.filter(c => c.pinned === 'left').length;
-          const allUpToPinned = colIdx >= 0 && columns.slice(0, colIdx + 1).every(c => c.pinned === 'left');
-          if (colIdx <= 0 || allUpToPinned) return null;
-          return (
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemCls}
-              onClick={() => {
-                closeMenu();
-                onPinColumnsUntil(menuCol.key);
-              }}
-            >
-              <Pin className="w-3.5 h-3.5" aria-hidden="true" />
-              Pin columns up to here ({colIdx + 1})
-            </button>
-          );
-        })()}
-        {/* Pin right — hidden for now; restore this button when needed again.
-        <button
-          type="button"
-          role="menuitem"
-          className={`${menuItemCls} ${menuCol.pinned === 'right' ? menuActiveCls : ''}`}
-          onClick={() => {
-            closeMenu();
-            onPinColumn(menuCol.key, menuCol.pinned === 'right' ? null : 'right');
-          }}
-        >
-          <Pin className="w-3.5 h-3.5 rotate-45" aria-hidden="true" />
-          {menuCol.pinned === 'right' ? 'Unpin' : 'Pin right'}
-        </button>
-        */}
-
-        {isCompositeColumn(menuCol) && (
-          <button
-            type="button"
-            role="menuitem"
-            className={menuItemCls}
-            onClick={() => {
-              closeMenu();
-              onDeleteCompositeColumn(menuCol.key);
-            }}
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            Ungroup columns
-          </button>
-        )}
-
-        {onHideColumn && (
-          <button
-            type="button"
-            role="menuitem"
-            className={`${menuItemCls} ${isDarkMode ? 'text-red-400 hover:bg-red-900/30' : 'text-red-600 hover:bg-red-50'}`}
-            onClick={() => {
-              closeMenu();
-              onHideColumn(menuCol.key);
-            }}
-          >
-            <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-            Hide column
-          </button>
-        )}
-      </div>,
-      document.body,
-    )}
+    {menuCol && menuPos ? (
+      <TableHeaderColumnMenu
+        menuCol={menuCol}
+        menuPos={menuPos}
+        menuRef={menuRef}
+        menuSort={menuSort}
+        menuFiltered={menuFiltered}
+        menuItemCls={menuItemCls}
+        menuActiveCls={menuActiveCls}
+        isDarkMode={isDarkMode}
+        columns={columns}
+        selectedColKeys={selectedColKeys}
+        selectedColSet={selectedColSet}
+        selectAnchorRef={selectAnchorRef}
+        onSetSortDirection={onSetSortDirection}
+        onSort={onSort}
+        onOpenFilter={onOpenFilter}
+        onPinColumn={onPinColumn}
+        onPinColumnsUntil={onPinColumnsUntil}
+        onDeleteCompositeColumn={onDeleteCompositeColumn}
+        onHideColumn={onHideColumn}
+        setSelectedColKeys={setSelectedColKeys}
+        clearColSelection={clearColSelection}
+        closeMenu={closeMenu}
+      />
+    ) : null}
     </>
-  );
-}
-
-// ─── Indeterminate checkbox ───────────────────────────────────────────────────
-
-function IndeterminateCheckbox({
-  checked,
-  indeterminate,
-  onChange,
-  isDarkMode,
-  label,
-}: {
-  checked: boolean;
-  indeterminate: boolean;
-  onChange: () => void;
-  isDarkMode: boolean;
-  label: string;
-}) {
-  return (
-    <button
-      onClick={onChange}
-      className={`w-4 h-4 rounded border-[1.5px] flex items-center justify-center transition-all duration-300 ease-out active:scale-75 flex-shrink-0
-        ${checked || indeterminate
-          ? 'bg-[var(--primary-color,#5c43fa)] border-[var(--primary-color,#5c43fa)]'
-          : (isDarkMode ? 'border-gray-600 hover:border-blue-400' : 'border-gray-300 hover:border-[var(--primary-color,#5c43fa)]')}`}
-      aria-label={label}
-      aria-checked={indeterminate ? 'mixed' : checked}
-      role="checkbox"
-    >
-      {(checked || indeterminate) && (
-        <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-white" fill="none" aria-hidden="true">
-          {indeterminate && !checked
-            ? <line x1="2" y1="5" x2="8" y2="5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            : <polyline points="1.5,5 4,7.5 8.5,2.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          }
-        </svg>
-      )}
-    </button>
   );
 }

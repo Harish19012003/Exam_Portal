@@ -38,6 +38,29 @@ export const rowViewMatch = (view = DEFAULT_EXAM_VIEW) => {
 /** Calling no longer persists into exam_rows. */
 export const persistRowView = (_view = DEFAULT_EXAM_VIEW) => null;
 
+/** Rows without a `sort_order` (legacy) sort after every numbered row. */
+const CENTER_ORDER_LAST = Number.MAX_SAFE_INTEGER;
+
+/** Next free Center-list position for an exam (after the highest numbered row). */
+const nextSortOrder = async (em, examId) => {
+  const top = await em.findOne(
+    ExamRow,
+    { exam_id: examId, sort_order: { $ne: null } },
+    { orderBy: { sort_order: 'DESC' } },
+  );
+  return Number.isFinite(top?.sort_order) ? top.sort_order + 1 : 0;
+};
+
+/** Center-list order: numbered rows ascending, then legacy rows newest first. */
+const compareCenterRows = (a, b) => {
+  const ao = Number.isFinite(a?.sort_order) ? a.sort_order : CENTER_ORDER_LAST;
+  const bo = Number.isFinite(b?.sort_order) ? b.sort_order : CENTER_ORDER_LAST;
+  if (ao !== bo) return ao < bo ? -1 : 1;
+  const at = new Date(a?.sys_created_at).getTime() || 0;
+  const bt = new Date(b?.sys_created_at).getTime() || 0;
+  return bt - at;
+};
+
 export const isSafeColumnName = (name) => /^[a-z][a-z0-9_]{0,39}$/.test(String(name || ''));
 export const isReservedKey = (key) => key === 'id' || String(key).startsWith('sys_');
 
@@ -330,7 +353,12 @@ const countAndPageRows = async (em, match, page, limit) => {
     {
       $facet: {
         meta: [{ $count: 'total' }],
-        rows: [{ $sort: { sys_created_at: -1 } }, { $skip: offset }, { $limit: limit }],
+        rows: [
+          { $addFields: { _center_order: { $ifNull: ['$sort_order', CENTER_ORDER_LAST] } } },
+          { $sort: { _center_order: 1, sys_created_at: -1 } },
+          { $skip: offset },
+          { $limit: limit },
+        ],
       },
     },
   ]);
@@ -434,7 +462,9 @@ export const listRows = async (tableId, fields, options = {}) => {
     if (mongoExtra != null) {
       const fullMatch = combineMongoMatch(match, mongoExtra);
       if (fetchAll) {
-        const raw = await em.find(ExamRow, fullMatch, { orderBy: { sys_created_at: 'DESC' } });
+        const raw = (await em.find(ExamRow, fullMatch, { orderBy: { sys_created_at: 'DESC' } })).sort(
+          compareCenterRows,
+        );
         const userMap = await loadUsers(
           em,
           raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
@@ -461,7 +491,9 @@ export const listRows = async (tableId, fields, options = {}) => {
   // Unique import `all` only — never hydrate the whole exam for a paginated list.
   if (fetchAll) {
     const fieldIndex = buildFieldIndex(fields);
-    const raw = await em.find(ExamRow, match, { orderBy: { sys_created_at: 'DESC' } });
+    const raw = (await em.find(ExamRow, match, { orderBy: { sys_created_at: 'DESC' } })).sort(
+      compareCenterRows,
+    );
     const matched = wantsQuery
       ? raw.filter((r) => {
           const values = decodeRowValuesWithIndex(r, fieldIndex);
@@ -604,6 +636,7 @@ export const insertRow = async (tableId, fields, values, userId, options = {}) =
   const entity = em.create(ExamRow, {
     exam_id: examId,
     row_view: persistRowView(options.view),
+    sort_order: await nextSortOrder(em, examId),
     values: encoded,
     sys_created_by: userId || null,
     sys_updated_by: userId || null,
@@ -618,7 +651,10 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
   const examId = await resolveExamId(tableId);
   if (!examId) throw new Error('Exam table not found');
   const rowView = persistRowView(options.view);
-  const entities = valuesList.map((values) => {
+  // File order: row i of this batch gets the next free position + i. Chunked imports call this
+  // once per chunk, and each chunk flushes before the next reads the highest position.
+  const firstOrder = await nextSortOrder(em, examId);
+  const entities = valuesList.map((values, i) => {
     const encoded = {};
     fields.forEach((f) => {
       if (!(f.key in values)) return;
@@ -628,6 +664,7 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
     return em.create(ExamRow, {
       exam_id: examId,
       row_view: rowView,
+      sort_order: firstOrder + i,
       values: encoded,
       sys_created_by: userId || null,
       sys_updated_by: userId || null,

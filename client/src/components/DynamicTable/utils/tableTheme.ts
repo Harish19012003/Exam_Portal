@@ -15,31 +15,35 @@ const ACCENT = {
   lightSelected: 'bg-[rgba(92,67,250,0.08)] border-l-2 border-l-[var(--table-accent,#5c43fa)]',
   // Opaque selected cell paints (sticky columns cannot use rgba — text bleeds through)
   lightSelectedCell: 'bg-[#ebe4ff]',
-  darkHover: 'hover:bg-gray-800/60',
-  darkSelected: 'bg-[rgba(59,130,246,0.18)] border-l-2 border-l-[var(--table-accent,#60a5fa)]',
-  darkSelectedCell: 'bg-[#172554]',
+  // Dark: matte lifts only — match page --bg-app (#030712), avoid green-tinted fills
+  darkHover: 'hover:bg-white/[0.03]',
+  darkSelected: 'bg-white/[0.05] border-l-2 border-l-[#13C296]/50',
+  darkSelectedCell: 'bg-[#111827]',
 };
+
+/** Page canvas black — keep sticky / card fills identical to --bg-app. */
+const PAGE_BG = '#030712';
 
 const STICKY_BG = {
   light: '#ffffff',
   lightHover: '#f3f0ff',
   lightSelected: '#ebe4ff',
   lightSubRow: '#f5f3ff',
-  dark: '#111827',
-  darkHover: '#1f2937',
-  darkSelected: '#172554',
-  darkSubRow: '#0c1a3a',
+  dark: PAGE_BG,
+  darkHover: '#0f172a',
+  darkSelected: '#111827',
+  darkSubRow: '#020617',
 };
 
 export function getTableTheme(isDarkMode: boolean): TableThemeTokens {
   return {
-    bgCard: isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200',
-    bgRow: isDarkMode ? 'bg-gray-900' : 'bg-white',
+    bgCard: isDarkMode ? 'bg-[var(--bg-app,#030712)] border-white/15' : 'bg-white border-gray-200',
+    bgRow: isDarkMode ? 'bg-[var(--bg-app,#030712)]' : 'bg-white',
     bgRowHover: isDarkMode ? ACCENT.darkHover : ACCENT.lightHover,
     bgRowSelected: isDarkMode ? ACCENT.darkSelected : ACCENT.lightSelected,
-    bgPinnedLeft: isDarkMode ? 'bg-gray-900' : 'bg-white',
-    bgPinnedFooter: isDarkMode ? 'bg-gray-900' : 'bg-gray-50',
-    borderRow: isDarkMode ? 'border-gray-800/70' : 'border-gray-100',
+    bgPinnedLeft: isDarkMode ? 'bg-[var(--bg-app,#030712)]' : 'bg-white',
+    bgPinnedFooter: isDarkMode ? 'bg-[var(--bg-app,#030712)]' : 'bg-gray-50',
+    borderRow: isDarkMode ? 'border-white/15' : 'border-gray-100',
     selectedCellBg: isDarkMode ? ACCENT.darkSelectedCell : ACCENT.lightSelectedCell,
   };
 }
@@ -85,9 +89,9 @@ export function opaqueAccentBackground(hex: string, isDarkMode: boolean, strengt
   const g = (n >> 8) & 255;
   const b = n & 255;
   const t = Math.min(1, Math.max(0, strength));
-  const baseR = isDarkMode ? 17 : 255;
-  const baseG = isDarkMode ? 24 : 255;
-  const baseB = isDarkMode ? 39 : 255;
+  const baseR = isDarkMode ? 3 : 255;
+  const baseG = isDarkMode ? 7 : 255;
+  const baseB = isDarkMode ? 18 : 255;
   const mix = (c: number, base: number) => Math.round(c * t + base * (1 - t));
   return `rgb(${mix(r, baseR)}, ${mix(g, baseG)}, ${mix(b, baseB)})`;
 }

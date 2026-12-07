@@ -182,3 +182,26 @@ export function pickLayoutSlice(prefs: Partial<TablePrefs> | null | undefined): 
   if (Number.isFinite(pageSize) && pageSize > 0) slice.pageSize = Math.round(pageSize);
   return slice;
 }
+
+/** Aggregation footer expand/collapse — UI chrome only (not part of layout Save/Discard). Default: hidden. */
+export function getAggFooterExpandedKey(tableId?: string): string {
+  return tableId ? `dt_agg_footer_expanded_${tableId}` : 'dt_agg_footer_expanded';
+}
+
+export function readAggFooterExpanded(tableId?: string): boolean {
+  try {
+    const raw = localStorage.getItem(getAggFooterExpandedKey(tableId));
+    if (raw === null) return false;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeAggFooterExpanded(expanded: boolean, tableId?: string): void {
+  try {
+    localStorage.setItem(getAggFooterExpandedKey(tableId), expanded ? '1' : '0');
+  } catch {
+    // Ignore quota / private-mode failures
+  }
+}

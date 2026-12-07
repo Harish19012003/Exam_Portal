@@ -35,6 +35,8 @@
     --text-primary: #1e2022;
     --text-secondary: #747980;
     --text-tertiary: #a0a4a8;
+    --text-table: #1e2022;
+    --text-table-header: #4c1d95;
 
     /* App chrome (buttons, sidebar selection, links) */
     --primary-color: #5f6af7;
@@ -65,9 +67,13 @@
     --bg-primary: #030712;
     --bg-secondary: #030712;
 
-    --text-primary: #f9fafb;
+    /* Soften primary so dense surfaces (tables) don't glow vs muted chrome */
+    --text-primary: #d1d5db;
     --text-secondary: #9ca3af;
     --text-tertiary: #6b7280;
+    /* Match sidebar/footer weight — dense uppercase rows shouldn't outshine chrome */
+    --text-table: #8b939e;
+    --text-table-header: #6b7280;
 
     --primary-color: #8b93ff;
     --primary-hover: #a5abff;

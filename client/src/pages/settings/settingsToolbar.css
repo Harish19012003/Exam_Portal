@@ -1,0 +1,298 @@
+/* SettingsPage.css - Settings Hub (User Management & Message Templates) */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap, 12px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* =========================================================
+   1. TOP TOOLBAR & DROPDOWN TAB SELECTOR (Matching Reference)
+   ========================================================= */
+
+.settings-top-toolbar {
+  min-height: var(--page-heading-min-h);
+  height: var(--page-heading-min-h);
+  max-height: var(--page-heading-min-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.settings-toolbar-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-main-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-primary, #030712);
+  margin: 0;
+  letter-spacing: -0.4px;
+}
+
+.settings-info-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.settings-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color, #d1d5db);
+  background: var(--bg-card, #ffffff);
+  color: var(--text-tertiary, #9ca3af);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 0;
+}
+
+.settings-info-btn:hover,
+.settings-info-btn.active {
+  color: var(--primary-color, #2563eb);
+  border-color: #9ca3af;
+  background: var(--bg-hover, #f9fafb);
+  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme='dark'] .settings-info-btn {
+  background: #111827;
+  border-color: #1f2937;
+  color: #9ca3af;
+}
+
+[data-theme='dark'] .settings-info-btn:hover,
+[data-theme='dark'] .settings-info-btn.active {
+  background: #273549;
+  border-color: #6b7280;
+  color: #60a5fa;
+}
+
+/* Floating Popover Tooltip */
+.settings-info-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 320px;
+  max-width: calc(90vw - 32px);
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #d1d5db);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+  z-index: 50;
+  animation: infoFadeIn 0.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes infoFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.settings-info-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.popover-info-icon {
+  color: var(--primary-color, #2563eb);
+}
+
+.settings-info-popover-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary, #6b7280);
+  margin: 0;
+}
+
+[data-theme='dark'] .settings-info-popover {
+  background: #111827;
+  border-color: #1f2937;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .settings-info-popover-header {
+  color: #f9fafb;
+}
+
+[data-theme='dark'] .settings-info-popover-text {
+  color: #d1d5db;
+}
+
+.settings-main-subtitle {
+  font-size: 13.5px;
+  color: var(--text-secondary, #6b7280);
+  margin: 0;
+}
+
+/* Toolbar Right Side Dropdown Group */
+.settings-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* When the tab dropdown is in the topbar and actions are empty, don't let this
+   empty flex item (margin-left: auto) steal width from the preset title. */
+.settings-toolbar-right:not(:has(:not(:empty))) {
+  display: none;
+}
+
+/* Action buttons of the active tab (e.g. Users: upload, add, summary toggle), shown left of the tab dropdown. */
+.settings-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-toolbar-actions:empty {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .settings-toolbar-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* Clean Neutral & Minimal Pill Trigger */
+.settings-dropdown-wrapper {
+  position: relative;
+}
+
+.settings-pill-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #030712);
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid var(--border-color, #e5e7eb);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+}
+
+.settings-pill-trigger:hover {
+  background: var(--bg-hover, #f9fafb);
+  border-color: #d1d5db;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+.settings-pill-trigger.open {
+  background: var(--bg-hover, #f3f4f6);
+  border-color: #9ca3af;
+  box-shadow: 0 0 0 2px rgba(3, 7, 18, 0.05);
+}
+
+[data-theme='dark'] .settings-pill-trigger {
+  background: #111827;
+  border-color: #1f2937;
+  color: #f9fafb;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme='dark'] .settings-pill-trigger:hover {
+  background: #273549;
+  border-color: #4b5563;
+}
+
+[data-theme='dark'] .settings-pill-trigger.open {
+  background: #273549;
+  border-color: #6b7280;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.05);
+}
+
+.pill-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary, #6b7280);
+  transition: color 0.15s ease;
+}
+
+.settings-pill-trigger:hover .pill-icon,
+.settings-pill-trigger.open .pill-icon {
+  color: var(--text-primary, #030712);
+}
+
+[data-theme='dark'] .pill-icon {
+  color: #9ca3af;
+}
+
+[data-theme='dark'] .settings-pill-trigger:hover .pill-icon,
+[data-theme='dark'] .settings-pill-trigger.open .pill-icon {
+  color: #f9fafb;
+}
+
+.pill-title {
+  white-space: nowrap;
+}
+
+.pill-chevron {
+  transition: transform 0.2s ease, color 0.15s ease;
+  margin-left: 2px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.settings-pill-trigger:hover .pill-chevron,
+.settings-pill-trigger.open .pill-chevron {
+  color: var(--text-primary, #030712);
+}
+
+[data-theme='dark'] .pill-chevron {
+  color: #9ca3af;
+}
+
+[data-theme='dark'] .settings-pill-trigger:hover .pill-chevron,
+[data-theme='dark'] .settings-pill-trigger.open .pill-chevron {
+  color: #f9fafb;
+}
+
+.pill-chevron.rotated {
+  transform: rotate(180deg);
+}
+

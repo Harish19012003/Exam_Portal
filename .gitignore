@@ -10,6 +10,11 @@ dist/
 build/
 .vite/
 
+# Runtime branding mirrors (uploaded into Vite public/; keep the folder via .gitkeep)
+client/public/branding/*
+!client/public/branding/.gitkeep
+client/public/favicon.webp
+
 # Environment files — NEVER commit real env files
 server/.env
 client/.env

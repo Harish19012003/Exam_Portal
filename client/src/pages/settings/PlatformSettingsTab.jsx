@@ -24,7 +24,13 @@ import { useAccess } from '../../hooks/useAccess';
 import { EmailSettingsPanel } from './EmailSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { PushSettingsPanel } from './PushSettingsPanel';
-import { savePlatformSettings, requestBrandingSignature, TIMEZONE_OPTIONS } from '../../api/platformSettingsApi';
+import {
+  savePlatformSettings,
+  requestBrandingSignature,
+  uploadLocalBranding,
+  deleteLocalBranding,
+  TIMEZONE_OPTIONS,
+} from '../../api/platformSettingsApi';
 import { ImageCropDialog } from '../../components/ImageCropDialog';
 import { uploadAvatarToCloudinary } from '../../api/avatarApi';
 import { optimizedLogoUrl, optimizedFaviconUrl, validateBrandingFile } from '../../utils/brandingImage';
@@ -74,9 +80,17 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
   const uploadCropped = async (cropped) => {
     setBusy(true);
     try {
-      const signature = await requestBrandingSignature(kind);
-      const uploaded = await uploadAvatarToCloudinary(cropped, signature);
-      onChange(uploaded.secure_url);
+      // Always mirror into /public/branding so the SPA can load without Cloudinary/API.
+      const local = await uploadLocalBranding(kind, cropped);
+      let cloudUrl = '';
+      try {
+        const signature = await requestBrandingSignature(kind);
+        const uploaded = await uploadAvatarToCloudinary(cropped, signature);
+        cloudUrl = uploaded.secure_url;
+      } catch {
+        // Local mirror is enough for same-origin; Cloudinary is best-effort CDN.
+      }
+      onChange(cloudUrl || local.public_path);
       setPicked(null);
     } catch (err) {
       setPicked(null);
@@ -102,7 +116,14 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
               {busy ? 'Uploading…' : value ? 'Replace' : 'Upload'}
             </button>
             {value && !busy && (
-              <button type="button" className="ps-link-btn ps-link-btn--danger" onClick={() => onChange('')}>
+              <button
+                type="button"
+                className="ps-link-btn ps-link-btn--danger"
+                onClick={() => {
+                  onChange('');
+                  deleteLocalBranding(kind).catch(() => {});
+                }}
+              >
                 <Trash2 size={14} aria-hidden="true" /> Remove
               </button>
             )}
@@ -221,7 +242,7 @@ const GeneralSettings = ({ isDarkMode }) => {
             <BrandingImage
               kind="logo"
               label="Logo"
-              hint="Shown in the sidebar. Max 2 MB."
+              hint="Shown in the sidebar. Also saved to /branding for offline. Max 2 MB."
               value={form.logo_url}
               previewUrl={optimizedLogoUrl(form.logo_url)}
               canEdit={isSuperAdmin}
@@ -231,7 +252,7 @@ const GeneralSettings = ({ isDarkMode }) => {
             <BrandingImage
               kind="favicon"
               label="Favicon"
-              hint="Browser tab icon. Max 2 MB."
+              hint="Browser tab icon. Also saved to /branding for offline. Max 2 MB."
               value={form.favicon_url}
               previewUrl={optimizedFaviconUrl(form.favicon_url)}
               canEdit={isSuperAdmin}

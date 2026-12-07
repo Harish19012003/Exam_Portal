@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import * as settingsController from './settings.controller.js';
 import * as platformSettingsController from './platform-settings.controller.js';
 import * as supportSettingsController from './support-settings.controller.js';
@@ -11,6 +12,10 @@ import { requireTable, requirePage, requireSuperAdmin } from '../../../core/acce
 import { ROLES } from '@exam-view/shared';
 
 const router = Router();
+const brandingUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+});
 
 /** Public branding for login / landing (favicon + portal name) — no auth. */
 router.get('/platform/branding', platformSettingsController.getPublicBranding);
@@ -31,6 +36,17 @@ router.put(
 router.get('/platform', platformSettingsController.getPlatformSettings);
 router.put('/platform', requirePage('settings'), platformSettingsController.putPlatformSettings);
 router.post('/platform/branding/signature', requireSuperAdmin, platformSettingsController.getBrandingUploadSignature);
+router.post(
+  '/platform/branding/local',
+  requireSuperAdmin,
+  brandingUpload.single('file'),
+  platformSettingsController.putLocalBranding,
+);
+router.delete(
+  '/platform/branding/local/:kind',
+  requireSuperAdmin,
+  platformSettingsController.deleteLocalBranding,
+);
 
 /** Help & Support content: everyone reads (Help modal); the Settings page right can change it */
 router.get('/support', supportSettingsController.getSupportSettings);
