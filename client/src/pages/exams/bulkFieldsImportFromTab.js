@@ -13,7 +13,6 @@ export function runBulkFieldsImportFromTab({
   result,
   rows,
   examId,
-  aggregatesForFocus,
   setPendingUniqueRowKeys,
   setPendingUniqueRowAggregates,
   onUniqueImportChange,
@@ -30,6 +29,7 @@ export function runBulkFieldsImportFromTab({
   const nextUniqueAggregates = aggregatesProvided
     ? normalizeUniqueRowAggregates(result.uniqueRowAggregates)
     : null;
+  const aggregatesForFocus = Array.isArray(nextUniqueAggregates) ? nextUniqueAggregates : [];
   if (nextUniqueKeys.length) setPendingUniqueRowKeys(nextUniqueKeys);
   if (aggregatesProvided) {
     setPendingUniqueRowAggregates(nextUniqueAggregates);

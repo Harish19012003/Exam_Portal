@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams, useOutletContext } from 'react-router-dom';
 import { UsersPage } from './UsersPage';
 import { MessageTemplatesTab } from './settings/MessageTemplatesTab';
+import { CommunicationTemplatesTab } from './settings/CommunicationTemplatesTab';
 import { ConfigTab } from './settings/ConfigTab';
 import { PlatformSettingsTab } from './settings/PlatformSettingsTab';
 import { SupportSettingsTab } from './settings/SupportSettingsTab';
@@ -12,6 +13,7 @@ import { useAccess } from '../hooks/useAccess';
 import {
   Users,
   Mail,
+  FileText,
   SlidersHorizontal,
   Building2,
   LifeBuoy,
@@ -40,6 +42,15 @@ const TABS_CONFIG = [
     badgeType: 'orange',
     page: null,
     description: 'Customizable email & notification templates for OTPs, exams, and alerts.',
+  },
+  {
+    id: 'communications',
+    title: 'Communication Templates',
+    icon: FileText,
+    badge: null,
+    badgeType: 'slate',
+    page: 'settings',
+    description: 'Create reusable Email and WhatsApp templates with {{variables}}, live previews on phone, tablet and desktop, and a Trash to restore from.',
   },
   {
     id: 'config',
@@ -337,6 +348,13 @@ export const SettingsPage = () => {
         {activeTab === 'templates' && (
           <div className="settings-panel-view">
             <MessageTemplatesTab actionsSlot={actionsSlot} />
+          </div>
+        )}
+
+        {/* 2b. COMMUNICATION TEMPLATES */}
+        {activeTab === 'communications' && showTab('communications') && (
+          <div className="settings-panel-view">
+            <CommunicationTemplatesTab actionsSlot={actionsSlot} />
           </div>
         )}
 

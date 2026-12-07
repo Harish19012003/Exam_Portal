@@ -20,6 +20,7 @@ import devicePresetRoutes from './device-presets/device-preset.routes.js';
 import configListRoutes from './config-lists/config-list.routes.js';
 import tableLookupRoutes from './table-lookup/table-lookup.routes.js';
 import feedbackRoutes from './feedback/feedback.routes.js';
+import communicationTemplateRoutes from './communication-templates/communication-template.routes.js';
 
 const router = Router();
 
@@ -43,6 +44,7 @@ router.use('/device-presets', devicePresetRoutes);
 router.use('/config-lists', configListRoutes);
 router.use('/table-lookup', tableLookupRoutes);
 router.use('/feedback', feedbackRoutes);
+router.use('/communication-templates', communicationTemplateRoutes);
 router.use('/exams', examTableRoutes);
 router.use('/exams', examRoutes);
 

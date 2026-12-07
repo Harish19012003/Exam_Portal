@@ -284,7 +284,9 @@ export function useExamExploreRowMutations({
           prev.map((r) => {
             if (!idSet.has(String(r.id))) return r;
             if (String(r.id) === String(rowId) && next) {
-              return { ...next, values: { ...(next.values || {}), ...mergedPatch } };
+              // Keep the cached values (other cells may still be saving). The server snapshot
+              // can predate a neighbouring cell's write, so it only supplies the row's metadata.
+              return { ...next, values: { ...(r.values || {}), ...mergedPatch } };
             }
             return { ...r, values: { ...(r.values || {}), ...mergedPatch } };
           }),

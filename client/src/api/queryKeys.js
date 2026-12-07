@@ -93,6 +93,10 @@ export const queryKeys = {
   /** Public portal name / logo / favicon (works on login). */
   platformBranding: ['platform-branding'],
   messageTemplates: ['message-templates'],
+  communicationTemplates: {
+    all: ['communication-templates'],
+    list: (archived = false) => [...queryKeys.communicationTemplates.all, 'list', archived ? 'trash' : 'active'],
+  },
   integrations: {
     email: ['integrations', 'email'],
     storage: ['integrations', 'storage'],

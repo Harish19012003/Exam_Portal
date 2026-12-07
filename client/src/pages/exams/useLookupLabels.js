@@ -201,6 +201,9 @@ export const useLookupDisplayRows = (rows, fields) => {
 export const restoreLookupIds = (updatedValues, originalValues, fields, rowId) => {
   const next = { ...updatedValues };
   const keep = (key) => {
+    // Only fields that are part of this edit. Copying every linked field back into each save
+    // (from a possibly stale row copy) would overwrite values saved a moment earlier.
+    if (!(key in next)) return;
     if (originalValues && key in originalValues) next[key] = originalValues[key];
     else delete next[key];
   };

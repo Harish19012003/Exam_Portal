@@ -425,7 +425,7 @@ export const ExamFieldBuilder = ({
 
   // Rail shortcut: Bulk add with Import open on a chosen preset (or first if none picked).
   const openImportFromPreset = (presetId = '') => {
-    setImportMenuOpen(false);
+    // The "Import from preset" dropdown state lives in EfbPageRail and closes itself on outside click / select.
     setTypesOpen(false);
     setBulkImportPresetId(presetId ? String(presetId) : '');
     setBulkAutoImport(true);

@@ -675,24 +675,20 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
   return entities.length;
 };
 
+/**
+ * Save one or more cells on a row. Writes only the changed `values.<key>` paths with an
+ * atomic `$set`, so two cell saves on the same row (Tab through cells) cannot overwrite
+ * each other — a whole-`values` read-modify-write would lose the earlier cell.
+ */
 export const updateRow = async (tableId, fields, rowId, values, userId) => {
   const em = getEm();
   const examId = await resolveExamId(tableId);
   if (!examId) return false;
-  const row = await em.findOne(ExamRow, { id: String(rowId), exam_id: examId });
-  if (!row) return false;
-  const next = { ...(row.values || {}) };
-  fields.forEach((f) => {
-    if (!(f.key in values)) return;
-    next[f.key] = encodeCellValue(values[f.key], effectiveType(f));
-  });
-  mergeSystemValues(next, values);
-  em.assign(row, {
-    values: next,
-    sys_updated_by: userId || null,
-    sys_updated_at: new Date(),
-  });
-  await em.flush();
+  const where = { id: String(rowId), exam_id: examId };
+  // count() does not hydrate the entity, so no stale values are kept in the identity map.
+  if (!(await em.count(ExamRow, where))) return false;
+  const $set = valuesPatchToSet(fields, values, userId, new Date());
+  await em.nativeUpdate(ExamRow, where, { $set });
   return true;
 };
 
