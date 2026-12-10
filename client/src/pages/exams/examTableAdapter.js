@@ -2,6 +2,7 @@ import { isSharedImportedField } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import {
+  dateShiftHiddenKeySet,
   isAllDayDateShiftField,
   isDateShiftField,
   isSummaryDateShiftField,
@@ -68,8 +69,9 @@ const MODIFY_BY_KEYS = new Set([
 ]);
 
 /** DynamicTable columns for field-builder defs only (no audit columns); shared by exams and vendors */
-export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
-  (fields || []).map((field, index) => {
+export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
+  const hiddenDateShiftKeys = dateShiftHiddenKeySet(dateShifts);
+  return (fields || []).map((field, index) => {
     const userTagsField = isUserTagsField(field);
     // User-tag assignees follow the field type only: Dropdown/Status = one person;
     // Multiselect/Tags = many. Ignore stale allowMultiple (older saves forced multi).
@@ -90,7 +92,8 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
       label: field.label || field.key,
       dataType,
       order: field.order ?? index + 1,
-      visible: true,
+      // Chip-off date×shift keys start hidden; other fields stay visible.
+      visible: !(dateShiftCol && hiddenDateShiftKeys.has(field.key)),
       pinned: null,
       // Date×shift: always resolve from features.dateShifts template (per-shift / allDay / summary).
       width: dateShiftCol
@@ -166,6 +169,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
       ...(accentColor ? { accentColor } : {}),
     };
   });
+};
 
 const isAuditLikeKey = (key) => {
   const k = String(key || '').trim().toLowerCase();

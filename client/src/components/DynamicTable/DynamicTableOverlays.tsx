@@ -419,7 +419,7 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
                 );
               }
               state.setShowBulkUpdate(false);
-              state.setSelectedRows(new Set());
+              state.handleClearSelection();
               void Promise.resolve(
                 onBulkUpdateByScope({
                   updates,

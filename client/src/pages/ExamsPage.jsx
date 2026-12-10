@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
 import { examPath } from './exams/examUrl';
 import { IconButton } from '../components/Button';
 import { PageTitle, PageShell } from '../components/PageHeading';
 import { useConfirm } from '../feedback';
 import { apiErrorMessage } from './exams/examTableApi';
+import { prefetchExamExplore } from './exams/prefetchExamExplore';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, FilePlus2, SlidersHorizontal, CalendarDays, Link2 } from 'lucide-react';
 import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
@@ -73,6 +76,7 @@ import './ExamsPage.css';
 
 export const ExamsPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const configVersion = useConfigLists();
   const confirm = useConfirm();
   const { access, can } = useAccess();
@@ -598,12 +602,14 @@ export const ExamsPage = () => {
     );
   };
 
-  /** Duplicate row: copy visible field values; skip auto-fill / audit / formula. */
+  /** Open Center list — prefetch exam/table/presets/rows while the route mounts. */
   const handleExploreRow = useCallback(
     (row) => {
-      if (row?.id) navigate(examPath(row.id));
+      if (!row?.id) return;
+      prefetchExamExplore(queryClient, row.id, DEFAULT_EXAM_VIEW);
+      navigate(examPath(row.id));
     },
-    [navigate],
+    [navigate, queryClient],
   );
 
   const handleDuplicateRow = useCallback(

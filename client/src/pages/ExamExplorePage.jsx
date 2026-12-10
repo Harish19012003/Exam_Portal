@@ -36,7 +36,6 @@ import {
   fieldsFromPreset,
 } from './exams/examPresetApi';
 import { resolveExamLayoutTableId } from './exams/examTableLayoutId';
-import { DateShiftVisibilityBar } from './exams/DateShiftVisibilityBar';
 import { DEFAULT_EXAM_TABLE_FEATURES } from './exams/examTableConfig';
 import {
   normalizeUniqueRowAggregates,
@@ -44,8 +43,8 @@ import {
   uniqueAggregateTargetKeys,
 } from './exams/examUniqueRows';
 import {
-  buildDateShiftVisibilityGroups,
   DATE_SHIFT_ALL_DAY_KEY,
+  applyDateShiftHiddenToVisibility,
   focusDateColumnLabels,
   hasDateShiftTemplate,
   hiddenShiftIdsFromCenterVisibility,
@@ -115,10 +114,9 @@ export const ExamExplorePage = () => {
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [isDateShiftsOpen, setIsDateShiftsOpen] = useState(false);
   const [isSavingDateShifts, setIsSavingDateShifts] = useState(false);
-  const [shiftVisBarOpen, setShiftVisBarOpen] = useState(false);
-  const [shiftVisApiEpoch, setShiftVisApiEpoch] = useState(0);
   /** Bumped when date×shift template widths/colors save — forces table remount. */
   const [dateShiftLayoutEpoch, setDateShiftLayoutEpoch] = useState(0);
+  /** Lets Date shifts modal hide/show shift column groups on the live Center list. */
   const tableVisibilityApiRef = useRef(null);
   const [featuresDirty, setFeaturesDirty] = useState(false);
   const [isSavingFeatures, setIsSavingFeatures] = useState(false);
@@ -201,12 +199,26 @@ export const ExamExplorePage = () => {
   // A table nobody has laid out yet starts with the layout saved on its service's preset.
   const presetLayout = matchedPreset?.layout || null;
   const layoutPrefs = useMemo(() => {
-    const base = savedLayoutPrefs || (layoutSource === 'none' ? presetLayout : null);
+    let base = savedLayoutPrefs || (layoutSource === 'none' ? presetLayout : null);
+    // Chip-off date×shift keys stay hidden even if an older saved layout still has them on.
+    const hideCfg = features?.dateShifts;
+    if (
+      view === DEFAULT_EXAM_VIEW &&
+      base &&
+      typeof base === 'object' &&
+      Array.isArray(hideCfg?.hiddenColumnKeys) &&
+      hideCfg.hiddenColumnKeys.length
+    ) {
+      base = {
+        ...base,
+        columnVisibility: applyDateShiftHiddenToVisibility(base.columnVisibility, hideCfg),
+      };
+    }
     if (Array.isArray(columnOrderOverride) && columnOrderOverride.length > 0) {
       return { ...(base && typeof base === 'object' ? base : {}), columnOrder: columnOrderOverride };
     }
     return base;
-  }, [savedLayoutPrefs, layoutSource, presetLayout, columnOrderOverride]);
+  }, [savedLayoutPrefs, layoutSource, presetLayout, columnOrderOverride, view, features?.dateShifts]);
 
   const handleLayoutPrefsChange = useCallback(
     async (prefs) => {
@@ -394,13 +406,15 @@ export const ExamExplorePage = () => {
     }
     return [];
   }, [centerTableQuery.data?.fields, centerListPreset]);
-  /** Center-list columnVisibility (saved org layout) → hidden shift ids for Exam Day. */
+  /** Center-list columnVisibility + chip-off keys → hidden shift ids for Exam Day. */
   const hiddenExamDayShiftIds = useMemo(() => {
     if (!examDayLive) return new Set();
-    const columnVisibility =
+    const columnVisibility = applyDateShiftHiddenToVisibility(
       (centerListLayoutPrefs && typeof centerListLayoutPrefs === 'object'
         ? centerListLayoutPrefs.columnVisibility
-        : null) || {};
+        : null) || {},
+      centerListDateShifts,
+    );
     return hiddenShiftIdsFromCenterVisibility({
       dateShiftsConfig: centerListDateShifts,
       centerListFields,
@@ -782,11 +796,6 @@ export const ExamExplorePage = () => {
 
   const pageLoading = status === 'loading';
   const hasTable = Boolean(tableInfo);
-  const shiftVisGroups =
-    view === DEFAULT_EXAM_VIEW
-      ? buildDateShiftVisibilityGroups(effectiveDateShifts, fields)
-      : [];
-  const canToggleShiftColumns = shiftVisGroups.length > 0;
   // Plain computation (not a hook): this runs after the early returns above.
   const presetDiff = matchedPreset && fields.length ? diffPresetAgainstFields(matchedPreset.fields, fields) : null;
   const presetOutdated = Boolean(presetDiff && (presetDiff.changed.length || presetDiff.added.length || presetDiff.reordered));
@@ -808,9 +817,6 @@ export const ExamExplorePage = () => {
               setRowsPage={setRowsPage}
               examDayDateFilterOptions={examDayDateFilterOptions}
               view={view}
-              canToggleShiftColumns={canToggleShiftColumns}
-              shiftVisBarOpen={shiftVisBarOpen}
-              setShiftVisBarOpen={setShiftVisBarOpen}
               isAdmin={isAdmin}
               effectiveDateShifts={effectiveDateShifts}
               setIsDateShiftsOpen={setIsDateShiftsOpen}
@@ -867,22 +873,6 @@ export const ExamExplorePage = () => {
         />
       )}
 
-      {view === DEFAULT_EXAM_VIEW &&
-        !pageLoading &&
-        shiftVisBarOpen &&
-        canToggleShiftColumns &&
-        hasTable &&
-        fields.length > 0 &&
-        !rowsLoading &&
-        layoutReady && (
-        <DateShiftVisibilityBar
-          key={shiftVisApiEpoch}
-          dateShifts={effectiveDateShifts}
-          fields={fields}
-          visibilityApiRef={tableVisibilityApiRef}
-        />
-      )}
-
       <ExamExploreTablePanel
         pageLoading={pageLoading}
         hasTable={hasTable}
@@ -918,7 +908,6 @@ export const ExamExplorePage = () => {
         rowsPageSize={rowsPageSize}
         tableVisibilityApiRef={tableVisibilityApiRef}
         view={view}
-        setShiftVisApiEpoch={setShiftVisApiEpoch}
         handleLayoutPrefsChange={handleLayoutPrefsChange}
         canSaveLayoutAsDefault={canSaveLayoutAsDefault}
         hasUserLayoutOverride={hasUserLayoutOverride}

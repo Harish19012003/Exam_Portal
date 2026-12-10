@@ -43,7 +43,6 @@ export const ExamExploreTablePanel = ({
   rowsPageSize,
   tableVisibilityApiRef,
   view,
-  setShiftVisApiEpoch,
   handleLayoutPrefsChange,
   canSaveLayoutAsDefault,
   hasUserLayoutOverride,
@@ -156,9 +155,6 @@ export const ExamExploreTablePanel = ({
           }
           defaultDensity="extra-compact"
           visibilityApiRef={view === DEFAULT_EXAM_VIEW ? tableVisibilityApiRef : undefined}
-          onVisibilityApiReady={
-            view === DEFAULT_EXAM_VIEW ? () => setShiftVisApiEpoch((n) => n + 1) : undefined
-          }
           onLayoutPrefsChange={handleLayoutPrefsChange}
           canSaveLayoutAsDefault={canSaveLayoutAsDefault}
           hasUserLayoutOverride={hasUserLayoutOverride}

@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { DEFAULT_EXAM_VIEW, EXAM_DAY_VIEW, isExamDayView } from '@exam-view/shared';
 import { queryKeys } from '../../api/queryKeys';
 import { getExam } from './examApi';
-import { apiErrorMessage, getExamTable } from './examTableApi';
+import { apiErrorMessage, getExamTable, listExamRows } from './examTableApi';
 import { listExamPresets } from './examPresetApi';
 import { tableFeaturesFor } from './examExploreFeatures';
+import { DEFAULT_EXAM_TABLE_FEATURES } from './examTableConfig';
 import {
   hydrateFeatureStores,
   restoreFeatureStores,
   snapshotFeatureStores,
 } from './examTableHelpers';
+
+const settled = (promise) =>
+  promise.then(
+    (data) => ({ ok: true, data }),
+    (err) => ({ ok: false, err }),
+  );
 /**
  * Exam / table load, route resets, theme sync, and related bootstrap effects for ExamExplorePage.
  */
@@ -154,38 +162,76 @@ export function useExamExploreBootstrap({
     setTableError('');
 
     (async () => {
-      let examData;
-      try {
-        examData = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.detail(examId),
-          queryFn: () => getExam(examId),
-        });
-      } catch (err) {
-        if (!cancelled) setStatus(err?.response?.status === 404 ? 'missing' : 'error');
+      // Fetch exam + table + presets together — sequential awaits were stacking seconds.
+      const [examResult, tableResult, presetsResult] = await Promise.all([
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.detail(examId),
+            queryFn: () => getExam(examId),
+          }),
+        ),
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.table(examId, view),
+            queryFn: () => getExamTable(examId, view),
+          }),
+        ),
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.presets(),
+            queryFn: listExamPresets,
+          }),
+        ),
+      ]);
+      if (cancelled) return;
+
+      if (!examResult.ok) {
+        const err = examResult.err;
+        setStatus(err?.response?.status === 404 ? 'missing' : 'error');
         return;
       }
-      let snap = null;
-      try {
-        snap = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.table(examId, view),
-          queryFn: () => getExamTable(examId, view),
-        });
-      } catch (err) {
-        if (!cancelled) setTableError(apiErrorMessage(err, 'Could not load the exam table'));
+
+      const snap = tableResult.ok ? tableResult.data : null;
+      if (!tableResult.ok) {
+        setTableError(apiErrorMessage(tableResult.err, 'Could not load the exam table'));
       }
-      if (cancelled) return;
-      setExam(examData);
+
+      setExam(examResult.data);
       applySnapshot(snap);
-      // Presets before ready so matched service presets can auto-apply without a Load-preset flash.
-      try {
-        const list = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.presets(),
-          queryFn: listExamPresets,
+      setPresets(
+        presetsResult.ok && Array.isArray(presetsResult.data) ? presetsResult.data : [],
+      );
+
+      // Warm the first rows page while React paints — overlaps with status → ready.
+      if (snap?.exists) {
+        const examDay = isExamDayView(view);
+        const rowsView = examDay ? DEFAULT_EXAM_VIEW : view || DEFAULT_EXAM_VIEW;
+        const slimForView = examDay ? EXAM_DAY_VIEW : view || DEFAULT_EXAM_VIEW;
+        const limit =
+          Number(snap?.features?.defaultPageSize) ||
+          Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) ||
+          20;
+        void queryClient.prefetchQuery({
+          queryKey: queryKeys.exams.rows(
+            examId,
+            1,
+            limit,
+            '',
+            '',
+            false,
+            rowsView,
+            slimForView,
+          ),
+          queryFn: () =>
+            listExamRows(examId, {
+              page: 1,
+              limit,
+              view: rowsView,
+              slimForView,
+            }),
         });
-        if (!cancelled) setPresets(Array.isArray(list) ? list : []);
-      } catch {
-        if (!cancelled) setPresets([]);
       }
+
       if (cancelled) return;
       setStatus('ready');
       window.setTimeout(() => {

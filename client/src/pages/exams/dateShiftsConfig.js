@@ -148,6 +148,11 @@ export const emptyDateShiftsConfig = () => ({
   columnWidths: emptyDateShiftColumnWidths(),
   /** Selected exam dates that expand into Center list columns. */
   dates: [],
+  /**
+   * Center-list date×shift field keys with chip toggled off.
+   * Columns stay in the schema (values kept); only visibility is off until toggled on again.
+   */
+  hiddenColumnKeys: [],
 });
 
 let dateSeq = 0;
@@ -430,6 +435,15 @@ export const normalizeDateShiftsConfig = (input) => {
         })
         .filter(Boolean)
     : [];
+  const hiddenColumnKeys = Array.isArray(input.hiddenColumnKeys)
+    ? [
+        ...new Set(
+          input.hiddenColumnKeys
+            .map((k) => String(k || '').trim())
+            .filter(Boolean),
+        ),
+      ].sort()
+    : [];
   return {
     shifts,
     summaryColumn: normalizeSummaryColumn(input.summaryColumn, {
@@ -440,7 +454,30 @@ export const normalizeDateShiftsConfig = (input) => {
     }),
     columnWidths,
     dates,
+    hiddenColumnKeys,
   };
+};
+
+/** Field keys with Center-list shift chips toggled off. */
+export const dateShiftHiddenKeySet = (dateShiftsConfig) => {
+  const cfg = normalizeDateShiftsConfig(dateShiftsConfig);
+  return new Set(cfg.hiddenColumnKeys || []);
+};
+
+/**
+ * Force chip-off keys to `false` in a columnVisibility map (wins over a stale saved layout).
+ */
+export const applyDateShiftHiddenToVisibility = (columnVisibility, dateShiftsConfig) => {
+  const hidden = dateShiftHiddenKeySet(dateShiftsConfig);
+  if (!hidden.size) {
+    return columnVisibility && typeof columnVisibility === 'object' ? { ...columnVisibility } : {};
+  }
+  const next =
+    columnVisibility && typeof columnVisibility === 'object' ? { ...columnVisibility } : {};
+  hidden.forEach((key) => {
+    next[key] = false;
+  });
+  return next;
 };
 
 export const dateShiftsConfigEqual = (a, b) =>
@@ -461,6 +498,8 @@ export const resolveDateShiftsConfig = (examDateShifts, presetDateShifts) => {
   return {
     ...preset,
     dates: exam.dates,
+    // Hide prefs are per-exam (chip toggles), never from the preset template.
+    hiddenColumnKeys: exam.hiddenColumnKeys,
   };
 };
 

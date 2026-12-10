@@ -261,6 +261,11 @@ export const ExamFieldBuilder = ({
     };
   }, [wantsLookupSources, lookupSources.length]);
 
+  // Must stay above the `!open` return — hooks cannot run only when the drawer is open.
+  const lockedKeySet = useMemo(
+    () => new Set((lockedKeys || []).map((k) => String(k))),
+    [lockedKeys],
+  );
 
   if (!open) return null;
 
@@ -562,11 +567,6 @@ export const ExamFieldBuilder = ({
     onChange,
     closeEditor,
   });
-
-  const lockedKeySet = useMemo(
-    () => new Set((lockedKeys || []).map((k) => String(k))),
-    [lockedKeys],
-  );
 
   const handleDelete = async (id) => {
     const target = fields.find((f) => f.id === id);
