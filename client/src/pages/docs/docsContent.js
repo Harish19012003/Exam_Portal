@@ -164,8 +164,7 @@ export const DOCS_FLOWS = [
     title: 'Mock Day',
     summary: 'Shows the same center rows as the Center list, with the columns set for Mock Day.',
     notes: [
-      'Each tab only receives values for its own columns.',
-      'A combined column on this tab needs its parts to be columns of this tab too.',
+      'Same shared rows as Center list (exam_rows). A combined column can join Center list keys without adding those columns to Mock Day.',
     ],
   },
   {
@@ -260,7 +259,8 @@ export const DOCS_FLOWS = [
       'To change it later, click its Combined cell in Bulk add and edit the name, columns, order or join symbol.',
     ],
     notes: [
-      'Importing adds only the combined column. Its parts must also be columns of the same tab, or the editor shows them as removed from list and blocks saving.',
+      'Importing adds only the combined column. On shared pages (Mock Day, Op/Guard List, Exam Day, Bio Address) the parts can stay on Center list — same exam_rows values — without adding support columns to that tab.',
+      'Op/Guard Calling keeps its own rows: combined parts must be columns on that page.',
       'Empty parts are skipped when the value is shown.',
       'Editing a combined column is available in the preset editor.',
     ],

@@ -21,11 +21,17 @@ const choiceFor = (separator) => {
 /**
  * Edit one existing combined column: name, which columns it joins (in order),
  * and the join symbol. Opened from the Combined cell in the bulk fields grid.
+ *
+ * Shared-collection pages (Mock Day, etc.): parts may come from Center list /
+ * other shared-bag keys — they do not need to be columns on this page.
+ * Own-collection pages (Op/Guard Calling): parts must stay on this page’s list.
  */
 export const CombinedColumnModal = ({
   open,
   initial = null,
   partChoices = [],
+  /** When false (shared exam_rows pages), orphan part keys are allowed — values live on the shared row. */
+  requirePartsOnPage = true,
   onClose,
   onSave,
 }) => {
@@ -48,28 +54,50 @@ export const CombinedColumnModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialRid]);
 
-  const labelOf = useMemo(() => {
+  const choiceByKey = useMemo(() => {
     const map = new Map();
-    partChoices.forEach((p) => map.set(p.key, p.label || p.key));
-    return (key) => map.get(key) || key;
+    partChoices.forEach((p) => map.set(p.key, p));
+    return map;
   }, [partChoices]);
+
+  const labelOf = useMemo(
+    () => (key) => choiceByKey.get(key)?.label || key,
+    [choiceByKey],
+  );
 
   const addChoices = useMemo(
     () =>
       partChoices
         .filter((p) => !parts.includes(p.key))
-        .map((p) => ({ value: p.key, label: `${p.label || p.key} (${p.key})` })),
+        .map((p) => ({
+          value: p.key,
+          label: p.onPage === false && p.sourceLabel
+            ? `${p.label || p.key} (${p.key} · ${p.sourceLabel})`
+            : `${p.label || p.key} (${p.key})`,
+        })),
     [partChoices, parts],
   );
 
+  const missing = requirePartsOnPage
+    ? parts.filter((k) => !choiceByKey.has(k))
+    : [];
+
   if (!open) return null;
 
-  const missing = parts.filter((k) => !partChoices.some((p) => p.key === k));
   const joinSymbol = separatorForLabel(separator);
   const preview = parts.length
     ? parts.map((k) => labelOf(k)).join(joinSymbol)
     : '';
 
+  const partStatus = (key) => {
+    if (missing.includes(key)) return ' (removed from list)';
+    const choice = choiceByKey.get(key);
+    if (choice && choice.onPage === false && choice.sourceLabel) {
+      return ` (from ${choice.sourceLabel})`;
+    }
+    if (!requirePartsOnPage && !choice) return ' (shared row)';
+    return '';
+  };
   const move = (index, dir) => {
     const target = index + dir;
     if (target < 0 || target >= parts.length) return;
@@ -146,7 +174,11 @@ export const CombinedColumnModal = ({
 
           <section className="summary-column-card" aria-labelledby="combined-parts-heading">
             <h3 id="combined-parts-heading">Columns in this order</h3>
-            <p className="summary-column-hint">Joined left to right for each row.</p>
+            <p className="summary-column-hint">
+              {requirePartsOnPage
+                ? 'Joined left to right for each row. Parts must be columns on this page.'
+                : 'Joined left to right for each row. Shared-bag pages can use Center list keys without adding those columns here.'}
+            </p>
             <SearchableSelect
               ariaLabel="Add column to combine"
               value=""
@@ -163,43 +195,40 @@ export const CombinedColumnModal = ({
               {parts.length === 0 ? (
                 <li className="summary-column-hint">No columns yet.</li>
               ) : (
-                parts.map((key, index) => {
-                  const gone = missing.includes(key);
-                  return (
-                    <li key={key} className="summary-column-item">
-                      <span className="summary-column-item-label">
-                        {labelOf(key)}
-                        {gone ? ' (removed from list)' : ''}
-                      </span>
-                      <button
-                        type="button"
-                        className="summary-column-icon-btn"
-                        onClick={() => move(index, -1)}
-                        disabled={index === 0}
-                        aria-label={`Move ${labelOf(key)} up`}
-                      >
-                        <ChevronUp size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="summary-column-icon-btn"
-                        onClick={() => move(index, 1)}
-                        disabled={index === parts.length - 1}
-                        aria-label={`Move ${labelOf(key)} down`}
-                      >
-                        <ChevronDown size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="summary-column-icon-btn"
-                        onClick={() => setParts((prev) => prev.filter((k) => k !== key))}
-                        aria-label={`Remove ${labelOf(key)}`}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </li>
-                  );
-                })
+                parts.map((key, index) => (
+                  <li key={key} className="summary-column-item">
+                    <span className="summary-column-item-label">
+                      {labelOf(key)}
+                      {partStatus(key)}
+                    </span>
+                    <button
+                      type="button"
+                      className="summary-column-icon-btn"
+                      onClick={() => move(index, -1)}
+                      disabled={index === 0}
+                      aria-label={`Move ${labelOf(key)} up`}
+                    >
+                      <ChevronUp size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="summary-column-icon-btn"
+                      onClick={() => move(index, 1)}
+                      disabled={index === parts.length - 1}
+                      aria-label={`Move ${labelOf(key)} down`}
+                    >
+                      <ChevronDown size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="summary-column-icon-btn"
+                      onClick={() => setParts((prev) => prev.filter((k) => k !== key))}
+                      aria-label={`Remove ${labelOf(key)}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </li>
+                ))
               )}
             </ul>
           </section>

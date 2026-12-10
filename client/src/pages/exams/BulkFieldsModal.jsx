@@ -6,6 +6,7 @@ import {
   EXAM_DAY_VIEW,
   examViewLabel,
   importedSourceLabel,
+  isOwnRowSetView,
 } from '@exam-view/shared';
 import { orderExamDayImportFields } from './examDayExpand';
 import { useConfirm } from '../../feedback';
@@ -72,7 +73,11 @@ import { buildUniqueRoleByKey } from './bulkFieldsUniqueRoleMap';
 import { buildUniqueImportSummary } from './bulkFieldsUniqueImportSummary';
 import { buildBulkFieldsSubmitPayload } from './bulkFieldsBuildSubmitPayload';
 import { useBulkFieldsModalChrome } from './useBulkFieldsModalChrome';
-import { combinedPartChoices, createBulkFieldsSummaryLookupHandlers } from './bulkFieldsSummaryLookupHandlers';
+import {
+  combinedPartChoices,
+  createBulkFieldsSummaryLookupHandlers,
+  sharedBagFieldsForCombine,
+} from './bulkFieldsSummaryLookupHandlers';
 
 export const BulkFieldsModal = ({
   fields,
@@ -789,7 +794,17 @@ export const BulkFieldsModal = ({
       combineSeparator: combinedEditRow.combineSeparator,
     }
     : null;
-  const combinedParts = combinedPartChoices(rows, combinedEditRid);
+  const sharedCombineFields = useMemo(
+    () =>
+      sharedBagFieldsForCombine({
+        presetSources,
+        currentServiceValue,
+        currentView,
+      }),
+    [presetSources, currentServiceValue, currentView],
+  );
+  const combinedParts = combinedPartChoices(rows, combinedEditRid, sharedCombineFields);
+  const requireCombinedPartsOnPage = isOwnRowSetView(currentView);
   const canEditCombined = !examId;
 
   return createPortal(
@@ -1004,6 +1019,7 @@ export const BulkFieldsModal = ({
         combinedOpen={combinedOpen}
         combinedInitial={combinedInitial}
         combinedPartChoices={combinedParts}
+        requireCombinedPartsOnPage={requireCombinedPartsOnPage}
         onCloseCombined={() => {
           setCombinedOpen(false);
           setCombinedEditRid(null);
