@@ -139,6 +139,7 @@ export const DOCS_FLOWS = [
     title: 'Center list',
     summary: 'The exam\'s shared spreadsheet of centers. Rows come from an import file and keep the file order.',
     notes: [
+      'Columns come from the service’s Center list preset when the exam is created.',
       'Other tabs read these same rows. Only Op/Guard Calling keeps rows of its own.',
       'Exam dates and shifts (Date shifts) are set here and drive Exam Day and Op/Guard Calling.',
     ],
@@ -174,7 +175,7 @@ export const DOCS_FLOWS = [
     title: 'Op/Guard Calling',
     summary: 'Keeps its own rows, generated from the Center list.',
     steps: [
-      'Add the Op/Guard Calling columns.',
+      'Create the exam — matching Calling columns load from the service preset.',
       'Set the exam dates under Date shifts on the Center list.',
       'Sync from the Center list to create or refresh the calling rows.',
     ],
@@ -209,7 +210,10 @@ export const DOCS_FLOWS = [
       'Change its columns with Bulk add or the field list.',
       'Click Save changes at the bottom.',
     ],
-    notes: ['A preset also stores the tab features and the table layout (column order, visibility, widths) new exam lists start with.'],
+    notes: [
+      'A preset also stores the tab features and the table layout (column order, visibility, widths) new exam lists start with.',
+      'When you create an exam, every matching service+tab preset is applied automatically.',
+    ],
     link: { to: '/settings?tab=config', label: 'Open Config', page: 'settings' },
   },
   {

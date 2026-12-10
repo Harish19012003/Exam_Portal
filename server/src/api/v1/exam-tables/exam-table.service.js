@@ -48,6 +48,7 @@ import {
   validationError,
   notFound,
 } from './exam-table.service.shared.js';
+import { collectDisplayDependencyKeys } from './exam-table.display-deps.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
@@ -424,6 +425,7 @@ export const listRows = (examId, options = {}) =>
           CENTER_CODE_KEY,
           ...CALLING_SYSTEM_KEYS,
           ...callingFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+          ...collectDisplayDependencyKeys(callingFields),
         ]);
       }
       const result = await callingRepo.listRows(examId, callingFields, {
@@ -435,6 +437,7 @@ export const listRows = (examId, options = {}) =>
     }
 
     // Slim list responses to the open tab’s columns (live view_configs).
+    // Also keep combined/summary dependency keys so display paint still works.
     // Field add/remove on any tab is picked up on the next request.
     let valueKeepKeys = null;
     let valueSlimExtras = null;
@@ -444,6 +447,7 @@ export const listRows = (examId, options = {}) =>
       valueKeepKeys = new Set([
         CENTER_CODE_KEY,
         ...slimFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+        ...collectDisplayDependencyKeys(slimFields),
       ]);
       if (slimFor === EXAM_DAY_VIEW) {
         valueKeepKeys.add(EXAM_DAY_META_KEY);
@@ -877,3 +881,6 @@ export const dropTableForExam = async (examId) => {
   await callingRepo.deleteAllForExam(examId);
   await repo.dropTableForExam(examId);
 };
+
+/** Apply matching service presets to a new exam’s tabs (create / import). */
+export { bootstrapTableFromServicePresets } from './exam-table.bootstrap.js';

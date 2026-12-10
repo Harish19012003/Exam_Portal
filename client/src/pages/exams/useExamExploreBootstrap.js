@@ -176,11 +176,18 @@ export function useExamExploreBootstrap({
       if (cancelled) return;
       setExam(examData);
       applySnapshot(snap);
+      // Presets before ready so matched service presets can auto-apply without a Load-preset flash.
+      try {
+        const list = await queryClient.fetchQuery({
+          queryKey: queryKeys.exams.presets(),
+          queryFn: listExamPresets,
+        });
+        if (!cancelled) setPresets(Array.isArray(list) ? list : []);
+      } catch {
+        if (!cancelled) setPresets([]);
+      }
+      if (cancelled) return;
       setStatus('ready');
-      queryClient
-        .fetchQuery({ queryKey: queryKeys.exams.presets(), queryFn: listExamPresets })
-        .then((list) => !cancelled && setPresets(list))
-        .catch(() => {});
       window.setTimeout(() => {
         if (!cancelled) featuresSyncReadyRef.current = true;
       }, 1200);

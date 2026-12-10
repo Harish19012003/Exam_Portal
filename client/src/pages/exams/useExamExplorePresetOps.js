@@ -1,8 +1,7 @@
 /**
  * Preset load / reload / table creation handlers for ExamExplorePage.
- * Pure move — no behavior changes.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
 import { queryKeys } from '../../api/queryKeys';
@@ -33,11 +32,15 @@ export function useExamExplorePresetOps({
   setPresets,
   setMessage,
   setTableError,
+  /** When true, auto-apply the matched service preset if this tab still has no fields. */
+  autoLoadMatchedPreset = false,
+  pageReady = false,
 }) {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [isReloadPresetOpen, setIsReloadPresetOpen] = useState(false);
   const [reloadPresetId, setReloadPresetId] = useState('');
+  const autoLoadKeyRef = useRef('');
 
   const handleCreateTable = useCallback(
     async (presetId) => {
@@ -56,6 +59,27 @@ export function useExamExplorePresetOps({
     },
     [examId, view, applySnapshot, syncColumnOrderFromPresetFields, loadRows, setTableError],
   );
+
+  // Existing exams (or create-time bootstrap miss): apply the matched preset once per tab.
+  useEffect(() => {
+    if (!autoLoadMatchedPreset || !pageReady || creating) return;
+    if (!matchedPreset?.id) return;
+    if (tableInfo && Array.isArray(fields) && fields.length > 0) return;
+    const key = `${examId}|${view}|${matchedPreset.id}`;
+    if (autoLoadKeyRef.current === key) return;
+    autoLoadKeyRef.current = key;
+    void handleCreateTable(matchedPreset.id);
+  }, [
+    autoLoadMatchedPreset,
+    pageReady,
+    creating,
+    matchedPreset?.id,
+    tableInfo,
+    fields,
+    examId,
+    view,
+    handleCreateTable,
+  ]);
 
   const handleUpdateFromPreset = useCallback(
     async (preset) => {

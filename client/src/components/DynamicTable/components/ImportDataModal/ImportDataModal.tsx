@@ -99,7 +99,7 @@ export function ImportDataModal({
   const replaceEnabled = matchKeys.length > 0 || allowReplaceAll;
   const showImportHelp = Boolean(scopeLabel) || replaceEnabled || matchKeys.length > 0;
   const [tab, setTab] = useState<TabId>('paste');
-  const [importMode, setImportMode] = useState<ImportMode>('update');
+  const [importMode, setImportMode] = useState<ImportMode>('upsert');
   const [matchKey, setMatchKey] = useState(() => {
     if (defaultMatchKey && matchKeys.some((m) => m.key === defaultMatchKey)) return defaultMatchKey;
     return matchKeys[0]?.key || '';
@@ -135,7 +135,7 @@ export function ImportDataModal({
       return;
     }
     setImportMode((prev) => {
-      if (prev === 'replace' && !allowReplaceAll) return matchKeys.length ? 'update' : 'add';
+      if (prev === 'replace' && !allowReplaceAll) return matchKeys.length ? 'upsert' : 'add';
       if ((prev === 'update' || prev === 'upsert') && !matchKeys.length) {
         return allowReplaceAll ? 'replace' : 'add';
       }

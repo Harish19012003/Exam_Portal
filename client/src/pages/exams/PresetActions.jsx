@@ -3,8 +3,8 @@ import { Sparkles } from 'lucide-react';
 import { SearchableSelect } from './SearchableSelect';
 
 /**
- * How an admin gives a center list its fields: the preset for the exam's service, any other preset,
- * or (when `onStartBlank` is given) an empty list. Nothing is loaded until one of these is pressed.
+ * Fallback when no matching service preset was auto-applied: pick the recommended preset,
+ * another preset, or (when `onStartBlank` is given) start blank.
  */
 export const PresetActions = ({ presets, matched, busy, onLoad, onStartBlank }) => {
   const [picked, setPicked] = useState('');

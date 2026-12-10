@@ -552,6 +552,8 @@ export const ExamsPage = () => {
       tertiary: 'Its center list and every center in it are deleted too. This cannot be undone.',
       confirmLabel: ids.length > 1 ? 'Delete exams' : 'Delete exam',
       destructive: true,
+      confirmText: 'DELETE',
+      confirmTextLabel: 'Type DELETE to confirm',
     });
     if (!ok) return;
 

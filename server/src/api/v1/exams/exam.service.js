@@ -4,7 +4,10 @@ import * as examLinkService from './exam-link.service.js';
 import * as settingsService from '../settings/settings.service.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
-import { dropTableForExam } from '../exam-tables/exam-table.service.js';
+import {
+  bootstrapTableFromServicePresets,
+  dropTableForExam,
+} from '../exam-tables/exam-table.service.js';
 
 const snapshotFields = (fields = []) =>
   (Array.isArray(fields) ? fields : []).map((f, index) => ({
@@ -77,8 +80,12 @@ export const createExam = async ({ values, fields, id }, userId) => {
     createdBy: userId || null,
   });
 
-  // The exam's center list is not created here. An admin loads it from the Center list page,
-  // either from the exam's service preset or one they choose, or starts blank.
+  // Apply every matching service+tab preset so Center list / Calling / etc. open ready.
+  try {
+    await bootstrapTableFromServicePresets(exam.id, exam.values?.service, userId);
+  } catch {
+    // Best-effort — tabs can still load a preset manually if bootstrap fails.
+  }
   return exam;
 };
 
@@ -140,6 +147,7 @@ export const importExams = async (exams = [], userId) => {
   }
 
   const CHUNK = 100;
+  const createdIds = [];
   for (let i = 0; i < toCreate.length; i += CHUNK) {
     const slice = toCreate.slice(i, i + CHUNK);
     // Unique ids within the chunk (Date.now can collide in a tight loop).
@@ -147,6 +155,15 @@ export const importExams = async (exams = [], userId) => {
       item.id = `exam_${Date.now()}_${randomUUID().slice(0, 8)}_${i + idx}`;
     });
     imported += await examRepository.createMany(slice, configured);
+    createdIds.push(...slice);
+  }
+
+  for (const item of createdIds) {
+    try {
+      await bootstrapTableFromServicePresets(item.id, item.values?.service, userId);
+    } catch {
+      // Best-effort per row — import still succeeds.
+    }
   }
 
   return { imported, total: list.length };
