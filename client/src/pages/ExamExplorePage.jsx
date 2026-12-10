@@ -706,6 +706,8 @@ export const ExamExplorePage = () => {
     setPresets,
     setMessage,
     setTableError,
+    autoLoadMatchedPreset: isAdmin,
+    pageReady: status === 'ready',
   });
   const {
     creating,

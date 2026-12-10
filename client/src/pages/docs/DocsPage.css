@@ -17,6 +17,162 @@
   box-sizing: border-box;
 }
 
+/* ── Top: Portal guide vs Developer ────────────────────────────── */
+.docs-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--border-color, #e6e8eb);
+  border-radius: 14px;
+  background: var(--bg-secondary, #f3f4f6);
+  max-width: 100%;
+}
+
+.docs-section-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.docs-section-tab:hover {
+  color: var(--text-primary, #030712);
+  background: var(--bg-card, #fff);
+}
+
+.docs-section-tab.is-on {
+  background: var(--bg-card, #fff);
+  border-color: var(--border-color, #e6e8eb);
+  color: var(--primary-color, #5f6af7);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.docs-section-panel,
+.docs-portal-guide,
+.docs-developer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap, 16px);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.docs-dev-ready {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-dev-ready > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-color, #e6e8eb);
+  border-radius: 12px;
+  background: var(--bg-secondary, #f3f4f6);
+}
+
+.docs-dev-ready > li strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+}
+
+.docs-dev-ready > li p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary, #6b7280);
+  overflow-wrap: anywhere;
+}
+
+.docs-dev-ready-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--primary-light, rgba(95, 106, 247, 0.12));
+  color: var(--primary-color, #5f6af7);
+}
+
+.docs-dev-prompt {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--border-color, #e6e8eb);
+  border-radius: 12px;
+  background: var(--bg-secondary, #f3f4f6);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary, #6b7280);
+  text-align: center;
+}
+
+.docs-dev-sublist {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary, #6b7280);
+  list-style: disc;
+}
+
+.docs-dev-extra {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--docs-accent-bg, rgba(217, 119, 6, 0.14));
+  color: var(--docs-accent, #d97706);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.docs-dev-collection {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-secondary, #f3f4f6);
+  border: 1px solid var(--border-color, #e6e8eb);
+  color: var(--text-secondary, #6b7280);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.docs-card-title .docs-dev-collection {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--docs-accent, #d97706);
+  background: var(--docs-accent-bg, rgba(217, 119, 6, 0.14));
+  border-color: transparent;
+}
+
 /* Accent colour per area — used by tiles, cards and section titles. */
 .docs-page [data-cat='start'] { --docs-accent: #5f6af7; --docs-accent-bg: rgba(95, 106, 247, 0.13); }
 .docs-page [data-cat='exams'] { --docs-accent: #0e9f6e; --docs-accent-bg: rgba(14, 159, 110, 0.13); }
@@ -426,6 +582,10 @@
 }
 
 /* ── Dark theme ────────────────────────────────────────────────── */
+[data-theme='dark'] .docs-section-tab.is-on {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
 [data-theme='dark'] .docs-tile:hover {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
 }
@@ -446,6 +606,7 @@
   .docs-arrow { display: none; }
 
   /* Touch targets: at least 44px. */
+  .docs-section-tab { min-height: 44px; flex-basis: 100%; }
   .docs-search input { height: 44px; }
   .docs-search-clear { width: 40px; height: 40px; }
   .docs-filter { min-height: 44px; }
@@ -465,6 +626,7 @@
   .docs-step,
   .docs-card,
   .docs-filter,
+  .docs-section-tab,
   .docs-card-link {
     transition: none;
   }

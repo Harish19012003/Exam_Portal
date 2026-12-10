@@ -39,6 +39,7 @@ export const BulkFieldsNestedModals = ({
   combinedOpen = false,
   combinedInitial = null,
   combinedPartChoices = [],
+  requireCombinedPartsOnPage = true,
   onCloseCombined,
   onCombinedSave,
 }) => (
@@ -82,6 +83,7 @@ export const BulkFieldsNestedModals = ({
       open={combinedOpen}
       initial={combinedInitial}
       partChoices={combinedPartChoices}
+      requirePartsOnPage={requireCombinedPartsOnPage}
       onClose={onCloseCombined}
       onSave={onCombinedSave}
     />

@@ -77,7 +77,9 @@ export const ExamExploreTablePanel = ({
   setRowsFilters,
 }) => (
   <div className="exams-table-panel">
-    {pageLoading || (hasTable && fields.length > 0 && (rowsLoading || !layoutReady)) ? (
+    {pageLoading ||
+    (creating && (!hasTable || fields.length === 0)) ||
+    (hasTable && fields.length > 0 && (rowsLoading || !layoutReady)) ? (
       <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, fields.length || 6)} rows={14} />
     ) : !hasTable ? (
       <div className="exam-explore-state">
@@ -89,12 +91,10 @@ export const ExamExploreTablePanel = ({
           {!isAdmin
             ? `An admin needs to set up ${viewTitle.toLowerCase()} for this exam first.`
             : examDayLive
-              ? 'Load the Exam Day preset for columns. Data comes live from Center list (one row per center × exam date).'
+              ? 'No Exam Day preset matches this service. Pick a preset for columns — rows expand live from Center list.'
               : callingLive
-                ? 'Load an Op/Guard Calling preset (set Expand by: Max Day N or Per shift), then Sync from Center list.'
-                : matchedPreset
-                  ? "Use the recommended preset for this exam's service, pick another, or start blank."
-                  : `${exam?.values?.service ? `No preset matches “${exam.values.service}”. ` : ''}Pick a preset to start from, or build the fields yourself.`}
+                ? 'No Op/Guard Calling preset matches this service. Pick a preset (set Expand by), then Sync from Center list.'
+                : `${exam?.values?.service ? `No preset matches “${exam.values.service}”. ` : ''}Pick a preset to start from, or build the fields yourself.`}
         </p>
         {tableError && (
           <p className="exam-explore-error" role="alert">
@@ -120,8 +120,8 @@ export const ExamExploreTablePanel = ({
         <p className="exam-explore-empty-hint">
           {isAdmin
             ? examDayLive
-              ? 'Load the Exam Day preset. Rows expand live from Center list — no separate import.'
-              : 'Load a preset to get started.'
+              ? 'No Exam Day preset for this service. Pick a preset — rows expand live from Center list.'
+              : 'No matching preset for this tab. Pick a preset or start blank.'
             : `Ask an admin to build the fields for this exam's ${viewTitle.toLowerCase()}.`}
         </p>
         {tableError && (

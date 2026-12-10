@@ -139,6 +139,7 @@ export const DOCS_FLOWS = [
     title: 'Center list',
     summary: 'The exam\'s shared spreadsheet of centers. Rows come from an import file and keep the file order.',
     notes: [
+      'Columns come from the service’s Center list preset when the exam is created.',
       'Other tabs read these same rows. Only Op/Guard Calling keeps rows of its own.',
       'Exam dates and shifts (Date shifts) are set here and drive Exam Day and Op/Guard Calling.',
     ],
@@ -164,8 +165,7 @@ export const DOCS_FLOWS = [
     title: 'Mock Day',
     summary: 'Shows the same center rows as the Center list, with the columns set for Mock Day.',
     notes: [
-      'Each tab only receives values for its own columns.',
-      'A combined column on this tab needs its parts to be columns of this tab too.',
+      'Same shared rows as Center list (exam_rows). A combined column can join Center list keys without adding those columns to Mock Day.',
     ],
   },
   {
@@ -175,7 +175,7 @@ export const DOCS_FLOWS = [
     title: 'Op/Guard Calling',
     summary: 'Keeps its own rows, generated from the Center list.',
     steps: [
-      'Add the Op/Guard Calling columns.',
+      'Create the exam — matching Calling columns load from the service preset.',
       'Set the exam dates under Date shifts on the Center list.',
       'Sync from the Center list to create or refresh the calling rows.',
     ],
@@ -210,7 +210,10 @@ export const DOCS_FLOWS = [
       'Change its columns with Bulk add or the field list.',
       'Click Save changes at the bottom.',
     ],
-    notes: ['A preset also stores the tab features and the table layout (column order, visibility, widths) new exam lists start with.'],
+    notes: [
+      'A preset also stores the tab features and the table layout (column order, visibility, widths) new exam lists start with.',
+      'When you create an exam, every matching service+tab preset is applied automatically.',
+    ],
     link: { to: '/settings?tab=config', label: 'Open Config', page: 'settings' },
   },
   {
@@ -260,7 +263,8 @@ export const DOCS_FLOWS = [
       'To change it later, click its Combined cell in Bulk add and edit the name, columns, order or join symbol.',
     ],
     notes: [
-      'Importing adds only the combined column. Its parts must also be columns of the same tab, or the editor shows them as removed from list and blocks saving.',
+      'Importing adds only the combined column. On shared pages (Mock Day, Op/Guard List, Exam Day, Bio Address) the parts can stay on Center list — same exam_rows values — without adding support columns to that tab.',
+      'Op/Guard Calling keeps its own rows: combined parts must be columns on that page.',
       'Empty parts are skipped when the value is shown.',
       'Editing a combined column is available in the preset editor.',
     ],
