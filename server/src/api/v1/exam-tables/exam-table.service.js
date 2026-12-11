@@ -17,6 +17,7 @@ import {
   isOperatorGuardCallingView,
   isOwnRowSetView,
   isSharedImportedField,
+  supportsServerUniqueRollup,
   normalizeCallingExpand,
   normalizeCallingLabel,
   planCallingTargetsForCenterRow,
@@ -69,8 +70,6 @@ import {
 } from './unique-row-rollup.js';
 import { cachedUniqueRollup } from './unique-rollup.cache.js';
 import env from '../../../config/env.js';
-
-const OP_GUARD_LIST_VIEW = 'op-guard-list';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
   const viewKey = normalizeView(view);
@@ -522,10 +521,11 @@ const loadListRows = async (examId, options = {}) => {
 
   const uniqueKeys = normalizeUniqueRowKeys(slimFeatures?.uniqueRowKeys);
   const uniqueAggs = normalizeUniqueRowAggregates(slimFeatures?.uniqueRowAggregates);
-  const opGuardUniqueRollup =
-    (viewKey === OP_GUARD_LIST_VIEW || slimFor === OP_GUARD_LIST_VIEW) && uniqueKeys.length > 0;
+  const serverUniqueRollup =
+    uniqueKeys.length > 0 &&
+    (supportsServerUniqueRollup(viewKey) || supportsServerUniqueRollup(slimFor));
 
-  if (opGuardUniqueRollup) {
+  if (serverUniqueRollup) {
     // Full rolled list is Redis/L1 cached (singleflight). Pages/filters slice from it.
     const rollupParts = {
       view: viewKey,
@@ -583,9 +583,10 @@ export const listRows = (examId, options = {}) =>
   withMeta(async () => {
     const { examValues, ...rowOpts } = options || {};
     const viewKey = String(rowOpts.view || rowOpts.slimForView || '');
-    // Mark cache key when Op/Guard List will server-rollup Unique-import.
+    // Mark cache key when this view server-rollups Unique-import (Op/Guard List, Bio Address).
     const uniqueRollup =
-      !rowOpts.all && (viewKey === OP_GUARD_LIST_VIEW || rowOpts.slimForView === OP_GUARD_LIST_VIEW);
+      !rowOpts.all &&
+      (supportsServerUniqueRollup(viewKey) || supportsServerUniqueRollup(rowOpts.slimForView));
     const cacheOpts = uniqueRollup ? { ...rowOpts, uniqueRollup: true } : rowOpts;
     // Pass examValues so Unique-import full-list cache can reuse the ACL gate.
     return cachedRead(

@@ -86,6 +86,15 @@ export const isOperatorGuardCallingView = (view) =>
   String(view || '').trim() === OPERATOR_GUARD_CALLING_VIEW;
 
 /**
+ * Views that Unique-import on the server (rollup + page) instead of all=1 in the browser.
+ * Exam Day / Calling keep their own expand paths.
+ */
+export const supportsServerUniqueRollup = (view) => {
+  const v = String(view || '').trim();
+  return v === 'op-guard-list' || v === BIO_ADDRESS_VIEW;
+};
+
+/**
  * Tabs that persist their own Mongo row bag (not the shared Center list spreadsheet).
  * Exam Day is live-expanded from Center list — not an own row set.
  */

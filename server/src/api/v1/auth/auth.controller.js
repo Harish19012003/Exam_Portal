@@ -78,13 +78,11 @@ export const refresh = async (req, res, next) => {
   try {
     // HTTP-only cookie only — body refresh tokens are no longer accepted.
     const refreshToken = req.cookies?.refreshToken;
-    
-    const { accessToken, newRefreshToken, user } = await authService.refresh(refreshToken);
 
-    setAuthCookies(res, {
-      accessToken,
-      refreshToken: newRefreshToken,
-    });
+    const { accessToken, user } = await authService.refresh(refreshToken);
+
+    // Access only — do not rotate refreshToken (see auth.service refresh).
+    setAuthCookies(res, { accessToken });
 
     return successResponse(res, { user }, 200);
   } catch (error) {

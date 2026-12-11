@@ -14,12 +14,13 @@ import {
 export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const queryClient = useQueryClient();
   const active = Boolean(enabled && tableId);
-  const cachedBundle = active ? queryClient.getQueryData(queryKeys.tableLayout(tableId)) : null;
+  const tableIdKey = active ? String(tableId) : '';
+  const cachedBundle = active ? queryClient.getQueryData(queryKeys.tableLayout(tableIdKey)) : null;
   const [bundle, setBundleState] = useState(cachedBundle || null);
   /** Only true after layout for the current tableId has finished loading. */
   const [ready, setReady] = useState(() => Boolean(active && cachedBundle));
   const [loadedTableId, setLoadedTableId] = useState(() =>
-    active && cachedBundle ? String(tableId) : null,
+    active && cachedBundle ? tableIdKey : null,
   );
 
   const setBundle = useCallback(
@@ -128,9 +129,16 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     [tableId, canSaveShared, setBundle],
   );
 
+  // Sync RQ cache on the same render as a tab switch — don't wait for useEffect
+  // (that one-frame ready=false was the skeleton flash on revisited tabs).
+  const bundleForId =
+    active && loadedTableId === tableIdKey && bundle
+      ? bundle
+      : cachedBundle || (active && loadedTableId === tableIdKey ? bundle : null);
+
   const layoutPrefs = useMemo(() => {
-    const layout = bundle?.layout;
-    const org = bundle?.orgDefault;
+    const layout = bundleForId?.layout;
+    const org = bundleForId?.orgDefault;
     if (!layout && !org) return null;
     if (!layout) return org;
     if (!org) return layout;
@@ -141,18 +149,17 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
       ...layout,
       pageSize: layout.pageSize ?? org.pageSize,
     };
-  }, [bundle]);
+  }, [bundleForId]);
 
-  const layoutReady =
-    active && ready && loadedTableId != null && loadedTableId === String(tableId);
+  const layoutReady = Boolean(active && bundleForId);
 
   return {
     tableId,
     layoutReady,
     layoutPrefs,
     hasUserLayoutOverride: false,
-    hasOrgDefault: Boolean(bundle?.hasOrgDefault || bundle?.orgDefault),
-    layoutSource: bundle?.source || 'none',
+    hasOrgDefault: Boolean(bundleForId?.hasOrgDefault || bundleForId?.orgDefault),
+    layoutSource: bundleForId?.source || 'none',
     layoutEpoch: epoch,
     canSaveLayoutAsDefault: canSaveShared,
     // Only admins get Save / dirty bar — everyone else just sees the shared layout.

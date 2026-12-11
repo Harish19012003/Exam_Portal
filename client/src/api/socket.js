@@ -1,6 +1,16 @@
 import { io } from 'socket.io-client';
 
-const API_URL = import.meta.env.VITE_API_URL?.replace('/api/v1', '') || 'http://localhost:7002';
+/**
+ * Prefer same-origin in the browser (Vite proxies `/socket.io` → :7002 in dev).
+ * VITE_WS_URL overrides when the realtime server is on a different host.
+ */
+const resolveWsUrl = () => {
+  if (import.meta.env.VITE_WS_URL) return import.meta.env.VITE_WS_URL;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return 'http://localhost:7002';
+};
 
 let socket = null;
 
@@ -13,7 +23,7 @@ export const initializeSocket = () => {
     socket.disconnect();
   }
 
-  socket = io(API_URL, {
+  socket = io(resolveWsUrl(), {
     withCredentials: true,
     transports: ['websocket', 'polling'],
   });

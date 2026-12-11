@@ -9,6 +9,9 @@ import { PresetActions } from './PresetActions';
  */
 export const ExamExploreTablePanel = ({
   pageLoading,
+  showTableSkeleton,
+  showPresetEmpty = false,
+  showNoFieldsEmpty = false,
   hasTable,
   fields,
   rowsLoading,
@@ -78,10 +81,10 @@ export const ExamExploreTablePanel = ({
 }) => (
   <div className="exams-table-panel">
     {pageLoading ||
-    (creating && (!hasTable || fields.length === 0)) ||
-    (hasTable && fields.length > 0 && (rowsLoading || !layoutReady)) ? (
+    showTableSkeleton ||
+    (creating && (!hasTable || fields.length === 0)) ? (
       <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, fields.length || 6)} rows={14} />
-    ) : !hasTable ? (
+    ) : showPresetEmpty ? (
       <div className="exam-explore-state">
         <div className="exam-explore-empty-icon" aria-hidden="true">
           <Table2 size={22} strokeWidth={1.75} />
@@ -111,7 +114,7 @@ export const ExamExploreTablePanel = ({
           />
         )}
       </div>
-    ) : fields.length === 0 ? (
+    ) : showNoFieldsEmpty ? (
       <div className="exams-list-empty exam-explore-state">
         <div className="exam-explore-empty-icon" aria-hidden="true">
           <Table2 size={22} strokeWidth={1.75} />

@@ -13,6 +13,10 @@ export const ExamIndexRedirect = () => {
  * Route element for /exams/:examId/:subTab.
  * All tabs share the same Center list rows (keyed by center_code).
  * Exam Day shows an expanded center×date view of that same spreadsheet.
+ *
+ * Do not key ExamExplorePage by subTab — remounting wiped state and flashed
+ * the "Load preset" empty UI on every revisited tab. View changes are handled
+ * inside the page via useParams().
  */
 export const ExamSubRoute = () => {
   const { examId: urlExamId, subTab } = useParams();
@@ -21,5 +25,5 @@ export const ExamSubRoute = () => {
   if (!isExamViewKey(subTab)) {
     return <Navigate to={examPath(examIdFromUrl(urlExamId))} replace />;
   }
-  return <ExamExplorePage key={subTab} />;
+  return <ExamExplorePage />;
 };
