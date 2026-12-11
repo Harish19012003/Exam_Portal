@@ -1,5 +1,5 @@
 /**
- * Server-side Unique-import rollup (Op/Guard List first).
+ * Server-side Unique-import rollup (Op/Guard List, Bio Address, …).
  * Mirrors client examUniqueRows.js group + count/sum/where, then caller pages.
  */
 import { rowMatchesQuery } from './rowFilterMatch.js';

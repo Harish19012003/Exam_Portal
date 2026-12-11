@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../api/queryKeys';
 import { getExam } from './examApi';
 import { apiErrorMessage, getExamTable } from './examTableApi';
@@ -15,8 +15,17 @@ const settled = (promise) =>
     (data) => ({ ok: true, data }),
     (err) => ({ ok: false, err }),
   );
+
+function readViewCache(viewCacheRef, queryClient, examId, view) {
+  const cacheKey = `${examId}::${view}`;
+  const memoryHit = viewCacheRef.current.get(cacheKey);
+  const queryHit = queryClient.getQueryData(queryKeys.exams.table(examId, view));
+  return memoryHit?.snap || queryHit || null;
+}
+
 /**
  * Exam / table load, route resets, theme sync, and related bootstrap effects for ExamExplorePage.
+ * Visited tabs restore from an in-memory + React Query cache without a loading flash.
  */
 export function useExamExploreBootstrap({
   examId,
@@ -64,22 +73,39 @@ export function useExamExploreBootstrap({
   const lastSavedFeaturesRef = useRef(null);
   const featuresSyncReadyRef = useRef(false);
   const saveTimerRef = useRef(null);
+  /** Per-exam visited tab snapshots — instant restore on tab switch. */
+  const viewCacheRef = useRef(new Map());
+  /** Route view whose snapshot is currently painted — gates empty “Load preset” UI. */
+  const [appliedView, setAppliedView] = useState(null);
 
   fieldsRef.current = fields;
 
   const applySnapshot = useCallback(
-    (snap) => {
+    (snap, { forView = view, cache = true } = {}) => {
       const nextFields = Array.isArray(snap?.fields) ? snap.fields : [];
       const nextFeatures = tableFeaturesFor(snap?.features);
+      const nextTableInfo = snap?.exists ? snap.table : null;
+      // Keep refs in lockstep with the painted view — stale fieldsRef vs serverFieldsRef
+      // was scheduling “Remove N columns?” confirms during fast tab switches.
       serverFieldsRef.current = nextFields;
-      if (snap) queryClient.setQueryData(queryKeys.exams.table(examId, view), snap);
-      setTableInfo(snap?.exists ? snap.table : null);
+      fieldsRef.current = nextFields;
+      if (snap) queryClient.setQueryData(queryKeys.exams.table(examId, forView), snap);
+      setTableInfo(nextTableInfo);
       setFields(nextFields);
       setFeatures(nextFeatures);
       featuresRef.current = nextFeatures;
       lastSavedFeaturesRef.current = nextFeatures;
       setFeaturesDirty(false);
+      setAppliedView(forView);
       hydrateFeatureStores(nextFeatures);
+      if (cache && snap) {
+        viewCacheRef.current.set(`${examId}::${forView}`, {
+          snap,
+          fields: nextFields,
+          features: nextFeatures,
+          tableInfo: nextTableInfo,
+        });
+      }
     },
     [queryClient, examId, view, setTableInfo, setFields, setFeatures, setFeaturesDirty, featuresRef],
   );
@@ -109,6 +135,8 @@ export function useExamExploreBootstrap({
     setFocusDateId('');
     setExamDayDateFilterId('');
     setColumnOrderOverride(null);
+    // New exam — drop other exams' tab cache.
+    viewCacheRef.current.clear();
   }, [examId, setRowsPage, setRowsFilters, setRowsSearchInput, setRowsSearch, setFocusDateId, setExamDayDateFilterId, setColumnOrderOverride]);
 
   useEffect(() => {
@@ -152,15 +180,48 @@ export function useExamExploreBootstrap({
     }
   }, [canFilterExamDayDate, focusDateOptions, examDayDateFilterId, setExamDayDateFilterId]);
 
+  // Restore portal Feature Builder stores only when leaving this exam (or Explore).
+  useEffect(() => {
+    const portalSnapshot = snapshotFeatureStores();
+    return () => restoreFeatureStores(portalSnapshot);
+  }, [examId]);
+
+  // Restore cached tabs before paint so "Load preset" never flashes on revisit.
+  useLayoutEffect(() => {
+    featuresSyncReadyRef.current = false;
+    // Drop any debounced field-save from the previous tab before refs swap.
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    setTableError('');
+    const cachedSnap = readViewCache(viewCacheRef, queryClient, examId, view);
+    if (cachedSnap) {
+      applySnapshot(cachedSnap, { forView: view, cache: true });
+      setStatus('ready');
+    } else {
+      // Keep prior tableInfo/fields until fetch finishes; mark view unsettled.
+      setAppliedView(null);
+      setStatus('loading');
+    }
+  }, [examId, view, applySnapshot, queryClient, setStatus, setTableError]);
+
   useEffect(() => {
     let cancelled = false;
-    const snapshot = snapshotFeatureStores();
-    featuresSyncReadyRef.current = false;
-    setStatus('loading');
-    setTableError('');
+    const cacheKey = `${examId}::${view}`;
+    const cachedSnap = readViewCache(viewCacheRef, queryClient, examId, view);
+    const hasVisitedCache = Boolean(cachedSnap);
+
+    if (hasVisitedCache) {
+      window.setTimeout(() => {
+        if (cancelled) return;
+        lastSavedFeaturesRef.current = featuresRef.current;
+        setFeaturesDirty(false);
+        featuresSyncReadyRef.current = true;
+      }, 150);
+    }
 
     (async () => {
-      // Fetch exam + table + presets together — sequential awaits were stacking seconds.
       const [examResult, tableResult, presetsResult] = await Promise.all([
         settled(
           queryClient.fetchQuery({
@@ -195,29 +256,45 @@ export function useExamExploreBootstrap({
       }
 
       setExam(examResult.data);
-      applySnapshot(snap);
+      // Only re-apply when missing cache or server payload changed.
+      // Never apply a null snap over a warm cache — that flashed the "Load preset" empty state.
+      const prevSig = cachedSnap ? JSON.stringify(cachedSnap) : '';
+      const nextSig = snap ? JSON.stringify(snap) : '';
+      if (snap) {
+        if (!hasVisitedCache || prevSig !== nextSig) {
+          applySnapshot(snap, { forView: view, cache: true });
+        } else {
+          viewCacheRef.current.set(cacheKey, {
+            snap,
+            fields: Array.isArray(snap.fields) ? snap.fields : [],
+            features: tableFeaturesFor(snap.features),
+            tableInfo: snap.exists ? snap.table : null,
+          });
+          setAppliedView(view);
+        }
+      } else if (!hasVisitedCache) {
+        applySnapshot(null, { forView: view, cache: false });
+      }
       setPresets(
         presetsResult.ok && Array.isArray(presetsResult.data) ? presetsResult.data : [],
       );
 
-      // Do not prefetch rows here — feature defaultPageSize often ≠ saved layout
-      // pageSize (e.g. 15 vs 50), which caused a double Mongo fetch on every open.
-      // ExamExplorePage loads rows once after layout page size + Unique-import mode resolve.
-
       if (cancelled) return;
       setStatus('ready');
       window.setTimeout(() => {
-        if (!cancelled) featuresSyncReadyRef.current = true;
-      }, 1200);
+        if (cancelled) return;
+        lastSavedFeaturesRef.current = featuresRef.current;
+        setFeaturesDirty(false);
+        featuresSyncReadyRef.current = true;
+      }, hasVisitedCache ? 150 : 1200);
     })();
 
     return () => {
       cancelled = true;
       featuresSyncReadyRef.current = false;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      restoreFeatureStores(snapshot);
     };
-  }, [examId, view, applySnapshot, queryClient, setExam, setStatus, setTableError, setPresets]);
+  }, [examId, view, applySnapshot, queryClient, setExam, setStatus, setTableError, setPresets, setFeaturesDirty, featuresRef]);
 
   useEffect(() => {
     if (label) setBreadcrumbTail?.(label, examId);
@@ -243,6 +320,7 @@ export function useExamExploreBootstrap({
   return {
     applySnapshot,
     loadRows,
+    appliedView,
     serverFieldsRef,
     fieldsRef,
     lastSavedFeaturesRef,

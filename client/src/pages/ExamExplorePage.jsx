@@ -15,6 +15,7 @@ import {
   isOperatorGuardCallingView,
   normalizeCallingLabel,
   resolveCallingExpandForLabel,
+  supportsServerUniqueRollup,
 } from '@exam-view/shared';
 import { useExamRowFacets, useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
@@ -326,13 +327,13 @@ export const ExamExplorePage = () => {
         : matchedPreset?.features?.callingExpand;
     return resolveCallingExpandForLabel(raw, callingLabel);
   }, [features?.callingExpand, matchedPreset?.features?.callingExpand, callingLabel]);
-  // Unique import: load every shared center, then page in the UI — except Op/Guard List,
-  // which server-rollups + pages (stops multi‑MB all=1 downloads).
+  // Unique import: load every shared center, then page in the UI — except views that
+  // server-rollup + page (Op/Guard List, Bio Address) to stop multi‑MB all=1 downloads.
   // Exam Day: server-paginate Center list, expand only this page (prefer one exam date).
   // Op/Guard Calling: own row bag with server pagination (never all:true).
-  const opGuardListUniqueServer =
-    uniqueImportActive && !examDayLive && view === 'op-guard-list';
-  const loadAllSharedCenters = uniqueImportActive && !examDayLive && !opGuardListUniqueServer;
+  const uniqueServerRollup =
+    uniqueImportActive && !examDayLive && supportsServerUniqueRollup(view);
+  const loadAllSharedCenters = uniqueImportActive && !examDayLive && !uniqueServerRollup;
   /** Slim API payload to this tab’s columns (Exam Day still reads center-list rows). */
   const rowsSlimForView = examDayLive ? EXAM_DAY_VIEW : view;
   // Wait for bootstrap ready + layout page size so Unique-import (all vs page)
@@ -355,17 +356,24 @@ export const ExamExplorePage = () => {
           // searchKeys only matter when searching — skip the huge key list on open.
           ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
           filters: rowsFilters,
-          ...(opGuardListUniqueServer && focusDateId ? { focusDateId } : {}),
+          ...(uniqueServerRollup && focusDateId ? { focusDateId } : {}),
         }),
     enabled: rowsQueryEnabled,
   });
-  const rows = rowsQuery.data?.rows || [];
-  const rowsTotal = Number(rowsQuery.data?.total) || 0;
+  // keepPreviousData can briefly hand us the prior tab's rows — never paint those.
+  const rowsArePlaceholder = rowsQuery.isPlaceholderData === true;
+  const rows = rowsArePlaceholder ? [] : rowsQuery.data?.rows || [];
+  const rowsTotal = rowsArePlaceholder ? 0 : Number(rowsQuery.data?.total) || 0;
+  // Placeholder rows are from another tab — don't treat them as "this view is ready",
+  // but also don't full-skeleton when React Query already has this view cached.
+  const rowsHaveCurrentData =
+    Boolean(rowsQuery.data) && !rowsArePlaceholder;
   const rowsLoading =
     Boolean(tableInfo) &&
     (status !== 'ready' ||
       resolvedRowsPageSize == null ||
-      (rowsQuery.isPending && !rowsQuery.data));
+      rowsArePlaceholder ||
+      (rowsQuery.isPending && !rowsHaveCurrentData));
   const rowsPageKey = loadAllSharedCenters
     ? { all: true, view, slimForView: rowsSlimForView }
     : {
@@ -524,6 +532,7 @@ export const ExamExplorePage = () => {
   const {
     applySnapshot,
     loadRows,
+    appliedView,
     serverFieldsRef,
     fieldsRef,
     lastSavedFeaturesRef,
@@ -572,6 +581,29 @@ export const ExamExplorePage = () => {
   });
   fieldsRef.current = fields;
 
+  /** Snapshot for this route view is painted — false mid-switch (avoids empty/preset flash). */
+  const viewApplied = appliedView === view;
+  /** Revisit / warm cache: keep the grid mounted instead of flashing TableSkeleton. */
+  const showTableSkeleton =
+    status === 'loading' ||
+    // Unsettled route view — don't keep painting the previous tab's grid.
+    !viewApplied ||
+    (viewApplied &&
+      Boolean(tableInfo) &&
+      fields.length > 0 &&
+      (rowsLoading || !layoutReady || rowsArePlaceholder) &&
+      !rowsHaveCurrentData);
+  // Only show "Load preset" / empty after this tab's snapshot is applied with no table.
+  // Mid-switch must never flash PresetActions over a working exam.
+  const showPresetEmpty =
+    viewApplied && status === 'ready' && !tableInfo && !showTableSkeleton;
+  const showNoFieldsEmpty =
+    viewApplied &&
+    status === 'ready' &&
+    Boolean(tableInfo) &&
+    fields.length === 0 &&
+    !showTableSkeleton;
+
   const {
     tableColumns,
     tablePerms,
@@ -614,7 +646,7 @@ export const ExamExplorePage = () => {
     rowsPage,
     rowsPageSize,
     rowsTotal,
-    serverUniqueRollup: opGuardListUniqueServer,
+    serverUniqueRollup: uniqueServerRollup,
   });
 
   /**
@@ -623,7 +655,7 @@ export const ExamExplorePage = () => {
    */
   const getExportRows = useCallback(async () => {
     let built;
-    if (opGuardListUniqueServer) {
+    if (uniqueServerRollup) {
       const payload = await listExamRows(examId, {
         all: true,
         view,
@@ -663,7 +695,7 @@ export const ExamExplorePage = () => {
 
     return resolveRowsForExport(built, fields);
   }, [
-    opGuardListUniqueServer,
+    uniqueServerRollup,
     uniqueImportActive,
     examDayLive,
     derivedFilteredRows,
@@ -696,6 +728,7 @@ export const ExamExplorePage = () => {
     uniqueImportActive,
     focusCountTargetKey,
     focusSumTargetKey,
+    appliedView,
     setFields,
     setFeatures,
     setFeaturesDirty,
@@ -930,7 +963,7 @@ export const ExamExplorePage = () => {
         />
       ) : null}
 
-      {isAdmin && hasTable && presetOutdated && matchedPreset && (
+      {isAdmin && viewApplied && hasTable && presetOutdated && matchedPreset && (
         <ExamExplorePresetBanner
           matchedPreset={matchedPreset}
           presetDiff={presetDiff}
@@ -942,6 +975,9 @@ export const ExamExplorePage = () => {
 
       <ExamExploreTablePanel
         pageLoading={pageLoading}
+        showTableSkeleton={showTableSkeleton}
+        showPresetEmpty={showPresetEmpty}
+        showNoFieldsEmpty={showNoFieldsEmpty}
         hasTable={hasTable}
         fields={fields}
         rowsLoading={rowsLoading}

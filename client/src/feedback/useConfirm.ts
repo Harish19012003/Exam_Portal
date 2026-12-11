@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useFeedback } from './feedbackContext';
 
 export interface ConfirmOptions {
@@ -16,19 +16,31 @@ export interface ConfirmOptions {
   confirmTextLabel?: string;
 }
 
+export type ConfirmFn = ((options: ConfirmOptions) => Promise<boolean>) & {
+  /** Close any open confirm without accepting (e.g. route/tab changed). */
+  cancel: () => void;
+};
+
 /**
  * Promise-based replacement for window.confirm, shown with the app's own confirm dialog.
  *
  *   const confirm = useConfirm();
  *   if (!(await confirm({ title: 'Delete group?', message: '…', destructive: true }))) return;
+ *   confirm.cancel(); // dismiss without confirming
  *
  * Resolves true on confirm; false on Cancel, the X, Escape, a click outside, or when a newer prompt replaces it.
  */
-export function useConfirm() {
-  const { show } = useFeedback();
+export function useConfirm(): ConfirmFn {
+  const { show, dismissConfirm } = useFeedback();
   const pending = useRef<((ok: boolean) => void) | null>(null);
 
-  return useCallback(
+  const cancel = useCallback(() => {
+    pending.current?.(false);
+    pending.current = null;
+    dismissConfirm();
+  }, [dismissConfirm]);
+
+  const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>(resolve => {
         pending.current?.(false);
@@ -52,4 +64,6 @@ export function useConfirm() {
       }),
     [show],
   );
+
+  return useMemo(() => Object.assign(confirm, { cancel }), [confirm, cancel]);
 }

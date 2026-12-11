@@ -58,7 +58,14 @@ const l2Get = async (key) => {
   return memoryL2.get(key);
 };
 
-const l2Set = async (key, envelope, maxValueBytes) => {
+const resolveL1TtlMs = (ttlOpts, hardTtlMs) => {
+  const fallback = Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000;
+  const wanted = Number(ttlOpts?.l1TtlMs) > 0 ? Number(ttlOpts.l1TtlMs) : fallback;
+  const hardCap = Number(hardTtlMs) > 0 ? Number(hardTtlMs) : wanted;
+  return Math.min(wanted, hardCap);
+};
+
+const l2Set = async (key, envelope, maxValueBytes, ttlOpts = {}) => {
   const payload = serialize(envelope);
   if (tooLarge(payload, maxValueBytes)) {
     bumpStat('bypass');
@@ -68,7 +75,7 @@ const l2Set = async (key, envelope, maxValueBytes) => {
   const hardTtlMs = Math.max(1_000, (envelope.hardExpiresAt || Date.now()) - Date.now());
   const hardTtlSec = Math.max(1, Math.ceil(hardTtlMs / 1000));
 
-  l1.set(key, envelope, Math.min(Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000, hardTtlMs));
+  l1.set(key, envelope, resolveL1TtlMs(ttlOpts, hardTtlMs));
 
   if (env.CACHE_DRIVER === 'redis') {
     const redis = await getRedis(env);
@@ -133,7 +140,7 @@ const loadAndStore = async (key, loader, ttlOpts) => {
   const hard = ttlOpts?.hardTtlMs ?? (Number(env.CACHE_HARD_TTL_MS) || 600_000);
   const jitter = ttlOpts?.jitterMs ?? (Number(env.CACHE_TTL_JITTER_MS) || 30_000);
   const envelope = wrapEnvelope(data, soft, hard, jitter);
-  await l2Set(key, envelope, ttlOpts?.maxValueBytes);
+  await l2Set(key, envelope, ttlOpts?.maxValueBytes, ttlOpts);
   return data;
 };
 
@@ -149,6 +156,7 @@ const isEmptyResult = (data) => {
  */
 export const getOrSet = async (key, loader, ttlOpts = {}) => {
   const k = String(key);
+  const l1TtlMs = resolveL1TtlMs(ttlOpts, ttlOpts?.hardTtlMs);
 
   const fromL1 = readEnvelope(l1.get(k));
   const l1State = envelopeState(fromL1);
@@ -167,13 +175,13 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
   const l2State = envelopeState(fromL2);
   if (l2State === 'fresh') {
     bumpStat('hit');
-    l1.set(k, fromL2, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
+    l1.set(k, fromL2, l1TtlMs);
     return fromL2.data;
   }
   if (l2State === 'stale') {
     bumpStat('hit');
     bumpStat('soft_refresh');
-    l1.set(k, fromL2, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
+    l1.set(k, fromL2, l1TtlMs);
     void singleflight(`refresh:${k}`, () => loadAndStore(k, loader, ttlOpts));
     return fromL2.data;
   }
@@ -190,7 +198,7 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
           bumpStat('soft_refresh');
           void singleflight(`refresh:${k}`, () => loadAndStore(k, loader, ttlOpts));
         }
-        l1.set(k, again, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
+        l1.set(k, again, l1TtlMs);
         return again.data;
       }
       return loadAndStore(k, loader, ttlOpts);
@@ -205,7 +213,7 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
       const waited = readEnvelope(await l2Get(k));
       const st = envelopeState(waited);
       if (st === 'fresh' || st === 'stale') {
-        l1.set(k, waited, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
+        l1.set(k, waited, l1TtlMs);
         return waited.data;
       }
       await new Promise((r) => setTimeout(r, 60 + Math.floor(Math.random() * 40)));
@@ -214,10 +222,11 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
   });
 };
 
-export const getGeneration = async (examId) => {
+export const getGeneration = async (examId, opts = {}) => {
   const key = cacheKey('exam', 'gen', String(examId));
   const fromL1 = l1.get(key);
   if (fromL1 != null && Number.isFinite(Number(fromL1))) return Number(fromL1);
+  const genL1TtlMs = Number(opts.l1TtlMs) > 0 ? Number(opts.l1TtlMs) : 5_000;
 
   if (env.CACHE_DRIVER === 'redis') {
     const redis = await getRedis(env);
@@ -225,7 +234,7 @@ export const getGeneration = async (examId) => {
       try {
         const raw = await redis.get(key);
         const n = raw == null ? 0 : Number(raw) || 0;
-        l1.set(key, n, 5_000);
+        l1.set(key, n, genL1TtlMs);
         return n;
       } catch {
         // fall through
@@ -233,7 +242,7 @@ export const getGeneration = async (examId) => {
     }
   }
   const n = Number(memoryL2.get(key) ?? 0) || 0;
-  l1.set(key, n, 5_000);
+  l1.set(key, n, genL1TtlMs);
   return n;
 };
 
@@ -329,7 +338,7 @@ export const putCache = async (key, data, ttlOpts = {}) => {
   const hard = ttlOpts?.hardTtlMs ?? (Number(env.CACHE_HARD_TTL_MS) || 600_000);
   const jitter = ttlOpts?.jitterMs ?? (Number(env.CACHE_TTL_JITTER_MS) || 30_000);
   const envelope = wrapEnvelope(data, soft, hard, jitter);
-  await l2Set(String(key), envelope, ttlOpts?.maxValueBytes);
+  await l2Set(String(key), envelope, ttlOpts?.maxValueBytes, ttlOpts);
 };
 
 export { pingRedis, closeRedis, getCacheStats, resetCacheStats };

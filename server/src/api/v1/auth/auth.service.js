@@ -120,8 +120,10 @@ export const refresh = async (refreshToken) => {
     is_primary: isPrimary,
   };
 
+  // Only mint a new access token. Reusing the existing refresh JWT avoids
+  // parallel-request rotation races (old refresh still in flight → "Invalid
+  // refresh token" → forced logout mid-session).
   const accessToken = generateAccessToken(payload);
-  const newRefreshToken = generateRefreshToken(payload);
 
   const safeUser = { ...user };
   delete safeUser.password_hash;
@@ -129,7 +131,7 @@ export const refresh = async (refreshToken) => {
   safeUser.two_factor_enabled = Boolean(user.two_factor_enabled);
   safeUser.timezone = user.timezone || 'UTC';
 
-  return { accessToken, newRefreshToken, user: safeUser };
+  return { accessToken, user: safeUser };
 };
 
 /**

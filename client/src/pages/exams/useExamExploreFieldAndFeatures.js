@@ -8,6 +8,19 @@ import {
   normalizeDateShiftsConfig,
 } from './dateShiftsConfig';
 
+/** True when `next` matches `prev` except quick-filter keys were pruned to a subset. */
+const isQuickFilterKeyPruneOnly = (prev, next) => {
+  if (!prev || !next) return false;
+  const prevKeys = Array.isArray(prev.quickFilterFieldKeys) ? prev.quickFilterFieldKeys : [];
+  const nextKeys = Array.isArray(next.quickFilterFieldKeys) ? next.quickFilterFieldKeys : [];
+  if (nextKeys.length > prevKeys.length) return false;
+  const prevSet = new Set(prevKeys);
+  if (!nextKeys.every((k) => prevSet.has(k))) return false;
+  const { quickFilterFieldKeys: _a, ...prevRest } = prev;
+  const { quickFilterFieldKeys: _b, ...nextRest } = next;
+  return JSON.stringify(prevRest) === JSON.stringify(nextRest);
+};
+
 export function useExamExploreFieldAndFeatures({
   confirm,
   examId,
@@ -18,6 +31,7 @@ export function useExamExploreFieldAndFeatures({
   uniqueImportActive,
   focusCountTargetKey,
   focusSumTargetKey,
+  appliedView = null,
   setFields,
   setFeatures,
   setFeaturesDirty,
@@ -37,9 +51,26 @@ export function useExamExploreFieldAndFeatures({
   setColumnOrderOverride,
 }) {
   const fieldsSaveLockRef = useRef(false);
+  /** Bumped on every tab switch / snapshot so in-flight saves and confirms abort. */
+  const saveGenRef = useRef(0);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  // Invalidate debounced / in-flight field saves when the route view changes.
+  useEffect(() => {
+    saveGenRef.current += 1;
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    // Fast tab switches used to leave a stale "Remove N columns?" dialog open.
+    confirm.cancel?.();
+  }, [examId, view, saveTimerRef, confirm]);
 
   const saveFields = useCallback(async () => {
     if (fieldsSaveLockRef.current) return;
+    const gen = saveGenRef.current;
+    const saveView = viewRef.current;
     const next = fieldsRef.current;
     const nextKeys = new Set(next.map((f) => f.key));
     const removed = serverFieldsRef.current.filter((f) => !nextKeys.has(f.key));
@@ -59,49 +90,68 @@ export function useExamExploreFieldAndFeatures({
           confirmLabel: labels.length === 1 ? 'Remove' : `Remove ${labels.length}`,
           destructive: true,
         });
+        // Tab switched (or another snapshot applied) while the dialog was open.
+        if (gen !== saveGenRef.current || viewRef.current !== saveView) {
+          return;
+        }
         if (!ok) {
           setFields(serverFieldsRef.current);
+          fieldsRef.current = serverFieldsRef.current;
           return;
         }
       } finally {
         fieldsSaveLockRef.current = false;
       }
     }
+    if (gen !== saveGenRef.current || viewRef.current !== saveView) return;
     fieldsSaveLockRef.current = true;
     try {
       setMessage(removed.length ? `Saving — removing ${removed.length} columns…` : 'Saving fields…');
       const snap = await saveExamTableConfig(examId, {
         fields: next,
         confirmDrops: removed.length > 0,
-        view,
+        view: saveView,
       });
+      if (gen !== saveGenRef.current || viewRef.current !== saveView) return;
       serverFieldsRef.current = snap.fields;
+      fieldsRef.current = snap.fields;
       setMessage(`${viewTitle} fields saved`);
       await loadRows();
     } catch (err) {
+      if (gen !== saveGenRef.current || viewRef.current !== saveView) return;
       setMessage(apiErrorMessage(err, 'Could not save the table columns'));
       try {
-        applySnapshot(await getExamTable(examId, view));
+        applySnapshot(await getExamTable(examId, saveView));
       } catch {
         /* keep local state */
       }
     } finally {
       fieldsSaveLockRef.current = false;
     }
-  }, [examId, view, viewTitle, applySnapshot, loadRows, confirm, fieldsRef, serverFieldsRef, setFields, setMessage]);
+  }, [examId, viewTitle, applySnapshot, loadRows, confirm, fieldsRef, serverFieldsRef, setFields, setMessage]);
 
   const handleFieldsChange = useCallback(
     (nextFields) => {
+      // Ignore builder / ensure-focus writes while this route view is still settling.
+      if (appliedView != null && appliedView !== viewRef.current) return;
       setFields(nextFields);
       fieldsRef.current = nextFields;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(saveFields, 700);
+      const gen = saveGenRef.current;
+      const forView = viewRef.current;
+      saveTimerRef.current = setTimeout(() => {
+        if (gen !== saveGenRef.current || viewRef.current !== forView) return;
+        saveFields();
+      }, 700);
     },
-    [saveFields, saveTimerRef, fieldsRef, setFields],
+    [saveFields, saveTimerRef, fieldsRef, setFields, appliedView],
   );
 
   useEffect(() => {
     if (!isAdmin || !uniqueImportActive || !fields.length) return;
+    // Wait until this tab's snapshot is painted — otherwise Unique-import ensure
+    // runs on the previous tab's columns and schedules a false "Remove columns" save.
+    if (appliedView !== view) return;
     if (!focusCountTargetKey && !focusSumTargetKey) return;
     const { fields: next, changed } = ensureFocusDateFields(fields, {
       countTargetKey: focusCountTargetKey,
@@ -116,6 +166,8 @@ export function useExamExploreFieldAndFeatures({
     focusCountTargetKey,
     focusSumTargetKey,
     handleFieldsChange,
+    appliedView,
+    view,
   ]);
 
   const handleApplyDateShifts = useCallback(
@@ -193,7 +245,20 @@ export function useExamExploreFieldAndFeatures({
         setFeaturesDirty(false);
         return;
       }
-      setFeaturesDirty(JSON.stringify(next) !== JSON.stringify(lastSavedFeaturesRef.current));
+      const prev = lastSavedFeaturesRef.current;
+      const prevJson = JSON.stringify(prev);
+      const nextJson = JSON.stringify(next);
+      if (prevJson === nextJson) {
+        setFeaturesDirty(false);
+        return;
+      }
+      // Column prune can drop dead quick-filter keys after load — treat as baseline, not a publish.
+      if (isQuickFilterKeyPruneOnly(prev, next)) {
+        lastSavedFeaturesRef.current = next;
+        setFeaturesDirty(false);
+        return;
+      }
+      setFeaturesDirty(true);
     },
     [isAdmin, featuresRef, featuresSyncReadyRef, lastSavedFeaturesRef, setFeatures, setFeaturesDirty],
   );

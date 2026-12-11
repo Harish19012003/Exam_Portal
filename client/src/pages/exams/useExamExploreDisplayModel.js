@@ -66,7 +66,7 @@ import { loadExamFields } from './examFieldTypes';
  * @param {number}   params.rowsPage
  * @param {number}   params.rowsPageSize
  * @param {number}   params.rowsTotal               — server total row count
- * @param {boolean}  [params.serverUniqueRollup]    — Op/Guard List: server already rolled up
+ * @param {boolean}  [params.serverUniqueRollup]    — server already rolled up (Op/Guard List, Bio Address)
  */
 export function useExamExploreDisplayModel({
   examId,
@@ -202,7 +202,7 @@ export function useExamExploreDisplayModel({
 
   const uniqueAllRows = useMemo(() => {
     if (!uniqueImportActive) return tableRows;
-    // Op/Guard List: server already returned one page of rolled-up groups.
+    // Server Unique rollup: API already returned one page of rolled-up groups.
     if (serverUniqueRollup) return tableRows;
     return rollupRowsByUniqueKeys(tableRows, uniqueRowKeys, uniqueRowAggregates, {
       // Prefer Center list dateShifts so focus-date columns use real shift cells.
@@ -255,7 +255,7 @@ export function useExamExploreDisplayModel({
   });
 
   // Unique import: search/filter the full derived set, then page in the UI.
-  // Op/Guard List server rollup: search/filter/page already applied on the API.
+  // Server Unique rollup: search/filter/page already applied on the API.
   // Exam Day: search/filters are server-side on Center list; date applied in expand.
   const derivedFilteredRows = useMemo(() => {
     if (examDayLive) return rowsWithSummary;

@@ -1,12 +1,17 @@
 import axios from 'axios';
 
-// The base URL should come from Vite env variables
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:7002/api/v1';
+/**
+ * Prefer same-origin `/api/v1` so auth cookies are first-party (Vite proxies to :7002 in
+ * dev). Override with VITE_API_URL only when the API is on a different host.
+ */
+const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 /** Access cookie lifetime is 15 minutes; refresh proactively before it expires. */
 const ACCESS_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
 /** Skip page-load / visibility refresh if we already refreshed recently (access still valid). */
 const PROACTIVE_REFRESH_MIN_GAP_MS = 10 * 60 * 1000;
+/** After a successful refresh, parallel 401s should replay — not start another refresh. */
+const JUST_REFRESHED_MS = 15_000;
 const LAST_REFRESH_AT_KEY = 'sessionRefreshedAt';
 
 export const apiClient = axios.create({
@@ -44,13 +49,22 @@ const clearSession = () => {
 
 // Single-flight refresh: concurrent callers share one in-flight request.
 let refreshPromise = null;
+/** Once a critical refresh fails, don't keep hammering /auth/refresh this page life. */
+let sessionEnded = false;
 
 /**
  * Exchanges the HTTP-only refresh cookie for a new access/refresh cookie pair.
- * Only an explicit 401/403 from the server ends the session; network errors
- * and 5xx leave it intact.
+ * Network errors and 5xx leave the session intact.
+ *
+ * @param {{ forceLogout?: boolean }} [options]
+ *   forceLogout — when true (API 401 retry path), a 401/403 from refresh ends the
+ *   session. Proactive keeper refreshes pass false so a missing cookie does not
+ *   kick the user out while the access cookie is still valid.
  */
-export const refreshSession = () => {
+export const refreshSession = ({ forceLogout = false } = {}) => {
+  if (sessionEnded) {
+    return Promise.reject(new Error('Session ended'));
+  }
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = axios
@@ -65,7 +79,8 @@ export const refreshSession = () => {
     })
     .catch((refreshError) => {
       const status = refreshError.response?.status;
-      if ((status === 401 || status === 403) && navigator.onLine) {
+      if (forceLogout && (status === 401 || status === 403) && navigator.onLine) {
+        sessionEnded = true;
         clearSession();
         window.location.href = '/login';
       }
@@ -83,16 +98,22 @@ const recentlyRefreshed = () => {
   return Number.isFinite(raw) && raw > 0 && Date.now() - raw < PROACTIVE_REFRESH_MIN_GAP_MS;
 };
 
+const justRefreshed = () => {
+  const raw = Number(localStorage.getItem(LAST_REFRESH_AT_KEY) || 0);
+  return Number.isFinite(raw) && raw > 0 && Date.now() - raw < JUST_REFRESHED_MS;
+};
+
 let keeperTimer = null;
 
 const scheduleRefresh = () => {
   clearTimeout(keeperTimer);
   keeperTimer = setTimeout(async () => {
+    if (sessionEnded) return;
     if (localStorage.getItem('sessionActive') === 'true') {
       try {
-        await refreshSession();
+        await refreshSession({ forceLogout: false });
       } catch {
-        // transient failure: the next 401 or timer tick retries
+        // transient / missing cookie: access may still be valid; retry next tick
       }
     }
     scheduleRefresh();
@@ -106,8 +127,10 @@ const scheduleRefresh = () => {
  */
 export const startSessionKeeper = () => {
   clearLegacyTokenStorage();
+  sessionEnded = false;
 
   const refreshIfNeeded = async () => {
+    if (sessionEnded) return;
     if (localStorage.getItem('sessionActive') !== 'true') return;
     // Access cookie is still good for ~15m — don't block boot APIs with a redundant refresh.
     if (recentlyRefreshed()) {
@@ -115,9 +138,9 @@ export const startSessionKeeper = () => {
       return;
     }
     try {
-      await refreshSession();
+      await refreshSession({ forceLogout: false });
     } catch {
-      // offline or server restarting: keep the session, retry later
+      // offline, restarting, or cookie hiccup: keep the session, retry later
     }
     scheduleRefresh();
   };
@@ -144,8 +167,15 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint = originalRequest?.url?.includes('/auth/');
     if (error.response.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
-      await refreshSession();
-      return apiClient(originalRequest);
+      try {
+        // If we refreshed moments ago, just replay — avoids stacked refresh races.
+        if (!justRefreshed()) {
+          await refreshSession({ forceLogout: true });
+        }
+        return apiClient(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
+      }
     }
 
     return Promise.reject(error);
