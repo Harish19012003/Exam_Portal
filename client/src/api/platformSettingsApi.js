@@ -43,3 +43,15 @@ export const savePlatformSettings = async (settings) =>
 /** Short-lived signature so a super admin can upload the logo / favicon straight to Cloudinary. */
 export const requestBrandingSignature = async (kind) =>
   unwrap(await apiClient.post('/settings/platform/branding/signature', { kind }));
+
+/** Mirror a branding image into client/public/branding (same-origin static fallback). */
+export const uploadLocalBranding = async (kind, file) => {
+  const body = new FormData();
+  body.append('kind', kind);
+  body.append('file', file, file.name || `${kind}.webp`);
+  return unwrap(await apiClient.post('/settings/platform/branding/local', body));
+};
+
+/** Remove the mirrored public branding file for a slot. */
+export const deleteLocalBranding = async (kind) =>
+  unwrap(await apiClient.delete(`/settings/platform/branding/local/${kind}`));

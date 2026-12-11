@@ -63,18 +63,18 @@
 }
 
 .exam-link-option:hover {
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 6%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 6%, transparent);
 }
 
 .exam-link-option.is-selected {
-  background: color-mix(in srgb, var(--primary-color, #5c43fa) 10%, transparent);
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 10%, transparent);
 }
 
 .exam-link-option input {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  accent-color: var(--primary-color, #5c43fa);
+  accent-color: var(--primary-color, #5f6af7);
 }
 
 .exam-link-date,

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useSearchParams, useOutletContext } from 'react-router-dom';
 import { UsersPage } from './UsersPage';
 import { MessageTemplatesTab } from './settings/MessageTemplatesTab';
+import { CommunicationTemplatesTab } from './settings/CommunicationTemplatesTab';
 import { ConfigTab } from './settings/ConfigTab';
 import { PlatformSettingsTab } from './settings/PlatformSettingsTab';
 import { SupportSettingsTab } from './settings/SupportSettingsTab';
@@ -12,6 +13,7 @@ import { useAccess } from '../hooks/useAccess';
 import {
   Users,
   Mail,
+  FileText,
   SlidersHorizontal,
   Building2,
   LifeBuoy,
@@ -40,6 +42,15 @@ const TABS_CONFIG = [
     badgeType: 'orange',
     page: null,
     description: 'Customizable email & notification templates for OTPs, exams, and alerts.',
+  },
+  {
+    id: 'communications',
+    title: 'Communication Templates',
+    icon: FileText,
+    badge: null,
+    badgeType: 'slate',
+    page: 'settings',
+    description: 'Create reusable Email and WhatsApp templates with {{variables}}, live previews on phone, tablet and desktop, and a Trash to restore from.',
   },
   {
     id: 'config',
@@ -295,7 +306,15 @@ export const SettingsPage = () => {
   const dropdownInTopbar = Boolean(topbarSlot) && isWide;
 
   return (
-    <div className={`settings-page ${activeTab === 'users' ? 'settings-page--fill tables-page--dynamic' : ''}`}>
+    <div
+      className={`settings-page${
+        activeTab === 'users'
+          ? ' settings-page--fill tables-page--dynamic'
+          : activeTab === 'platform'
+            ? ' settings-page--fill'
+            : ''
+      }`}
+    >
       {dropdownInTopbar && createPortal(tabDropdown, topbarSlot)}
       {/* TOP TOOLBAR: Left Title & Right-Aligned Tab Selector Dropdown */}
       <div className="settings-top-toolbar">
@@ -332,6 +351,13 @@ export const SettingsPage = () => {
           </div>
         )}
 
+        {/* 2b. COMMUNICATION TEMPLATES */}
+        {activeTab === 'communications' && showTab('communications') && (
+          <div className="settings-panel-view">
+            <CommunicationTemplatesTab actionsSlot={actionsSlot} />
+          </div>
+        )}
+
         {/* 3. CONFIG */}
         {activeTab === 'config' && showTab('config') && (
           <div className="settings-panel-view">
@@ -341,7 +367,7 @@ export const SettingsPage = () => {
 
         {/* 4. PLATFORM SETTINGS */}
         {activeTab === 'platform' && showTab('platform') && (
-          <div className="settings-panel-view">
+          <div className="settings-panel-view settings-panel-view--fill">
             <PlatformSettingsTab />
           </div>
         )}

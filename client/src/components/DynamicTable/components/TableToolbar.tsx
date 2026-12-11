@@ -10,9 +10,6 @@ import { VIEW_TOOLBAR_STACK_CLASS, viewToolbarBorderClass } from '../../DynamicD
 import { useQuickFiltersStore } from '../../DynamicData/quickFiltersStore';
 import { QuickFiltersVisibilityToggle } from '../../DynamicData/QuickFiltersBar';
 import { SummaryChipsEyeToggle } from '../../DynamicData/SummaryChipsChrome';
-import { TransposeIcon } from '../icons/TransposeIcon';
-
-
 interface TableToolbarProps {
   search: string;
   onSearch: (s: string) => void;
@@ -58,8 +55,6 @@ interface TableToolbarProps {
   onLoadView?: (id: string) => void;
   onDeleteView?: (id: string) => void;
   features?: TableFeaturesConfig;
-  isTransposed?: boolean;
-  onToggleTranspose?: () => void;
 }
 
 export function TableToolbar({
@@ -96,7 +91,7 @@ export function TableToolbar({
   onPrint,
   onPrintAll,
   onOpenImport,
-  density = 'standard',
+  density = 'extra-compact',
   onDensityChange,
   savedViews = [],
   activeViewId,
@@ -104,8 +99,6 @@ export function TableToolbar({
   onLoadView,
   onDeleteView,
   features,
-  isTransposed = false,
-  onToggleTranspose,
 }: TableToolbarProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [showDensity, setShowDensity] = useState(false);
@@ -146,7 +139,6 @@ export function TableToolbar({
   const showEditingBar = editingCount > 1;
   const showAddRow = features?.enableAddRow !== false;
   const showRefresh = features?.enableRefresh !== false;
-  const showTranspose = features?.enableTranspose !== false && Boolean(onToggleTranspose);
   const densityEnabled = features?.enableDensity !== false && Boolean(onDensityChange);
   const exportEnabled =
     features?.enableExport !== false && Boolean(onExportCSV || onExportExcel || onExportPDF);
@@ -162,7 +154,6 @@ export function TableToolbar({
     showEditingBar ||
     showAddRow ||
     showRefresh ||
-    showTranspose ||
     densityEnabled ||
     exportEnabled ||
     importEnabled ||
@@ -370,26 +361,6 @@ export function TableToolbar({
                   </>
                 )}
               </div>
-            )}
-
-            {/* Transpose Table (Row ↔ Col) */}
-            {features?.enableTranspose !== false && onToggleTranspose && (
-              <button
-                type="button"
-                onClick={onToggleTranspose}
-                className={`${iconBtnCls} ${
-                  isTransposed
-                    ? isDarkMode
-                      ? 'bg-[#13C296]/20 text-[#13C296]'
-                      : 'bg-[#13C296]/15 text-[#0f9f7a]'
-                    : ''
-                }`}
-                title={isTransposed ? 'Exit transposed view' : 'Transpose table (view only)'}
-                aria-label={isTransposed ? 'Exit transposed view' : 'Transpose table'}
-                aria-pressed={isTransposed}
-              >
-                <TransposeIcon className="w-4 h-4" />
-              </button>
             )}
 
             {/* Import (opens modal) */}

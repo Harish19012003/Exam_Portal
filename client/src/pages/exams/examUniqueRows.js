@@ -85,6 +85,23 @@ export const normalizeUniqueRowAggregates = (rules) => {
   return out;
 };
 
+/**
+ * Same Unique-import resolution on every exam page: prefer this tab’s saved features,
+ * else the matching service preset (so Sum/Count work before/without a re-save).
+ * Server slim keep-keys must use the same rule.
+ */
+export const resolveUniqueImportFeatures = (examFeatures = null, presetFeatures = null) => {
+  const examKeys = normalizeUniqueRowKeys(examFeatures?.uniqueRowKeys);
+  const examAggs = normalizeUniqueRowAggregates(examFeatures?.uniqueRowAggregates);
+  if (examKeys.length || examAggs.length) {
+    return { uniqueRowKeys: examKeys, uniqueRowAggregates: examAggs };
+  }
+  return {
+    uniqueRowKeys: normalizeUniqueRowKeys(presetFeatures?.uniqueRowKeys),
+    uniqueRowAggregates: normalizeUniqueRowAggregates(presetFeatures?.uniqueRowAggregates),
+  };
+};
+
 const rowValues = (row) => (row?.values && typeof row.values === 'object' ? row.values : row) || {};
 
 const YES_VALUES = new Set(['yes', 'y', 'true', '1']);
@@ -422,6 +439,11 @@ export const siblingIdsForUniqueRow = (rows = [], rowId, keys = []) => {
   if (!keyList.length || !rowId) return [String(rowId)].filter(Boolean);
   const edited = (rows || []).find((r) => String(r.id || r.rowId) === String(rowId));
   if (!edited) return [String(rowId)];
+  // Server Unique-import rollup (Op/Guard List) attaches member ids on the group row.
+  const fromServer = Array.isArray(edited.uniqueMemberIds)
+    ? edited.uniqueMemberIds.map(String).filter(Boolean)
+    : [];
+  if (fromServer.length) return fromServer;
   const composite = uniqueRowComposite(rowValues(edited), keyList);
   if (!composite) return [String(rowId)];
   const ids = (rows || [])

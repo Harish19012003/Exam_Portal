@@ -47,6 +47,7 @@ export class CenterCsrMatchingRepository {
     const em = getEm();
     const id = String(examId || '').trim();
     if (!id) return [];
+    // Aggregate keeps schema-less custom top-level keys (em.find would drop them).
     const docs = await em.aggregate(CenterCsrMatching, [
       { $match: { exam_id: id } },
       { $sort: { created_at: -1 } },
@@ -70,11 +71,43 @@ export class CenterCsrMatchingRepository {
   async createMany(list) {
     const em = getEm();
     const now = new Date();
-    await em.insertMany(
-      CenterCsrMatching,
-      list.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
-    );
-    return list.length;
+    const rows = Array.isArray(list) ? list : [];
+    if (!rows.length) return 0;
+    const size = 1000;
+    for (let i = 0; i < rows.length; i += size) {
+      const slice = rows.slice(i, i + size);
+      await em.insertMany(
+        CenterCsrMatching,
+        slice.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
+      );
+    }
+    return rows.length;
+  }
+
+  /**
+   * Projected unique-field scan for import / “become unique” checks.
+   * Pass examId to scope; omit / empty for whole collection (field-config validation).
+   */
+  async listUniqueFieldSlice(examId, fieldKeys = []) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    const keys = [...new Set((fieldKeys || []).map(String).filter(Boolean))];
+    if (!keys.length) return [];
+    const project = { _id: 1 };
+    keys.forEach((k) => {
+      project[k] = 1;
+    });
+    const pipeline = [];
+    if (id) pipeline.push({ $match: { exam_id: id } });
+    pipeline.push({ $project: project });
+    const docs = await em.aggregate(CenterCsrMatching, pipeline);
+    return (docs || []).map((d) => {
+      const row = { id: String(d._id) };
+      keys.forEach((k) => {
+        row[k] = d[k];
+      });
+      return row;
+    });
   }
 
   async update(id, data, version) {

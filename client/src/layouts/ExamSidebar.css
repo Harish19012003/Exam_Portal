@@ -1,6 +1,6 @@
 /* Sidebar — ported from LogicPanda DefaultSidebar (dark green, hover-expand) */
 .layout {
-  padding: 2px 6px 6px;
+  padding: 2px 2px 4px;
   gap: 6px;
   box-sizing: border-box;
   width: 100%;
@@ -36,6 +36,7 @@
   overflow: hidden;
   opacity: 0;
   width: 0;
+  max-width: 0;
   transition: all 0.3s;
 }
 
@@ -43,7 +44,100 @@
 .xs-sidebar.expanded .xs-logo-text {
   opacity: 1;
   width: auto;
+  max-width: none;
   margin-left: 12px;
+}
+
+/* Desktop collapsed icon rail: center logo, icons, and footer chrome. */
+@media (min-width: 768px) {
+  .xs-sidebar:not(.expanded) .xs-logo {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .xs-sidebar:not(.expanded) .xs-nav {
+    align-items: center;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .xs-sidebar:not(.expanded) .xs-nav-item {
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* Collapsed: hide empty subnavs; reveal icons when parent is selected. */
+  .xs-sidebar:not(.expanded) .xs-nav-item:not(.active):not(.xs-parent-open) + .xs-subnav {
+    display: none;
+  }
+
+  .xs-sidebar:not(.expanded) .xs-subnav {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 2px;
+    padding: 0 0 6px;
+    border-left: none;
+    border-bottom: none;
+    gap: 4px;
+  }
+
+  /* Inset separator after each open submenu group. */
+  .xs-sidebar:not(.expanded) .xs-subnav::after {
+    content: '';
+    display: block;
+    width: 28px;
+    height: 0;
+    margin: 6px auto 0;
+    border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+
+  /* Active parent: show all direct sub-item icons in the rail. */
+  .xs-sidebar:not(.expanded) .xs-nav-item.active + .xs-subnav > .xs-subnav-item,
+  .xs-sidebar:not(.expanded) .xs-nav-item.xs-parent-open + .xs-subnav > .xs-subnav-item,
+  .xs-sidebar:not(.expanded) .xs-subnav-item.active,
+  .xs-sidebar:not(.expanded) .xs-subnav-nested-item.active {
+    display: flex;
+    justify-content: center;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* Reports accordion header stays expanded-only; nested idle items stay hidden. */
+  .xs-sidebar:not(.expanded) .xs-subnav > .xs-subnav-group,
+  .xs-sidebar:not(.expanded) .xs-subnav-nested-item:not(.active) {
+    display: none;
+  }
+
+  .xs-sidebar:not(.expanded) .xs-subnav-nested {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    gap: 4px;
+  }
+
+  .xs-sidebar:not(.expanded) .xs-footer {
+    align-items: center;
+    padding: 12px 10px 8px;
+    gap: 8px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .xs-sidebar:not(.expanded) .xs-profile {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
 }
 
 .xs-shell { position: relative; flex-shrink: 0; height: 100%; display: flex; }
@@ -70,15 +164,36 @@
 
 .xs-toggle:hover { background: var(--primary-hover); transform: scale(1.1); }
 
-.xs-logo { display: flex; align-items: center; padding: 0 20px; margin-bottom: 24px; width: 100%; box-sizing: border-box; }
+.xs-logo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  margin-bottom: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+/* Inset separator under brand, before the nav list. */
+.xs-sidebar.expanded .xs-logo {
+  margin-bottom: 4px;
+  padding-bottom: 10px;
+}
+.xs-sidebar.expanded .xs-logo::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  border-top: 1px solid var(--border-color);
+}
 
 .xs-logo-icon {
   width: 36px;
   height: 36px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
+  background: linear-gradient(135deg, #5f6af7 0%, #4f5ae6 100%);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 2px 8px rgba(95, 106, 247, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -92,7 +207,7 @@
   flex-direction: column;
   gap: 4px;
   width: 100%;
-  padding: 8px 12px 16px;
+  padding: 4px 4px 16px;
   box-sizing: border-box;
   flex: 1;
   overflow-y: auto;
@@ -103,7 +218,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 10px 17px;
+  padding: 10px 8px;
   min-height: 44px;
   box-sizing: border-box;
   border-radius: 10px;
@@ -126,10 +241,32 @@
   box-sizing: border-box;
 }
 .xs-sidebar.expanded .xs-subnav {
-  width: calc(100% - 26px);
-  margin-left: 26px;
-  padding-left: 10px;
-  border-left: 1.5px solid var(--border-color);
+  width: calc(100% - 10px);
+  margin-left: 10px;
+  margin-bottom: 8px;
+  padding-left: 6px;
+  padding-bottom: 0;
+  border-left: none;
+  border-bottom: none;
+}
+/* Guide line stops above the separator so the two don't cross. */
+.xs-sidebar.expanded .xs-subnav::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 11px;
+  width: 1.5px;
+  background: var(--border-color);
+  pointer-events: none;
+}
+/* Inset separator after the last sub-item (gap on both sides). */
+.xs-sidebar.expanded .xs-subnav::after {
+  content: '';
+  display: block;
+  height: 0;
+  margin: 10px 10px 0;
+  border-top: 1px solid var(--border-color);
 }
 .xs-subnav-item {
   min-height: 36px;
@@ -138,11 +275,11 @@
   border-radius: 8px;
   position: relative;
 }
-.xs-sidebar.expanded .xs-subnav-item { padding-left: 12px; padding-right: 12px; }
+.xs-sidebar.expanded .xs-subnav-item { padding-left: 6px; padding-right: 6px; }
 .xs-sidebar.expanded .xs-subnav-item.active::before {
   content: '';
   position: absolute;
-  left: -11.75px;
+  left: -7.75px;
   top: 8px;
   bottom: 8px;
   width: 3px;
@@ -153,18 +290,85 @@
 /* No exam picked yet: the items only lead back to the exam list, so show them as unavailable. */
 .xs-subnav-item--idle { opacity: 0.55; }
 .xs-subnav-item .xs-nav-icon { opacity: 0.85; }
+
+/* Device Master → Reports: collapsible group header (button, not a route). */
+button.xs-subnav-group {
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  gap: 8px;
+}
+button.xs-subnav-group .xs-label {
+  flex: 1;
+  min-width: 0;
+}
+button.xs-subnav-group .xs-subnav-toggle {
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+.xs-sidebar.expanded button.xs-subnav-group .xs-subnav-toggle {
+  opacity: 0.7;
+  width: auto;
+}
+button.xs-subnav-group.has-active .xs-label {
+  font-weight: 600;
+  color: var(--primary-color);
+}
+.xs-subnav-nested {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.xs-sidebar.expanded .xs-subnav-nested-item,
+.xs-subnav-nested-item {
+  padding-left: 6px;
+}
+.xs-sidebar.expanded .xs-subnav-nested-item {
+  padding-left: 10px;
+  padding-right: 6px;
+}
+
 @media (max-width: 767px) {
   .xs-subnav {
-    width: calc(100% - 26px);
-    margin-left: 26px;
-    padding-left: 10px;
-    border-left: 1.5px solid var(--border-color);
+    width: calc(100% - 10px);
+    margin-left: 10px;
+    margin-bottom: 8px;
+    padding-left: 6px;
+    padding-bottom: 0;
+    border-left: none;
+    border-bottom: none;
   }
-  .xs-subnav-item { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+  .xs-subnav::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 11px;
+    width: 1.5px;
+    background: var(--border-color);
+    pointer-events: none;
+  }
+  .xs-subnav::after {
+    content: '';
+    display: block;
+    height: 0;
+    margin: 10px 10px 0;
+    border-top: 1px solid var(--border-color);
+  }
+  .xs-subnav-item { min-height: 44px; padding-left: 6px; padding-right: 6px; }
+  button.xs-subnav-group { min-height: 44px; }
+  .xs-subnav-nested-item { min-height: 44px; padding-left: 10px; padding-right: 6px; }
   .xs-subnav-item.active::before {
     content: '';
     position: absolute;
-    left: -11.75px;
+    left: -7.75px;
     top: 10px;
     bottom: 10px;
     width: 3px;
@@ -196,6 +400,13 @@
 
 .xs-footer-actions { display: flex; align-items: center; justify-content: center; gap: 4px; flex-direction: column; }
 .xs-sidebar.expanded .xs-footer-actions { flex-direction: row; justify-content: flex-end; }
+
+/* Collapsed rail: keep Settings only — bug / help / theme live in the top bar or expanded footer. */
+@media (min-width: 768px) {
+  .xs-sidebar:not(.expanded) .xs-footer-extra {
+    display: none;
+  }
+}
 
 .xs-icon-btn {
   width: 32px;
@@ -229,12 +440,21 @@
 }
 
 .xs-profile:hover { background: var(--bg-secondary); }
-.xs-sidebar:not(.expanded) .xs-profile { flex-direction: column; padding-bottom: 0; }
 
 .xs-sidebar.expanded .xs-profile {
+  flex-direction: row;
+  align-items: center;
   justify-content: space-between;
   background: var(--bg-secondary);
   border-color: var(--border-color);
+}
+
+/* Collapsed desktop: avatar only — logout is hidden separately. */
+@media (min-width: 768px) {
+  .xs-sidebar:not(.expanded) .xs-profile {
+    flex-direction: column;
+    padding-bottom: 0;
+  }
 }
 
 .xs-profile-main { display: flex; align-items: center; min-width: 0; }
@@ -287,7 +507,12 @@
 }
 
 .xs-sidebar.expanded .xs-logout { margin-top: 0; margin-left: 8px; }
-.xs-sidebar:not(.expanded) .xs-logout { width: 28px; height: 28px; margin-top: 0; }
+/* Collapsed desktop rail: logout lives in the expanded profile row only. */
+@media (min-width: 768px) {
+  .xs-sidebar:not(.expanded) .xs-logout {
+    display: none;
+  }
+}
 .xs-sidebar:not(.expanded) .xs-footer { gap: 6px; }
 .xs-logout:hover { color: #ef4444; }
 
@@ -296,7 +521,23 @@
 
 /* Mobile: drawer (always expanded) */
 @media (max-width: 767px) {
-  .layout { padding: 2px 6px 6px; }
+  /* No side gutter / flex gap — drawer is fixed and must not offset main content. */
+  .layout {
+    position: relative;
+    padding: 0;
+    gap: 0;
+  }
+
+  /* Pull the drawer shell out of the flex row so main content is full-width. */
+  .xs-shell {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    z-index: 50;
+  }
 
   .xs-sidebar {
     position: fixed;
@@ -311,18 +552,38 @@
   }
 
   .xs-sidebar.open { transform: translateX(0); }
+  .xs-sidebar,
   .xs-sidebar.expanded { width: 240px; }
 
+  /* Always show labels in the mobile drawer (base rule keeps max-width: 0 when collapsed). */
   .xs-label,
-  .xs-logo-text { opacity: 1; width: auto; margin-left: 12px; }
+  .xs-logo-text {
+    opacity: 1;
+    width: auto;
+    max-width: none;
+    margin-left: 12px;
+  }
+
+  .xs-nav { padding-left: 12px; padding-right: 12px; }
+  .xs-nav-item { padding-left: 12px; padding-right: 12px; }
 
   .xs-footer { padding-left: 16px; padding-right: 16px; }
   .xs-footer-actions { flex-direction: row; justify-content: flex-end; }
-  .xs-profile { justify-content: space-between; background: var(--bg-secondary); border-color: var(--border-color); }
-  .xs-logout { display: flex; width: 44px; height: 44px; margin-top: 0; margin-left: 8px; }
-  .xs-sidebar:not(.expanded) .xs-profile { flex-direction: row; }
-  .xs-sidebar:not(.expanded) .xs-logout { width: 44px; height: 44px; }
-  .xs-sidebar:not(.expanded) .xs-footer { gap: 12px; }
+  .xs-profile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--bg-secondary);
+    border-color: var(--border-color);
+  }
+  .xs-logout {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    margin-top: 0;
+    margin-left: 8px;
+    align-self: center;
+  }
   .xs-icon-btn { width: 44px; height: 44px; }
 
   .xs-backdrop {
@@ -356,7 +617,7 @@
   border-color: #1f2937;
 }
 [data-theme="dark"] .xs-logo-icon {
-  background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
 }
 [data-theme="dark"] .xs-nav-item,

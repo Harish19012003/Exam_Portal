@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
 import { examPath } from './exams/examUrl';
 import { IconButton } from '../components/Button';
 import { PageTitle, PageShell } from '../components/PageHeading';
 import { useConfirm } from '../feedback';
 import { apiErrorMessage } from './exams/examTableApi';
+import { prefetchExamExplore } from './exams/prefetchExamExplore';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, FilePlus2, SlidersHorizontal, CalendarDays, Link2 } from 'lucide-react';
 import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
@@ -57,20 +60,12 @@ import {
   tablePermissions,
 } from '../hooks/useAccess';
 import { TABLE_IDS } from '../constants/tableIds';
-import {
-  getSharedViewFeatures,
-  replaceSharedViewFeatures,
-} from '../components/DynamicData/sharedViewFeaturesStore';
-import {
-  getSummaryChipsState,
-  replaceSummaryChipsState,
-} from '../components/DynamicData/summaryChipsStore';
-import {
-  getQuickFiltersState,
-  replaceQuickFiltersState,
-} from '../components/DynamicData/quickFiltersStore';
+import { getSharedViewFeatures } from '../components/DynamicData/sharedViewFeaturesStore';
+import { getSummaryChipsState } from '../components/DynamicData/summaryChipsStore';
+import { getQuickFiltersState } from '../components/DynamicData/quickFiltersStore';
 import {
   hydrateFeatureStores,
+  restoreFeatureStores,
   buildEmptyForm,
   mergeDraftIntoForm,
   validateFormFields,
@@ -81,6 +76,7 @@ import './ExamsPage.css';
 
 export const ExamsPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const configVersion = useConfigLists();
   const confirm = useConfirm();
   const { access, can } = useAccess();
@@ -334,11 +330,7 @@ export const ExamsPage = () => {
       featuresSyncReadyRef.current = false;
       if (publishTimerRef.current) clearTimeout(publishTimerRef.current);
       const snap = storeSnapshotRef.current;
-      if (snap) {
-        replaceSharedViewFeatures(snap.shared);
-        replaceSummaryChipsState(snap.chips);
-        replaceQuickFiltersState(snap.quick);
-      }
+      if (snap) restoreFeatureStores(snap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examConfigQuery.isPending, examConfigQuery.data, examsListQuery.data]);
@@ -347,7 +339,6 @@ export const ExamsPage = () => {
     ...DEFAULT_EXAM_TABLE_FEATURES,
     ...features,
     enableAddColumn: false,
-    enableAddRow: false,
     enableSubRows: false,
     quickFilterFieldKeys: Array.isArray(features.quickFilterFieldKeys)
       ? features.quickFilterFieldKeys
@@ -565,6 +556,8 @@ export const ExamsPage = () => {
       tertiary: 'Its center list and every center in it are deleted too. This cannot be undone.',
       confirmLabel: ids.length > 1 ? 'Delete exams' : 'Delete exam',
       destructive: true,
+      confirmText: 'DELETE',
+      confirmTextLabel: 'Type DELETE to confirm',
     });
     if (!ok) return;
 
@@ -609,12 +602,14 @@ export const ExamsPage = () => {
     );
   };
 
-  /** Duplicate row: copy visible field values; skip auto-fill / audit / formula. */
+  /** Open Center list — prefetch exam/table/presets/rows while the route mounts. */
   const handleExploreRow = useCallback(
     (row) => {
-      if (row?.id) navigate(examPath(row.id));
+      if (!row?.id) return;
+      prefetchExamExplore(queryClient, row.id, DEFAULT_EXAM_VIEW);
+      navigate(examPath(row.id));
     },
-    [navigate],
+    [navigate, queryClient],
   );
 
   const handleDuplicateRow = useCallback(
@@ -887,7 +882,6 @@ export const ExamsPage = () => {
               importDefaultMatchKey={importDefaultMatchKey}
               importExistingRows={importExistingRows}
               importAllowReplaceAll
-              showAddRow={false}
               permissions={tablePerms}
               enableFeatureBuilder={canConfigure}
               onFeaturesChange={canConfigure ? handleFeaturesChange : undefined}
@@ -898,9 +892,7 @@ export const ExamsPage = () => {
                 ...DEFAULT_EXAM_TABLE_FEATURES,
                 ...tableFeatures,
                 enableAddColumn: false,
-                enableAddRow: false,
                 enableSubRows: false,
-                enableTranspose: false,
                 rowActions: {
                   ...DEFAULT_EXAM_TABLE_FEATURES.rowActions,
                   ...(tableFeatures?.rowActions || {}),

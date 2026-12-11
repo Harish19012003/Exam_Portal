@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { isAlertName, resolveAlertShow } from './alertPresets';
 import {
   loadAlertPositionSettings,
@@ -11,6 +11,7 @@ import {
   saveConfirmPositionSettings,
   type ConfirmPositionSettings,
 } from './confirmPosition';
+import { FeedbackContext } from './feedbackContext';
 import { isFlashName, resolveFlashShow } from './flashPresets';
 import {
   loadFlashPositionSettings,
@@ -79,8 +80,6 @@ import { NotificationHost } from './components/NotificationHost';
 import { PopupHost } from './components/PopupHost';
 import { TooltipHost } from './components/TooltipHost';
 import { ToastHost } from './components/ToastHost';
-
-const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
 let toastCounter = 0;
 let alertCounter = 0;
@@ -321,6 +320,8 @@ export function FeedbackProvider({ children, isDarkMode = false }: FeedbackProvi
         cancelLabel: resolved.cancelLabel,
         confirmLabel: resolved.confirmLabel,
         confirmVariant: resolved.confirmVariant,
+        confirmText: resolved.confirmText,
+        confirmTextLabel: resolved.confirmTextLabel,
         onCancel: resolved.onCancel,
         onConfirm: resolved.onConfirm,
         actions: resolved.actions,
@@ -582,10 +583,4 @@ export function FeedbackProvider({ children, isDarkMode = false }: FeedbackProvi
   );
 }
 
-export function useFeedback(): FeedbackContextValue {
-  const ctx = useContext(FeedbackContext);
-  if (!ctx) {
-    throw new Error('useFeedback must be used within FeedbackProvider');
-  }
-  return ctx;
-}
+export { useFeedback } from './feedbackContext';

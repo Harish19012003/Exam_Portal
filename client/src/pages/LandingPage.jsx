@@ -99,11 +99,11 @@ export const LandingPage = () => {
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem('theme') === 'dark');
 
   useEffect(() => {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
     setIsLoggedIn(
       Boolean(
-        localStorage.getItem('accessToken') ||
-          localStorage.getItem('sessionActive') === 'true' ||
-          localStorage.getItem('user')
+        localStorage.getItem('sessionActive') === 'true' || localStorage.getItem('user')
       )
     );
   }, []);

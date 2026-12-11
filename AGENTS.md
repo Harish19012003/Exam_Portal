@@ -34,3 +34,24 @@ Whenever building, modifying, or styling any component, page, layout, modal, tab
 - **React Query is mandatory for server data**: Every table, settings page and lookup must read API data through `@tanstack/react-query` (`useQuery` / `queryClient.fetchQuery`), with keys in `client/src/api/queryKeys.js`. Never fetch in a bare `useEffect` + `useState` — switching tabs or pages must reuse the cache (default `staleTime` 5 min) instead of calling the API again. After a mutation, update the cache with `setQueryData` or `invalidateQueries`; never leave stale data behind.
 - **Do not run migrate/seed autonomously**: **NEVER** run `migrate.js` / `pnpm run db:migrate` / `db:seed` without asking the user.
 - **Design Excellence**: Adhere to clean typography, dark/light theme support, smooth micro-interactions, and accessible contrast ratios.
+
+---
+
+## 3. File Size & Code Structure (Maintainability)
+
+Keep modules small and single-purpose so changes stay safe:
+
+- **Soft limits** (prefer splitting before growing further):
+  - Page shells / orchestrators: **≤ ~900–1000 lines**
+  - Hooks / services / pure helpers: **≤ ~400–600 lines**
+  - Presentational components: **≤ ~300–500 lines**
+  - CSS feature sheets: **≤ ~600–800 lines** (entry files may be short `@import` aggregators)
+- **Preferred layout**:
+  - `Page.jsx` = route wiring + composition only
+  - `useXPage.js` / `useXOps.js` = state + mutations
+  - `XPanel.jsx` / `XModal.jsx` = UI sections
+  - `xHelpers.js` = pure functions (no React)
+  - CSS: keep a stable entry import (e.g. `ExamsPage.css`) that `@import`s section sheets
+- **When adding features**: prefer a new sibling file over appending to an already-large module.
+- **Split PRs**: move code first without behavior changes; refactor logic in a follow-up if needed.
+- **Public exports stay stable** when splitting (`export const ExamExplorePage`, `BulkFieldsModal`, `DynamicTable`, etc.) so callers do not churn.

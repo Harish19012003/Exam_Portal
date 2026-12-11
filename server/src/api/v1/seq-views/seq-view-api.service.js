@@ -348,30 +348,39 @@ const runSync = async (config, confirmReplace) => {
   const { rows } = mapItems(pickItems(json, config.dataPath), fields);
   if (!rows.length) throw validationError('No rows matched your SeqView fields. Response keys must match a field label or key.');
 
-  const existing = await seqViewRepository.findAll();
   const replace = config.mode === 'replace';
 
-  // A record whose unique-field value is already stored (or repeats earlier in the response) is skipped, not an error.
-  const byUnique = dropUniqueConflicts(fields, rows, existing, { ignoreExisting: replace });
-  let toImport = byUnique.rows;
-  let skipped = byUnique.skipped;
-  if (!replace) {
-    // Appending also skips records already in SeqView (and repeats within this response), so repeated or scheduled runs don't pile up copies.
-    const seen = new Set(existing.map((r) => signature(fields, r)));
-    const before = toImport.length;
-    toImport = toImport.filter((row) => {
-      const sig = signature(fields, row);
-      if (seen.has(sig)) return false;
-      seen.add(sig);
-      return true;
-    });
-    skipped += before - toImport.length;
+  // Replace: wipe once, then insert (no insert-then-delete double write).
+  if (replace) {
+    const removedRaw = await seqViewRepository.deleteAll();
+    const removed =
+      typeof removedRaw === 'number' ? removedRaw : Number(removedRaw?.deletedCount) || 0;
+    const { count } = rows.length
+      ? await importSeqViews(rows, { ignoreExisting: true })
+      : { count: 0 };
+    return { success: true, imported: count, skipped: 0, removed };
   }
 
-  const previousIds = replace ? existing.map((r) => r.id) : [];
-  const { count } = toImport.length ? await importSeqViews(toImport, { ignoreExisting: replace }) : { count: 0 };
-  const removed = previousIds.length ? await seqViewRepository.deleteMany(previousIds) : 0;
-  return { success: true, imported: count, skipped, removed: typeof removed === 'number' ? removed : previousIds.length };
+  // Projected field keys only — enough for unique + signature dedupe.
+  const fieldKeys = (fields || []).map((f) => f.key).filter(Boolean);
+  const existing = await seqViewRepository.listUniqueFieldSlice(fieldKeys);
+  const byUnique = dropUniqueConflicts(fields, rows, existing, { ignoreExisting: false });
+  let toImport = byUnique.rows;
+  let skipped = byUnique.skipped;
+  const seen = new Set(existing.map((r) => signature(fields, r)));
+  const before = toImport.length;
+  toImport = toImport.filter((row) => {
+    const sig = signature(fields, row);
+    if (seen.has(sig)) return false;
+    seen.add(sig);
+    return true;
+  });
+  skipped += before - toImport.length;
+
+  const { count } = toImport.length
+    ? await importSeqViews(toImport, { ignoreExisting: true })
+    : { count: 0 };
+  return { success: true, imported: count, skipped, removed: 0 };
 };
 
 let syncing = false;

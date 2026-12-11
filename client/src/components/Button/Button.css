@@ -46,13 +46,13 @@
 
 .ui-btn:focus-visible,
 .ui-icon-btn:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
 /* Primary */
 .ui-btn--primary {
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
 }
 
@@ -68,8 +68,8 @@
 }
 
 .ui-btn--secondary:hover:not(:disabled) {
-  border-color: var(--primary-color, #5c43fa);
-  color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
 }
 
 [data-theme='dark'] .ui-btn--secondary {

@@ -3,21 +3,26 @@ import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import {
   fetchTableLayout,
-  saveUserTableLayout,
-  clearUserTableLayout,
   saveOrgTableLayoutDefault,
-  isSuperAdminUser,
+  canSaveSharedTableLayout,
 } from '../api/tableLayoutApi';
 
 /**
- * Load / save DynamicTable layout prefs for any portal table.
- * Pass a stable unique `tableId` per table (e.g. exam_management_v1, vendor_master_data_v3).
+ * Per-table layout prefs (Vendor ≠ Consignee ≠ … — each tableId is isolated).
+ * Load = that table's org default. Save = publish for everyone on THIS table only.
  */
 export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const queryClient = useQueryClient();
-  const cachedBundle = tableId ? queryClient.getQueryData(queryKeys.tableLayout(tableId)) : null;
+  const active = Boolean(enabled && tableId);
+  const tableIdKey = active ? String(tableId) : '';
+  const cachedBundle = active ? queryClient.getQueryData(queryKeys.tableLayout(tableIdKey)) : null;
   const [bundle, setBundleState] = useState(cachedBundle || null);
-  const [ready, setReady] = useState(!enabled || !tableId || Boolean(cachedBundle));
+  /** Only true after layout for the current tableId has finished loading. */
+  const [ready, setReady] = useState(() => Boolean(active && cachedBundle));
+  const [loadedTableId, setLoadedTableId] = useState(() =>
+    active && cachedBundle ? tableIdKey : null,
+  );
+
   const setBundle = useCallback(
     (next) => {
       if (tableId && next) queryClient.setQueryData(queryKeys.tableLayout(tableId), next);
@@ -26,39 +31,65 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     [queryClient, tableId],
   );
   const [epoch, setEpoch] = useState(0);
-  const canSaveAsDefault = useMemo(() => isSuperAdminUser(), []);
+  const canSaveShared = useMemo(() => canSaveSharedTableLayout(), []);
 
-  const reload = useCallback(async ({ force = true } = {}) => {
-    if (!enabled || !tableId) {
-      setBundle(null);
-      setReady(true);
-      return null;
-    }
-    try {
-      const next = await queryClient.fetchQuery({
-        queryKey: queryKeys.tableLayout(tableId),
-        queryFn: () => fetchTableLayout(tableId),
-        staleTime: force ? 0 : undefined,
-      });
-      setBundle(next);
-      setReady(true);
-      return next;
-    } catch {
-      setBundle({
-        layout: null,
-        source: 'none',
-        hasUserOverride: false,
-        hasOrgDefault: false,
-        orgDefault: null,
-      });
-      setReady(true);
-      return null;
-    }
-  }, [enabled, tableId, queryClient, setBundle]);
+  const reload = useCallback(
+    async ({ force = true } = {}) => {
+      if (!enabled || !tableId) {
+        setBundle(null);
+        setLoadedTableId(null);
+        setReady(false);
+        return null;
+      }
+      try {
+        const next = await queryClient.fetchQuery({
+          queryKey: queryKeys.tableLayout(tableId),
+          queryFn: () => fetchTableLayout(tableId),
+          staleTime: force ? 0 : undefined,
+        });
+        setBundle(next);
+        setLoadedTableId(String(tableId));
+        setReady(true);
+        return next;
+      } catch {
+        const empty = {
+          layout: null,
+          source: 'none',
+          hasUserOverride: false,
+          hasOrgDefault: false,
+          orgDefault: null,
+        };
+        setBundle(empty);
+        setLoadedTableId(String(tableId));
+        setReady(true);
+        return null;
+      }
+    },
+    [enabled, tableId, queryClient, setBundle],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    if (!queryClient.getQueryData(queryKeys.tableLayout(tableId))) setReady(false);
+    if (!active) {
+      setReady(false);
+      setLoadedTableId(null);
+      setBundleState(null);
+      return undefined;
+    }
+
+    const id = String(tableId);
+    const cached = queryClient.getQueryData(queryKeys.tableLayout(id));
+    if (cached) {
+      setBundleState(cached);
+      setLoadedTableId(id);
+      setReady(true);
+      return undefined;
+    }
+
+    // Critical: do not leave ready=true from a previous disabled state (that caused
+    // rows?limit=20 before saved layout pageSize=50 loaded).
+    setReady(false);
+    setLoadedTableId(null);
     (async () => {
       await reload({ force: false });
       if (cancelled) return;
@@ -66,58 +97,75 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [reload, queryClient, tableId]);
+  }, [active, tableId, queryClient, reload]);
 
-  // Called when the user clicks Save on the table's unsaved-changes bar. Errors are rethrown so the bar
-  // can say the save failed (the draft stays in the browser) — they used to be swallowed silently.
+  /** Publish shared layout for everyone (admins). */
   const onLayoutPrefsChange = useCallback(
     async (prefs) => {
-      if (!tableId) return null;
-      const result = await saveUserTableLayout(tableId, prefs);
+      if (!tableId || !canSaveShared) return null;
+      const result = await saveOrgTableLayoutDefault(tableId, prefs);
       setBundle(result);
+      setLoadedTableId(String(tableId));
+      setEpoch((n) => n + 1);
       return result;
     },
-    [tableId, setBundle],
+    [tableId, canSaveShared, setBundle],
   );
 
   const onSaveLayoutAsDefault = useCallback(
     async (prefs) => {
       if (!tableId) return { ok: false, message: 'Missing table id' };
+      if (!canSaveShared) return { ok: false, message: 'Only admins can save the shared layout' };
       try {
         const result = await saveOrgTableLayoutDefault(tableId, prefs);
         setBundle(result);
-        return { ok: true, message: 'Default table layout saved for all users', result };
+        setLoadedTableId(String(tableId));
+        setEpoch((n) => n + 1);
+        return { ok: true, message: 'Table layout saved for all users', result };
       } catch {
-        return { ok: false, message: 'Could not save default table layout' };
+        return { ok: false, message: 'Could not save shared table layout' };
       }
     },
-    [tableId, setBundle],
+    [tableId, canSaveShared, setBundle],
   );
 
-  const onResetLayoutToDefault = useCallback(async () => {
-    if (!tableId) return { ok: false, message: 'Missing table id' };
-    try {
-      const result = await clearUserTableLayout(tableId);
-      setBundle(result);
-      setEpoch((n) => n + 1);
-      return { ok: true, message: 'Reset to default table layout', result };
-    } catch {
-      return { ok: false, message: 'Could not reset table layout' };
-    }
-  }, [tableId, setBundle]);
+  // Sync RQ cache on the same render as a tab switch — don't wait for useEffect
+  // (that one-frame ready=false was the skeleton flash on revisited tabs).
+  const bundleForId =
+    active && loadedTableId === tableIdKey && bundle
+      ? bundle
+      : cachedBundle || (active && loadedTableId === tableIdKey ? bundle : null);
+
+  const layoutPrefs = useMemo(() => {
+    const layout = bundleForId?.layout;
+    const org = bundleForId?.orgDefault;
+    if (!layout && !org) return null;
+    if (!layout) return org;
+    if (!org) return layout;
+    // Prefer layout fields, but keep org pageSize when layout omitted it
+    // (otherwise rows fetch at default 20, then again at layout 50).
+    return {
+      ...org,
+      ...layout,
+      pageSize: layout.pageSize ?? org.pageSize,
+    };
+  }, [bundleForId]);
+
+  const layoutReady = Boolean(active && bundleForId);
 
   return {
     tableId,
-    layoutReady: ready,
-    layoutPrefs: bundle?.layout || null,
-    hasUserLayoutOverride: Boolean(bundle?.hasUserOverride),
-    hasOrgDefault: Boolean(bundle?.hasOrgDefault),
-    layoutSource: bundle?.source || 'none',
+    layoutReady,
+    layoutPrefs,
+    hasUserLayoutOverride: false,
+    hasOrgDefault: Boolean(bundleForId?.hasOrgDefault || bundleForId?.orgDefault),
+    layoutSource: bundleForId?.source || 'none',
     layoutEpoch: epoch,
-    canSaveLayoutAsDefault: canSaveAsDefault,
-    onLayoutPrefsChange,
-    onSaveLayoutAsDefault: canSaveAsDefault ? onSaveLayoutAsDefault : undefined,
-    onResetLayoutToDefault: bundle?.hasUserOverride ? onResetLayoutToDefault : undefined,
+    canSaveLayoutAsDefault: canSaveShared,
+    // Only admins get Save / dirty bar — everyone else just sees the shared layout.
+    onLayoutPrefsChange: canSaveShared ? onLayoutPrefsChange : undefined,
+    onSaveLayoutAsDefault: canSaveShared ? onSaveLayoutAsDefault : undefined,
+    onResetLayoutToDefault: undefined,
     reloadLayout: reload,
   };
 }

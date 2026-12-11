@@ -129,14 +129,6 @@ export const SHARED_CHROME_FEATURES: ViewFeatureItem[] = [
     views: ['table'],
     scope: 'view',
   },
-  {
-    key: 'enableTranspose',
-    label: 'Transpose',
-    subtitle: 'View-only flip: columns become rows (no editing)',
-    section: FEATURE_SECTION_CHROME,
-    views: ['table'],
-    scope: 'view',
-  },
 ];
 
 /** How users act on records in this layout. */
@@ -169,14 +161,6 @@ export const SHARED_INTERACT_FEATURES: ViewFeatureItem[] = [
 
 /** Table-only schema / construction controls (Feature Builder catalog). */
 export const SHARED_STRUCTURE_FEATURES: ViewFeatureItem[] = [
-  {
-    key: 'enableAddColumn',
-    label: 'Add Column',
-    subtitle: 'Dynamic column schema builder',
-    section: FEATURE_SECTION_STRUCTURE,
-    views: ['table'],
-    scope: 'view',
-  },
   {
     key: 'enableAddRow',
     label: 'Add Row',

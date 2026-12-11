@@ -4,7 +4,13 @@ import * as examLinkService from './exam-link.service.js';
 import * as settingsService from '../settings/settings.service.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
-import { dropTableForExam } from '../exam-tables/exam-table.service.js';
+import {
+  bootstrapTableFromServicePresets,
+  dropTableForExam,
+} from '../exam-tables/exam-table.service.js';
+import { invalidateExamTableCache } from '../exam-tables/exam-table.cache.js';
+import { cachedListExams, invalidateExamsListCache } from './exam-list.cache.js';
+import { cachedGetExam, peekExamAccessFromDetailCache } from './exam-detail.cache.js';
 
 const snapshotFields = (fields = []) =>
   (Array.isArray(fields) ? fields : []).map((f, index) => ({
@@ -24,7 +30,7 @@ const loadConfiguredFields = async () => {
   }
 };
 
-export const listExams = async () => {
+const loadListExamsFromDb = async () => {
   const fields = await loadConfiguredFields();
   if (fields.length) {
     await examRepository.syncFieldColumns(fields);
@@ -39,13 +45,29 @@ export const listExams = async () => {
   return examLinkService.withLinkedIds(exams);
 };
 
-export const getExam = async (id) => {
-  const fields = await loadConfiguredFields();
-  const exam = await examRepository.findById(id, fields);
+/** Switch exam + Exams page — Redis/L1 cached; ACL applied in the controller. */
+export const listExams = async () => cachedListExams(loadListExamsFromDb);
+
+/** Single exam — Redis for Today / Upcoming / Last 7; ACL in the controller. */
+export const getExam = async (id) =>
+  cachedGetExam(id, async () => {
+    const fields = await loadConfiguredFields();
+    const exam = await examRepository.findById(id, fields);
+    if (!exam) {
+      throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
+    }
+    return examLinkService.withLinkedIds(exam);
+  });
+
+/** Fast ACL-only exam load for table routes (no labels / links / settings). */
+export const getExamForAccess = async (id) => {
+  const fromCache = await peekExamAccessFromDetailCache(id);
+  if (fromCache) return fromCache;
+  const exam = await examRepository.findAccessRow(id);
   if (!exam) {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
-  return examLinkService.withLinkedIds(exam);
+  return exam;
 };
 
 export const createExam = async ({ values, fields, id }, userId) => {
@@ -68,8 +90,13 @@ export const createExam = async ({ values, fields, id }, userId) => {
     createdBy: userId || null,
   });
 
-  // The exam's center list is not created here. An admin loads it from the Center list page,
-  // either from the exam's service preset or one they choose, or starts blank.
+  // Apply every matching service+tab preset so Center list / Calling / etc. open ready.
+  try {
+    await bootstrapTableFromServicePresets(exam.id, exam.values?.service, userId);
+  } catch {
+    // Best-effort — tabs can still load a preset manually if bootstrap fails.
+  }
+  await invalidateExamsListCache();
   return exam;
 };
 
@@ -84,6 +111,9 @@ export const updateExam = async (id, { values, fields }, userId) => {
   if (!updated) {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
+  // Schedule dates may change Today/Last-7 cache eligibility.
+  await invalidateExamTableCache(id);
+  await invalidateExamsListCache();
   return updated;
 };
 
@@ -93,40 +123,65 @@ export const deleteExam = async (id) => {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
   await dropTableForExam(id);
+  await invalidateExamsListCache();
   return { success: true, id };
 };
 
 /**
  * Bulk import exams into the database.
  * - Rows with `id` → upsert
- * - Rows without `id` → create (CSV import)
+ * - Rows without `id` → create (CSV import, batched flush)
  */
 export const importExams = async (exams = [], userId) => {
   const configured = await loadConfiguredFields();
   const list = Array.isArray(exams) ? exams : [];
+  const toCreate = [];
   let imported = 0;
+
   for (const row of list) {
     const fieldDefs =
       Array.isArray(row.fields) && row.fields.length ? row.fields : configured;
     const values = row.values && typeof row.values === 'object' ? row.values : {};
+    const fields = snapshotFields(fieldDefs);
     if (row?.id) {
       await examRepository.upsert({
         id: String(row.id),
         values,
-        fields: snapshotFields(fieldDefs),
+        fields,
         createdBy: userId || null,
       });
+      imported += 1;
     } else {
-      const examId = `exam_${Date.now()}_${randomUUID().slice(0, 8)}`;
-      await examRepository.create({
-        id: examId,
+      toCreate.push({
+        id: `exam_${Date.now()}_${randomUUID().slice(0, 8)}`,
         values,
-        fields: snapshotFields(fieldDefs),
+        fields,
         createdBy: userId || null,
       });
     }
-    imported += 1;
   }
+
+  const CHUNK = 100;
+  const createdIds = [];
+  for (let i = 0; i < toCreate.length; i += CHUNK) {
+    const slice = toCreate.slice(i, i + CHUNK);
+    // Unique ids within the chunk (Date.now can collide in a tight loop).
+    slice.forEach((item, idx) => {
+      item.id = `exam_${Date.now()}_${randomUUID().slice(0, 8)}_${i + idx}`;
+    });
+    imported += await examRepository.createMany(slice, configured);
+    createdIds.push(...slice);
+  }
+
+  for (const item of createdIds) {
+    try {
+      await bootstrapTableFromServicePresets(item.id, item.values?.service, userId);
+    } catch {
+      // Best-effort per row — import still succeeds.
+    }
+  }
+
+  if (imported) await invalidateExamsListCache();
   return { imported, total: list.length };
 };
 

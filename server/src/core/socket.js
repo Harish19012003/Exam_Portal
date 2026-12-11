@@ -1,13 +1,26 @@
 import { Server } from 'socket.io';
 import { verifyAccessToken } from './jwt.js';
 import { logger } from './logger.js';
-import { SOCKET_EVENTS } from '@exam-view/shared';
 
 let io;
 
+const parseCookieHeader = (header = '') => {
+  const out = {};
+  String(header)
+    .split(';')
+    .forEach((part) => {
+      const idx = part.indexOf('=');
+      if (idx === -1) return;
+      const key = part.slice(0, idx).trim();
+      const value = part.slice(idx + 1).trim();
+      if (key) out[key] = decodeURIComponent(value);
+    });
+  return out;
+};
+
 /**
  * Initializes the Socket.IO server.
- * @param {import('http').Server} httpServer 
+ * @param {import('http').Server} httpServer
  */
 export const initializeSocket = (httpServer, clientUrl) => {
   io = new Server(httpServer, {
@@ -17,10 +30,11 @@ export const initializeSocket = (httpServer, clientUrl) => {
     },
   });
 
-  // Socket authentication middleware
+  // Prefer HTTP-only cookie; allow legacy handshake.auth.token during transition.
   io.use((socket, next) => {
     try {
-      const token = socket.handshake.auth?.token;
+      const cookies = parseCookieHeader(socket.handshake.headers?.cookie);
+      const token = cookies.accessToken || socket.handshake.auth?.token;
       if (!token) {
         return next(new Error('Authentication error: Token not provided'));
       }
@@ -35,10 +49,7 @@ export const initializeSocket = (httpServer, clientUrl) => {
   io.on('connection', (socket) => {
     logger.info(`[socket] User connected: ${socket.user.id} (Socket ID: ${socket.id})`);
 
-    // Join user-specific room for direct notifications
     socket.join(`user:${socket.user.id}`);
-
-    // Join role-specific room (e.g., to broadcast to all admins)
     socket.join(`role:${socket.user.role}`);
 
     socket.on('disconnect', () => {

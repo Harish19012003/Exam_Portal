@@ -1,5 +1,5 @@
 import {
-  defaultValueForType,
+  resolveFieldDefault,
   buildSameAsFlags,
   DATE_LINK_TYPES,
   validatePhoneFieldValue,
@@ -28,8 +28,15 @@ export const snapshotFeatureStores = () => ({
 export const restoreFeatureStores = (snap) => {
   if (!snap) return;
   replaceSharedViewFeatures(snap.shared);
-  replaceSummaryChipsState(snap.chips);
-  replaceQuickFiltersState(snap.quick);
+  // Restore portal config, but keep the user's last show/hide preference.
+  replaceSummaryChipsState({
+    ...snap.chips,
+    visible: getSummaryChipsState().visible,
+  });
+  replaceQuickFiltersState({
+    ...snap.quick,
+    visible: getQuickFiltersState().visible,
+  });
 };
 
 /** Feature Builder draft -> features we persist (rows/columns are managed elsewhere). */
@@ -37,7 +44,6 @@ export const normalizeFeaturesDraft = (features) => ({
   ...DEFAULT_EXAM_TABLE_FEATURES,
   ...features,
   enableAddColumn: false,
-  enableAddRow: false,
   enableSubRows: false,
   quickFilterFieldKeys: Array.isArray(features.quickFilterFieldKeys)
     ? features.quickFilterFieldKeys
@@ -59,14 +65,17 @@ export const hydrateFeatureStores = (features = {}) => {
   replaceSummaryChipsState({
     enabled: Boolean(features.enableSummaryChips),
     chips: Array.isArray(features.summaryChips) ? features.summaryChips : [],
-    visible: true,
+    // Keep last show/hide preference (persisted in the chips store).
+    visible: getSummaryChipsState().visible,
   });
   replaceQuickFiltersState({
     enabled: Boolean(features.enableQuickFilters),
     fieldKeys: Array.isArray(features.quickFilterFieldKeys)
       ? features.quickFilterFieldKeys
       : [],
-    visible: true,
+    // Keep last show/hide preference (persisted in the quick-filters store).
+    visible: getQuickFiltersState().visible,
+    // Never carry filter values from another sidebar page.
     values: {},
   });
 };
@@ -88,7 +97,7 @@ export const applySameAsDefaults = (fields, values, flags) => {
 export const buildEmptyForm = (fields = []) => {
   const values = {};
   fields.forEach((f) => {
-    values[f.key] = defaultValueForType(f.dataType, f.autoFill, f.allowMultiple);
+    values[f.key] = resolveFieldDefault(f);
   });
   return applySameAsDefaults(fields, values, buildSameAsFlags(fields));
 };
@@ -111,14 +120,14 @@ export const mergeDraftIntoForm = (fields, draft) => {
   fields.forEach((f) => {
     const isAuto = f.autoFill && f.autoFill !== 'none';
     if (isAuto) {
-      values[f.key] = defaultValueForType(f.dataType, f.autoFill, f.allowMultiple);
+      values[f.key] = resolveFieldDefault(f);
       return;
     }
     if (draft?.values && Object.prototype.hasOwnProperty.call(draft.values, f.key)) {
       values[f.key] = draft.values[f.key];
       return;
     }
-    values[f.key] = defaultValueForType(f.dataType, f.autoFill, f.allowMultiple);
+    values[f.key] = resolveFieldDefault(f);
   });
 
   return {

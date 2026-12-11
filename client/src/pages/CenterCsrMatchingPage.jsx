@@ -16,6 +16,7 @@ import {
   useCenterCsrMatchingConfig,
   useCenterCsrMatchingList,
 } from '../hooks/useCenterCsrMatchingQuery';
+import { useDevicesConfig } from '../hooks/useDevicesQuery';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
 import { TABLE_IDS } from '../constants/tableIds';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
@@ -110,6 +111,24 @@ export const CenterCsrMatchingPage = () => {
     queryFn: listDevicePresets,
     enabled: canConfigure,
   });
+  const paramConfigQuery = useDevicesConfig();
+  const fieldImportSources = useMemo(() => {
+    const sources = [];
+    const paramFields = Array.isArray(paramConfigQuery.data?.fields) ? paramConfigQuery.data.fields : [];
+    if (paramFields.length) {
+      sources.push({
+        id: 'live:param',
+        name: 'Param (live)',
+        view: 'devices',
+        fields: paramFields,
+        fieldCount: paramFields.length,
+      });
+    }
+    for (const p of presetsQuery.data || []) {
+      sources.push(p);
+    }
+    return sources;
+  }, [paramConfigQuery.data?.fields, presetsQuery.data]);
   const viewPresets = useMemo(
     () => presetsForDeviceView(presetsQuery.data || [], PRESET_VIEW),
     [presetsQuery.data],
@@ -476,12 +495,15 @@ export const CenterCsrMatchingPage = () => {
       byHeader.set(String(f.label).toLowerCase(), f.key);
     });
 
+    const lookupKeys = new Set(
+      (customFields || []).filter((f) => f?.dataType === 'lookup' && f.key).map((f) => f.key),
+    );
     const importRows = (Array.isArray(csvRows) ? csvRows : [])
       .map((row) => {
         const v = {};
         Object.entries(row || {}).forEach(([header, raw]) => {
           const key = byHeader.get(String(header).trim().toLowerCase());
-          if (key) v[key] = raw;
+          if (key && !lookupKeys.has(key)) v[key] = raw;
         });
         return v;
       })
@@ -509,6 +531,13 @@ export const CenterCsrMatchingPage = () => {
         },
         deleteMany: async (ids) => {
           await apiClient.post('/center-csr-matching/delete', { ids });
+        },
+        deleteAll: async () => {
+          const res = await apiClient.post('/center-csr-matching/delete', {
+            all: true,
+            examId: bioExamId,
+          });
+          return res?.data?.data?.deleted ?? res?.data?.deleted ?? importExistingRows.length;
         },
       });
       setErrorMsg('');
@@ -567,7 +596,6 @@ export const CenterCsrMatchingPage = () => {
     <PageShell fill className="tables-page--dynamic">
       <PageHeading
         title={VIEW.title}
-        subtitle={VIEW.subtitle}
         actions={
           canConfigure || canApiFetch ? (
             <>
@@ -690,7 +718,6 @@ export const CenterCsrMatchingPage = () => {
             importDefaultMatchKey={importDefaultMatchKey}
             importExistingRows={importExistingRows}
             importAllowReplaceAll
-            showAddRow={false}
             permissions={tablePerms}
             isDarkMode={isDarkMode}
             usePortalFeatures
@@ -723,6 +750,9 @@ export const CenterCsrMatchingPage = () => {
         title="Center-CSR-Matching fields"
         reservedKeys={CENTER_CSR_RESERVED_KEYS}
         allowUnique
+        currentView={PRESET_VIEW}
+        presetSources={fieldImportSources}
+        sourcesEmptyHint="No Param fields yet. Open Device Master → Param, add columns there, then import them here."
         deleteConfirm={(f) =>
           FIXED_KEY_SET.has(f.key)
             ? `"${f.label}" is hardcoded and cannot be deleted.`
@@ -733,6 +763,14 @@ export const CenterCsrMatchingPage = () => {
           labelPlaceholder: 'e.g. CSR Name',
           keyPlaceholder: 'csr_name',
         }}
+        onLoadPreset={
+          canConfigure && matchedPreset
+            ? pageExtras.length > 0
+              ? handleReloadFromPreset
+              : handleLoadPreset
+            : null
+        }
+        loadPresetBusy={presetBusy}
       />
     </PageShell>
   );

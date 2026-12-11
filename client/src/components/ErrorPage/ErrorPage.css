@@ -21,7 +21,7 @@
 
 /* Accent per kind: update = brand, crash = rose, 404 = amber-slate, no access = slate */
 .app-error-card {
-  --ea: var(--primary-color, #5c43fa);
+  --ea: var(--primary-color, #5f6af7);
   --ea-rgb: 92, 67, 250;
   --ea-text: #4a35d4;
   width: 100%;

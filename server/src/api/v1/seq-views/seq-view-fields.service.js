@@ -5,7 +5,10 @@ import { effectiveType } from '../exam-tables/exam-table.repository.js';
 import { decodeCellValue, encodeCellValue } from '../exams/exam.repository.js';
 import { seqViewRepository } from './seq-view.repository.js';
 import { assertCanBecomeUnique } from '../shared/unique-fields.js';
+import { mergeLiveSequenceNext, syncSequenceCounters } from '../shared/sequence-fields.js';
 import * as repo from './seq-view-fields.repository.js';
+
+const SEQUENCE_SCOPE = 'seq_views';
 
 const MAX_FEATURES_BYTES = 200000;
 
@@ -15,7 +18,7 @@ const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALI
 export const getCustomFields = async () => repo.listFields();
 
 export const getConfig = async () => ({
-  fields: await repo.listFields(),
+  fields: await mergeLiveSequenceNext(SEQUENCE_SCOPE, await repo.listFields()),
   features: await repo.getFeatures(),
 });
 
@@ -29,7 +32,7 @@ export const saveConfig = async (body = {}, userId) => {
 
     const newlyUnique = fields.filter((f) => f.unique === true && !current.some((c) => c.key === f.key && c.unique === true));
     if (newlyUnique.length) {
-      const rows = await seqViewRepository.findAll();
+      const rows = await seqViewRepository.listUniqueFieldSlice(newlyUnique.map((f) => f.key));
       newlyUnique.forEach((f) => assertCanBecomeUnique(f, rows));
     }
 
@@ -44,6 +47,7 @@ export const saveConfig = async (body = {}, userId) => {
     }
     try {
       await repo.applyFields(fields);
+      await syncSequenceCounters(SEQUENCE_SCOPE, fields);
     } catch (error) {
       throw validationError(`Could not update SeqView fields: ${error.message}`);
     }

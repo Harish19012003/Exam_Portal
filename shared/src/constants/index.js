@@ -6,3 +6,5 @@ export * from './errorCodes.js';
 export * from './socketEvents.js';
 export * from './examViews.js';
 export * from './deviceMasterViews.js';
+export * from './deviceEnrollmentSources.js';
+export * from './deviceBulkFetch.js';

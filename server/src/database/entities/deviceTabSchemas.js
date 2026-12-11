@@ -1,10 +1,13 @@
 import { EntitySchema } from '@mikro-orm/mongodb';
-import { DEVICE_TAB_COLLECTIONS } from '@exam-view/shared';
+import { DEVICE_TAB_COLLECTIONS, DEVICE_ENROLLMENT_SOURCE_COLLECTIONS } from '@exam-view/shared';
 
 /**
  * Build MikroORM schemas for Device Master bio tabs:
  *   device_<name>       — flat rows (exam_id + custom field keys)
  *   device_<name>_meta  — singleton field layout / features
+ *
+ * Enrollment tabs share two source collections (device_transactions,
+ * device_biometric_enrollments); those are registered once by collection name.
  */
 const toPascal = (collection) =>
   String(collection || '')
@@ -71,22 +74,50 @@ const makeMetaSchema = ({ collection }) => {
   };
 };
 
-const built = DEVICE_TAB_COLLECTIONS.flatMap((view) => {
+/** Dedupe by Mongo collection so shared enrollment sources register once. */
+const collectionDefs = (() => {
+  const map = new Map();
+  for (const view of DEVICE_TAB_COLLECTIONS) {
+    const collection = String(view.collection || '').trim();
+    if (!collection || map.has(collection)) continue;
+    map.set(collection, { collection, examScoped: view.examScoped === true, tab: view.key });
+  }
+  for (const source of DEVICE_ENROLLMENT_SOURCE_COLLECTIONS) {
+    const collection = String(source.collection || '').trim();
+    if (!collection || map.has(collection)) continue;
+    map.set(collection, {
+      collection,
+      examScoped: source.examScoped === true,
+      tab: `source:${source.key}`,
+    });
+  }
+  return [...map.values()];
+})();
+
+const built = collectionDefs.flatMap((def) => {
   const row = makeRowSchema({
-    collection: view.collection,
-    examScoped: view.examScoped === true,
+    collection: def.collection,
+    examScoped: def.examScoped === true,
   });
-  const meta = makeMetaSchema({ collection: view.collection });
+  const meta = makeMetaSchema({ collection: def.collection });
   return [
-    { tab: view.key, kind: 'row', ...row },
-    { tab: view.key, kind: 'meta', ...meta },
+    { tab: def.tab, collection: def.collection, kind: 'row', ...row },
+    { tab: def.tab, collection: def.collection, kind: 'meta', ...meta },
   ];
 });
 
 export const deviceTabEntitySchemas = built.map((b) => b.schema);
 
+/** Legacy: first tab that owned each collection (still useful for non-shared tabs). */
 export const deviceTabEntityByTab = built.reduce((acc, item) => {
   if (!acc[item.tab]) acc[item.tab] = {};
   acc[item.tab][item.kind] = item.entityClass;
+  return acc;
+}, {});
+
+/** Prefer this for storage lookups — keyed by Mongo collection name. */
+export const deviceTabEntityByCollection = built.reduce((acc, item) => {
+  if (!acc[item.collection]) acc[item.collection] = {};
+  acc[item.collection][item.kind] = item.entityClass;
   return acc;
 }, {});

@@ -1,4 +1,5 @@
-export { FeedbackProvider, useFeedback } from './FeedbackProvider';
+export { FeedbackProvider } from './FeedbackProvider';
+export { useFeedback } from './feedbackContext';
 export { useConfirm } from './useConfirm';
 export type { ConfirmOptions } from './useConfirm';
 export { FEEDBACK_COMPONENTS, FEEDBACK_COMPONENT_COUNT, getAllComponentNames, getComponentsByCategory } from './registry';

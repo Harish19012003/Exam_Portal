@@ -16,6 +16,110 @@
 .exam-explore-page.exams-page--table > .page-heading {
   margin: 0;
   flex-shrink: 0;
+  padding-inline: 2px;
+  box-sizing: border-box;
+}
+
+/* Mobile: denser toolbar — back + section on one row, compact actions, less chrome. */
+@media (max-width: 768px) {
+  .exam-explore-page {
+    gap: 6px;
+  }
+
+  .exam-explore-page.exams-page--table {
+    gap: 6px;
+  }
+
+  .exam-explore-page > .page-heading {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding-block: 8px;
+    padding-inline: 4px;
+    box-sizing: border-box;
+  }
+
+  .exam-explore-page .page-title-block {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .exam-explore-page .page-title {
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .exam-explore-page .exam-explore-back {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    border-radius: 8px;
+    position: relative;
+  }
+
+  .exam-explore-page .exam-explore-back::after {
+    content: '';
+    position: absolute;
+    inset: -4px; /* 36 + 8 = 44px tap target */
+  }
+
+  .exam-explore-page .page-heading-actions {
+    width: auto;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    justify-content: flex-end;
+  }
+
+  .exam-explore-page .page-heading-actions .ui-icon-btn {
+    --ui-btn-height: 36px;
+    border-radius: 8px;
+    position: relative;
+  }
+
+  .exam-explore-page .page-heading-actions .ui-icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  .exam-explore-page .exam-explore-focus-date {
+    min-height: 36px;
+    max-width: min(100%, 140px);
+  }
+
+  .exam-explore-page .exam-explore-focus-date .exams-search-select-trigger {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 480px) {
+  .exam-explore-page > .page-heading {
+    gap: 4px;
+    padding-block: 6px;
+  }
+
+  .exam-explore-page .page-title-block {
+    gap: 4px;
+  }
+
+  .exam-explore-page .page-title {
+    font-size: 0.875rem;
+  }
+
+  .exam-explore-page .page-heading-actions {
+    gap: 3px;
+  }
+
+  .exam-explore-page .page-heading-actions .ui-icon-btn {
+    --ui-btn-height: 34px;
+  }
 }
 
 .exam-explore-header {
@@ -535,8 +639,6 @@
   border-style: dashed;
   border-color: var(--border-color, #d1d5db);
   color: var(--text-secondary, #6b7280);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
 }
 
 .exam-shift-vis-chip.is-hidden:hover {

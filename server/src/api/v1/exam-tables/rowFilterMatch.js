@@ -9,6 +9,9 @@
 
 const SAFE_VALUE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 
+/** Must match client `FILTER_BLANK_VALUE` in DynamicData/filterOptions.ts */
+const FILTER_BLANK_VALUE = '__dt_blank__';
+
 const asSearchText = (raw) => {
   if (raw == null) return '';
   if (Array.isArray(raw)) return raw.map((v) => String(v ?? '')).join(' ');
@@ -17,6 +20,15 @@ const asSearchText = (raw) => {
 };
 
 const escapeRegex = (raw) => String(raw ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const isFilterBlankValue = (value) => String(value ?? '') === FILTER_BLANK_VALUE;
+
+const isCellBlank = (raw) => {
+  if (raw == null) return true;
+  if (typeof raw === 'string' && !String(raw).trim()) return true;
+  if (Array.isArray(raw) && raw.length === 0) return true;
+  return false;
+};
 
 export const matchFilter = (rawValue, filter) => {
   if (!filter || typeof filter !== 'object') return true;
@@ -36,13 +48,17 @@ export const matchFilter = (rawValue, filter) => {
     case 'startsWith':
       return strVal.startsWith(String(filter.value ?? '').toLowerCase());
     case 'in': {
-      const wanted = (Array.isArray(filter.value) ? filter.value : [])
-        .map((s) => String(s).toLowerCase());
+      const wanted = (Array.isArray(filter.value) ? filter.value : []).map((s) => String(s));
       if (!wanted.length) return true;
+      const includesBlank = wanted.some((s) => isFilterBlankValue(s));
+      const nonBlank = wanted
+        .filter((s) => !isFilterBlankValue(s))
+        .map((s) => s.toLowerCase());
+      if (isCellBlank(rawValue)) return includesBlank;
       if (Array.isArray(rawValue)) {
-        return rawValue.some((v) => wanted.includes(String(v ?? '').toLowerCase()));
+        return rawValue.some((v) => nonBlank.includes(String(v ?? '').toLowerCase()));
       }
-      return wanted.includes(strVal);
+      return nonBlank.includes(strVal);
     }
     case 'between': {
       const n = Number(rawValue);
@@ -90,16 +106,26 @@ const filterToMongoClause = (path, filter) => {
     case 'startsWith':
       return { [path]: { $regex: `^${escapeRegex(filter.value ?? '')}`, $options: 'i' } };
     case 'in': {
-      const wanted = (Array.isArray(filter.value) ? filter.value : [])
-        .map((s) => String(s))
-        .filter((s) => s !== '');
-      if (!wanted.length) return {};
-      // Regex on a scalar or array field: any element matching counts (same as JS).
-      return {
-        $or: wanted.map((w) => ({
+      const wanted = (Array.isArray(filter.value) ? filter.value : []).map((s) => String(s));
+      const includesBlank = wanted.some((s) => isFilterBlankValue(s));
+      const nonBlank = wanted.filter((s) => s && !isFilterBlankValue(s));
+      const clauses = [];
+      if (includesBlank) {
+        clauses.push(
+          { [path]: { $exists: false } },
+          { [path]: null },
+          { [path]: '' },
+          { [path]: [] },
+        );
+      }
+      nonBlank.forEach((w) => {
+        // Regex on a scalar or array field: any element matching counts (same as JS).
+        clauses.push({
           [path]: { $regex: `^${escapeRegex(w)}$`, $options: 'i' },
-        })),
-      };
+        });
+      });
+      if (!clauses.length) return {};
+      return { $or: clauses };
     }
     case 'between': {
       const range = {};
@@ -122,9 +148,19 @@ const filterToMongoClause = (path, filter) => {
   }
 };
 
+/** Field keys safe to use in `values.<key>` Mongo filters / search $or. */
+export const safeSearchKeysFromFields = (fields) =>
+  (Array.isArray(fields) ? fields : [])
+    .map((f) => String(f?.key || ''))
+    .filter((k) => SAFE_VALUE_KEY.test(k));
+
 /**
  * Translate search/filters into a Mongo match on `values.*`.
- * Returns `null` when the query cannot be expressed safely (caller falls back to in-memory).
+ * Returns `null` only when free-text search is active but no safe search keys exist
+ * (caller should avoid unbounded in-memory scans for paginated lists).
+ *
+ * Unsafe filter keys are skipped (not a full-query abort) so one bad key cannot force
+ * a full-exam hydration.
  *
  * @param {{ search?: string, filters?: Record<string, unknown>, searchKeys?: string[] }} query
  * @returns {Record<string, unknown> | null}
@@ -134,9 +170,9 @@ export const buildValuesMongoMatch = (query = {}) => {
   const and = [];
 
   for (const [key, filter] of Object.entries(filters)) {
-    if (!SAFE_VALUE_KEY.test(key)) return null;
+    if (!SAFE_VALUE_KEY.test(key)) continue;
     const clause = filterToMongoClause(`values.${key}`, filter);
-    if (clause == null) return null;
+    if (!clause || typeof clause !== 'object') continue;
     if (Object.keys(clause).length) and.push(clause);
   }
 

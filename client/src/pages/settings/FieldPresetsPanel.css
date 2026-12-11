@@ -31,7 +31,7 @@
   min-width: 0;
 }
 
-.fpp-fields-card > div {
+.fpp-fields-card>div {
   min-width: 0;
   flex: 1 1 180px;
 }
@@ -91,7 +91,7 @@
 }
 
 .fpp-meta .config-form-group select:focus {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.12);
 }
 
@@ -104,7 +104,8 @@
 .fpp-grid {
   list-style: none;
   margin: 0;
-  padding: clamp(10px, 1.6vw, 16px); /* room for the hover outline inside the clipped panel */
+  padding: clamp(10px, 1.6vw, 16px);
+  /* room for the hover outline inside the clipped panel */
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: clamp(10px, 1.6vw, 16px);
@@ -120,7 +121,7 @@
   border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 14px;
   background: var(--bg-card, #fff);
-  --fpp-accent: var(--primary-color, #5c43fa);
+  --fpp-accent: var(--primary-color, #5f6af7);
   --fpp-accent-soft: var(--primary-light, rgba(92, 67, 250, 0.1));
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -132,8 +133,13 @@
   box-shadow: inset 0 3px 0 var(--fpp-accent);
 }
 
-.fpp-card--list .fpp-chip { border-radius: 6px; }
-.fpp-card--list:hover { box-shadow: inset 0 3px 0 var(--fpp-accent), 0 6px 18px rgba(13, 148, 136, 0.12); }
+.fpp-card--list .fpp-chip {
+  border-radius: 6px;
+}
+
+.fpp-card--list:hover {
+  box-shadow: inset 0 3px 0 var(--fpp-accent), 0 6px 18px rgba(13, 148, 136, 0.12);
+}
 
 .fpp-card:hover {
   border-color: var(--fpp-accent);
@@ -200,7 +206,13 @@
   padding-top: 1px;
 }
 
-.fpp-card-meta { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.fpp-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
 .fpp-meta-badge {
   max-width: 100%;
   padding: 2px 8px;
@@ -215,6 +227,7 @@
   white-space: nowrap;
   box-sizing: border-box;
 }
+
 .fpp-meta-badge--accent {
   border-color: transparent;
   background: var(--fpp-accent-soft);
@@ -228,17 +241,31 @@
   margin: 14px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--border-color, #e5e7eb);
-  border-left: 3px solid var(--primary-color, #5c43fa);
+  border-left: 3px solid var(--primary-color, #5f6af7);
   border-radius: 10px;
   background: var(--bg-card, #fff);
   color: var(--text-secondary, #6b7280);
   font-size: 13px;
   line-height: 1.45;
 }
-.fpp-notice svg { flex-shrink: 0; margin-top: 2px; color: var(--primary-color, #5c43fa); }
-.fpp-notice strong { color: var(--text-primary); font-weight: 600; }
 
-.fpp-card-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.fpp-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--primary-color, #5f6af7);
+}
+
+.fpp-notice strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.fpp-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
 
 .fpp-chip {
   /* Keep at most ~2 chips per row so long labels (time ranges) don't stack as full-width rows. */
@@ -272,7 +299,11 @@
   border-top: 1px solid var(--border-color, #e5e7eb);
 }
 
-.fpp-count { font-size: 12px; font-weight: 600; color: var(--text-secondary, #6b7280); }
+.fpp-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+}
 
 .fpp-edit-link {
   min-height: 28px;
@@ -285,11 +316,18 @@
   cursor: pointer;
 }
 
-.fpp-edit-link:hover { text-decoration: underline; }
+.fpp-edit-link:hover {
+  text-decoration: underline;
+}
 
 /* Tighter action buttons on desktop; mobile keeps 44px touch targets below */
 @media (min-width: 769px) {
-  .fpp-card-actions { gap: 0; margin: -2px -6px 0 0; padding-top: 0; }
+  .fpp-card-actions {
+    gap: 0;
+    margin: -2px -6px 0 0;
+    padding-top: 0;
+  }
+
   .fpp-card-actions .config-icon-btn {
     width: 28px;
     height: 28px;
@@ -299,21 +337,61 @@
 }
 
 @media (max-width: 768px) {
+
   .fpp-card-actions .config-icon-btn,
-  .fpp-edit-link { min-width: 44px; min-height: 44px; }
+  .fpp-edit-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 /* Compact variant: denser grid, but titles still wrap so names stay readable */
-.fpp-grid--compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
-.fpp-grid--compact .fpp-card { gap: 10px; padding: 10px 12px 12px 14px; border-radius: 12px; }
-.fpp-grid--compact .fpp-card-icon { width: 32px; height: 32px; border-radius: 8px; }
-.fpp-grid--compact .fpp-card-icon svg { width: 15px; height: 15px; }
-.fpp-grid--compact .fpp-card-title { font-size: 0.9375rem; }
-.fpp-grid--compact .fpp-card-head { align-items: flex-start; }
-.fpp-grid--compact .fpp-card-titles { padding-top: 5px; }
-.fpp-grid--compact .fpp-card-icon { margin-top: 0; }
-.fpp-grid--compact .fpp-chip { padding: 2px 7px; font-size: 11.5px; }
-.fpp-grid--compact .fpp-card-chips { gap: 4px; }
+.fpp-grid--compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.fpp-grid--compact .fpp-card {
+  gap: 10px;
+  padding: 10px 12px 12px 14px;
+  border-radius: 12px;
+}
+
+.fpp-grid--compact .fpp-card-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.fpp-grid--compact .fpp-card-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.fpp-grid--compact .fpp-card-title {
+  font-size: 0.9375rem;
+}
+
+.fpp-grid--compact .fpp-card-head {
+  align-items: flex-start;
+}
+
+.fpp-grid--compact .fpp-card-titles {
+  padding-top: 5px;
+}
+
+.fpp-grid--compact .fpp-card-icon {
+  margin-top: 0;
+}
+
+.fpp-grid--compact .fpp-chip {
+  padding: 2px 7px;
+  font-size: 11.5px;
+}
+
+.fpp-grid--compact .fpp-card-chips {
+  gap: 4px;
+}
 
 /* Cards sit directly on the page: drop the outer panel box and its clipping */
 .config-section-panel:has(.fpp-grid) {
@@ -321,7 +399,10 @@
   border: 0;
   overflow: visible;
 }
-.config-section-panel:has(.fpp-grid) .fpp-grid { padding: 4px 0 0; }
+
+.config-section-panel:has(.fpp-grid) .fpp-grid {
+  padding: 4px 0 0;
+}
 
 /* Presets keep purple pills; lists use squared chips via .fpp-card--list */
 
@@ -334,6 +415,7 @@
   margin-bottom: 12px;
   min-width: 0;
 }
+
 .fpp-search {
   position: relative;
   display: flex;
@@ -350,7 +432,12 @@
   background: var(--bg-card, #fff);
   color: var(--text-secondary, #6b7280);
 }
-.fpp-search:focus-within { border-color: var(--primary-color, #5c43fa); box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.12); }
+
+.fpp-search:focus-within {
+  border-color: var(--primary-color, #5f6af7);
+  box-shadow: 0 0 0 2px rgba(92, 67, 250, 0.12);
+}
+
 .fpp-search input {
   flex: 1;
   min-width: 0;
@@ -361,6 +448,7 @@
   font: inherit;
   font-size: 13px;
 }
+
 .fpp-search-clear {
   display: inline-flex;
   align-items: center;
@@ -373,7 +461,11 @@
   color: inherit;
   cursor: pointer;
 }
-.fpp-search-clear:hover { background: var(--bg-secondary, #f3f4f6); }
+
+.fpp-search-clear:hover {
+  background: var(--bg-secondary, #f3f4f6);
+}
+
 .fpp-filters .fpp-filter-select {
   flex: 0 1 auto;
   width: auto;
@@ -381,34 +473,66 @@
   max-width: 100%;
   margin: 0;
 }
+
 .fpp-filters .fpp-filter-select .exams-search-select-trigger {
   min-height: 36px;
   border-radius: 10px;
   background: var(--bg-card, #fff);
 }
-.fpp-filter-count { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-secondary, #6b7280); white-space: nowrap; }
+
+.fpp-filter-count {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  white-space: nowrap;
+}
+
 .fpp-filter-clear {
   min-height: 32px;
   padding: 0 10px;
   border: 0;
   background: transparent;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
-.fpp-filter-clear:hover { text-decoration: underline; }
-.fpp-no-match { text-align: center; padding: 28px 0; }
+
+.fpp-filter-clear:hover {
+  text-decoration: underline;
+}
+
+.fpp-no-match {
+  text-align: center;
+  padding: 28px 0;
+}
 
 @media (max-width: 768px) {
-  .fpp-search { flex: 1 1 100%; max-width: none; height: 44px; }
-  .fpp-filters .fpp-filter-select { flex: 1 1 140px; }
-  .fpp-filters .fpp-filter-select .exams-search-select-trigger { min-height: 44px; }
-  .fpp-filter-clear { min-height: 44px; }
+  .fpp-search {
+    flex: 1 1 100%;
+    max-width: none;
+    height: 44px;
+  }
+
+  .fpp-filters .fpp-filter-select {
+    flex: 1 1 140px;
+  }
+
+  .fpp-filters .fpp-filter-select .exams-search-select-trigger {
+    min-height: 44px;
+  }
+
+  .fpp-filter-clear {
+    min-height: 44px;
+  }
 }
 
 [data-theme='dark'] .fpp-search,
-[data-theme='dark'] .fpp-filters .fpp-filter-select .exams-search-select-trigger { background-color: rgba(255, 255, 255, 0.04); border-color: var(--border-color, #1f2937); }
+[data-theme='dark'] .fpp-filters .fpp-filter-select .exams-search-select-trigger {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-color, #1f2937);
+}
 
 .fpp-calling-features {
   display: flex;
@@ -479,7 +603,7 @@
   min-width: 0;
 }
 
-.fpp-label-row > label {
+.fpp-label-row>label {
   margin-bottom: 0;
 }
 
@@ -497,6 +621,7 @@
 }
 
 @media (max-width: 768px) {
+
   /* Keep a 44px touch target without enlarging the visible icon. */
   .fpp-info .page-info-btn {
     width: 44px;
@@ -548,8 +673,8 @@
 }
 
 .fpe-back:hover:not(:disabled) {
-  border-color: var(--primary-color, #5c43fa);
-  color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
 }
 
 .fpe-back:hover:not(:disabled) svg {
@@ -561,7 +686,7 @@
 }
 
 .fpe-back:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
@@ -691,7 +816,7 @@
 }
 
 /* The details pane sits beside the rail, so drop the divider used in the stacked layout. */
-.fpe .efb-detail > .fpe-meta {
+.fpe .efb-detail>.fpe-meta {
   border-bottom: 0;
   max-width: 980px;
 }
@@ -726,12 +851,12 @@
 }
 
 .fpe-crumb:hover:not(:disabled) {
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   background: rgba(92, 67, 250, 0.06);
 }
 
 .fpe-crumb:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 1px;
 }
 
@@ -760,8 +885,15 @@
 }
 
 @keyframes fpeDirtyPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -797,7 +929,7 @@
 .fpe-tag.is-service {
   background: rgba(92, 67, 250, 0.08);
   border-color: rgba(92, 67, 250, 0.2);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 .fpe-tag.is-missing {
@@ -823,42 +955,64 @@
   flex-shrink: 0;
 }
 
-/* Icon-only Back button in the Settings title row. */
+/* Icon-only Back button in the Settings title row — fits --page-heading-min-h. */
 .fpe-back--icon {
-  width: 38px;
-  height: 38px;
-  min-height: 38px;
+  width: calc(var(--page-heading-min-h, 2.75rem) - 12px);
+  height: calc(var(--page-heading-min-h, 2.75rem) - 12px);
+  min-height: calc(var(--page-heading-min-h, 2.75rem) - 12px);
   padding: 0;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-card, #ffffff);
 }
 
-/* Inline header: lives in the Settings title row, right of "Config" (wide screens only). */
-.fpe-head--inline {
-  flex: 1 1 auto;
-  flex-wrap: nowrap;
+/* Inline editor title: title left · meta right (space-between), one heading height. */
+.fpe-inline-title {
+  display: flex;
   align-items: center;
-  padding: 0 0 0 14px;
-  margin-left: 2px;
-  border-bottom: 0;
-  border-left: 1px solid var(--border-color, #e5e7eb);
-  gap: 16px;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  height: var(--page-heading-min-h, 2.75rem);
+  max-height: var(--page-heading-min-h, 2.75rem);
+  box-sizing: border-box;
+}
+
+.fpe-inline-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.fpe-inline-title .page-title {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
 }
 
-.fpe-head--inline .fpe-titles {
+.fpe-inline-meta {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: min(52%, 36rem);
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-secondary, #6b7280);
+  text-align: right;
+  align-self: center;
+}
+
+.fpe-head .fpe-inline-title {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.fpe-head--inline .fpe-title {
-  font-size: clamp(1rem, 0.9rem + 0.35vw, 1.2rem);
-  line-height: 1.25;
-}
-
-[data-theme='dark'] .fpe-head--inline {
-  border-left-color: var(--border-color, #1f2937);
 }
 
 [data-theme='dark'] .fpe-tag {
@@ -873,12 +1027,21 @@
   color: #b4a8ff;
 }
 
-/* Laptops: drop the breadcrumb's "Field presets" (Back is right there). */
-@media (max-width: 1280px) {
-  .fpe-head--inline .fpe-crumb,
-  .fpe-head--inline .fpe-crumb-sep {
-    display: none;
-  }
+/* Keep "Field presets >" visible next to Config. */
+.settings-toolbar-tabs .fpe-crumb {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin-left: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.settings-toolbar-tabs .fpe-crumb-sep {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.55;
+  margin: 0 2px;
 }
 
 @media (max-width: 768px) {
@@ -935,47 +1098,64 @@
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
+  width: auto;
 }
 
 .fpe-switch-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: auto;
   max-width: 100%;
-  min-height: 38px;
-  margin-left: -10px;
-  padding: 2px 8px 2px 10px;
+  min-width: 0;
+  height: calc(var(--page-heading-min-h, 2.75rem) - 12px);
+  min-height: calc(var(--page-heading-min-h, 2.75rem) - 12px);
+  max-height: var(--page-heading-min-h, 2.75rem);
+  margin: 0;
+  padding: 0 12px 0 14px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  box-sizing: border-box;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .fpe-switch-name {
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: min(46vw, 520px);
+  /* Prefer full preset name; only ellipsis after a generous width. */
+  max-width: min(48vw, 28rem);
 }
 
 .fpe-switch-chevron {
   flex-shrink: 0;
+  width: 16px;
+  height: 16px;
   color: var(--text-secondary, #6b7280);
-  transition: transform 0.2s ease, color 0.15s ease;
+  opacity: 0.85;
+  transition: transform 0.2s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .fpe-switch-trigger:hover:not(:disabled),
 .fpe-switch-trigger.open {
-  background: rgba(92, 67, 250, 0.06);
-  border-color: rgba(92, 67, 250, 0.16);
+  background: var(--bg-hover, #f3f4f6);
+  border-color: var(--border-color, #e5e7eb);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .fpe-switch-trigger:hover:not(:disabled) .fpe-switch-chevron,
 .fpe-switch-trigger.open .fpe-switch-chevron {
-  color: var(--primary-color, #5c43fa);
+  color: var(--text-primary, #030712);
+  opacity: 1;
 }
 
 .fpe-switch-trigger.open .fpe-switch-chevron {
@@ -983,7 +1163,7 @@
 }
 
 .fpe-switch-trigger:focus-visible {
-  outline: 2px solid var(--primary-color, #5c43fa);
+  outline: 2px solid var(--primary-color, #5f6af7);
   outline-offset: 2px;
 }
 
@@ -992,8 +1172,8 @@
   opacity: 0.7;
 }
 
-/* Menu opens under the title; keep normal heading typography out of it. */
-.fpe-preset-switcher .exam-switcher-menu {
+/* Menu is portaled to body — keep normal heading typography out of it. */
+.fpe-preset-switcher-menu {
   font-size: 13px;
   font-weight: 400;
   letter-spacing: normal;
@@ -1026,7 +1206,9 @@
 }
 
 /* The heading clips overflow for long names — let the menu escape it. */
-.fpe-crumbs .fpe-title:has(.fpe-preset-switcher) {
+.fpe-crumbs .fpe-title:has(.fpe-preset-switcher),
+.page-title:has(.fpe-preset-switcher),
+.fpe-inline-title .page-title:has(.fpe-preset-switcher) {
   overflow: visible;
   flex: 0 1 auto;
   min-width: 0;
@@ -1034,8 +1216,9 @@
 
 [data-theme='dark'] .fpe-switch-trigger:hover:not(:disabled),
 [data-theme='dark'] .fpe-switch-trigger.open {
-  background: rgba(139, 122, 255, 0.12);
-  border-color: rgba(139, 122, 255, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-color, #1f2937);
+  box-shadow: none;
 }
 
 [data-theme='dark'] .fpe-switch-new {
@@ -1046,10 +1229,9 @@
 @media (max-width: 768px) {
   .fpe-switch-trigger {
     min-height: 44px;
-  }
-
-  .fpe-switch-name {
-    max-width: 62vw;
+    height: 44px;
+    max-height: none;
+    padding: 0 14px 0 16px;
+    gap: 10px;
   }
 }
-

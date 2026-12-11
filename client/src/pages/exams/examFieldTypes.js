@@ -7,6 +7,7 @@ import {
 export const EXAM_FIELD_TYPES = [
   { value: 'text', label: 'Text' },
   { value: 'code', label: 'Code' },
+  { value: 'sequence', label: 'Sequence' },
   { value: 'mono', label: 'Mono' },
   { value: 'email', label: 'Email' },
   { value: 'phone', label: 'Phone' },
@@ -16,6 +17,11 @@ export const EXAM_FIELD_TYPES = [
   { value: 'datetime', label: 'Date & time' },
   { value: 'time', label: 'Time' },
   { value: 'dropdown', label: 'Dropdown' },
+  /**
+   * Pick a row from another table (Vendors, Consignees, …) and optionally
+   * auto-fill related fields from that same row. Not a plain Dropdown.
+   */
+  { value: 'smartPick', label: 'Smart pick' },
   /** Same options UI as Dropdown, but the cell stores several values. */
   { value: 'multiselect', label: 'Multiselect dropdown' },
   { value: 'status', label: 'Status' },
@@ -36,6 +42,8 @@ export const EXAM_FIELD_TYPES = [
   { value: 'summary', label: 'Summary' },
   { value: 'linked', label: 'Linked value' },
   { value: 'fromExam', label: 'From exam' },
+  /** Live value from another Device Master tab (Center-CSR business-key join). */
+  { value: 'lookup', label: 'Lookup' },
 ];
 
 export const AUTO_FILL_OPTIONS = [
@@ -130,17 +138,59 @@ export const validatePhoneFieldValue = (field, value) => {
   return '';
 };
 
-export const OPTIONS_FIELD_TYPES = new Set(['dropdown', 'multiselect', 'status', 'tags']);
+export const OPTIONS_FIELD_TYPES = new Set(['dropdown', 'smartPick', 'multiselect', 'status', 'tags']);
+/** Manual / config / user-tag choice fields (Smart pick is table-only — not in this set). */
 export const CHOICE_FIELD_TYPES = new Set(['dropdown', 'multiselect', 'status']);
 export const BOOLEAN_FIELD_TYPES = new Set(['boolean', 'checkbox', 'dot']);
 export const DATE_LINK_TYPES = new Set(['date', 'datetime']);
+
+/** Smart pick, or a legacy Dropdown that already reads from a table column. */
+export const isSmartPickField = (field) =>
+  field?.dataType === 'smartPick' ||
+  (field?.dataType === 'dropdown' && field?.optionsSource === 'table' && Boolean(field?.tableSource?.table));
+
+/** Type shown in the field editor for this field (upgrades legacy table Dropdown → Smart pick). */
+export const editorDataTypeForField = (field) =>
+  (isSmartPickField(field) ? 'smartPick' : field?.dataType) || 'text';
 
 export const FIELDS_STORAGE_KEY = 'exam_form_fields_v2';
 
 export { loadConfigDropdownLists, getConfigListOptions };
 
 /** Field types that can be marked Unique (matches the server). */
-export const UNIQUE_FIELD_TYPES = new Set(['text', 'code', 'mono', 'email', 'phone', 'number', 'currency', 'link']);
+export const UNIQUE_FIELD_TYPES = new Set([
+  'text',
+  'code',
+  'mono',
+  'email',
+  'phone',
+  'number',
+  'currency',
+  'link',
+  'sequence',
+]);
+
+/** Defaults for a Sequence field (e.g. CC1001). */
+export const emptySequenceConfig = () => ({
+  prefix: 'CC',
+  startAt: 1001,
+  padLength: 4,
+  next: 1001,
+});
+
+export const normalizeSequenceConfig = (raw = {}) => {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const hasPrefix = Object.prototype.hasOwnProperty.call(src, 'prefix');
+  const prefix = String(hasPrefix ? src.prefix ?? '' : 'CC').slice(0, 32);
+  let startAt = Math.floor(Number(src.startAt));
+  if (!Number.isFinite(startAt) || startAt < 0) startAt = 1001;
+  let padLength = Math.floor(Number(src.padLength));
+  if (!Number.isFinite(padLength) || padLength < 1) padLength = 4;
+  padLength = Math.min(12, padLength);
+  let next = Math.floor(Number(src.next));
+  if (!Number.isFinite(next) || next < 0) next = startAt;
+  return { prefix, startAt, padLength, next };
+};
 
 export const slugifyKey = (label) =>
   String(label || '')
@@ -261,6 +311,7 @@ export const resolveAutoFillValue = (autoFill) => {
 /** Effective type for rendering (Dropdown + multi → multiselect) */
 export const getEffectiveDataType = (field) => {
   if (!field) return 'text';
+  if (field.dataType === 'smartPick') return 'dropdown';
   if (
     (field.dataType === 'dropdown' || field.dataType === 'status') &&
     field.allowMultiple
@@ -293,6 +344,33 @@ export const defaultValueForType = (dataType, autoFill = 'none', allowMultiple =
   return '';
 };
 
+/**
+ * Create-form starting value for a field.
+ * Prefers auto-fill, then configured `defaultValue`, then type empty.
+ */
+export const resolveFieldDefault = (field) => {
+  if (!field) return '';
+  const auto = resolveAutoFillValue(field.autoFill);
+  if (auto !== null) return auto;
+
+  const multi =
+    Boolean(field.allowMultiple) ||
+    field.dataType === 'multiselect' ||
+    field.dataType === 'tags';
+  const raw = field.defaultValue;
+  if (raw !== undefined && raw !== null && !(Array.isArray(raw) && !raw.length)) {
+    if (multi) {
+      if (Array.isArray(raw)) return raw.map(String).filter((s) => s.trim() !== '');
+      const one = String(raw).trim();
+      return one ? [one] : [];
+    }
+    if (Array.isArray(raw)) return String(raw[0] ?? '').trim();
+    return String(raw).trim();
+  }
+
+  return defaultValueForType(field.dataType, field.autoFill, field.allowMultiple);
+};
+
 export const loadExamFields = () => {
   try {
     const raw = localStorage.getItem(FIELDS_STORAGE_KEY);
@@ -319,6 +397,8 @@ export const emptyFieldForm = () => ({
   keyTouched: false,
   dataType: 'text',
   required: false,
+  /** When true, filters use a checkbox list of values present in the table (any field type). */
+  filterAsList: false,
   optionsText: '',
   formula: '',
   autoFill: 'none',
@@ -334,12 +414,20 @@ export const emptyFieldForm = () => ({
   linkedColumn: '',
   /** Parent exam.values key to mirror on every center row (dataType fromExam). */
   examFieldKey: '',
+  /** Center-CSR Lookup: Device Master tab + column (+ match overrides). */
+  lookupFromView: '',
+  lookupFromColumn: '',
+  lookupFromMatch: null,
   /** Date chips on Exam management: 'start' | 'end' | '' (user-mapped, not inferred). */
   scheduleRole: '',
   allowMultiple: false,
   sameAsFieldKey: '',
   sameAsDefaultOn: true,
+  /** Prefill on create form (choice fields). Empty = no default. */
+  defaultValue: '',
   phoneValidation: emptyPhoneValidation(),
+  /** Sequence field: prefix + padded counter (CC1001). */
+  sequence: emptySequenceConfig(),
 });
 
 /** Date fields that can be used as a “same as” source (excludes current field) */

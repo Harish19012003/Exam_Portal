@@ -22,11 +22,12 @@ const handle = (fn, status = 200) => async (req, res, next) => {
   }
 };
 
-/** Explore data is only reachable through an exam the user can see. */
+/** Explore data is only reachable through an exam the user can see. Returns access exam for cache gate reuse. */
 const assertExamVisible = async (req) => {
   assertTable(req, 'exams', 'view');
-  const exam = await examService.getExam(req.params.examId);
+  const exam = await examService.getExamForAccess(req.params.examId);
   assertRowVisible(req, 'exams', { ...(exam.values || {}), __id: exam.id });
+  return exam;
 };
 
 const ruleValues = (req, row) => ({ ...(row?.values || {}), __id: row?.id, __exam_id: req.params.examId });
@@ -39,8 +40,8 @@ const viewOf = (req, bodyFirst = false) => {
 };
 
 export const getTable = handle(async (req) => {
-  await assertExamVisible(req);
-  return service.getTable(req.params.examId, viewOf(req));
+  const exam = await assertExamVisible(req);
+  return service.getTable(req.params.examId, viewOf(req), { examValues: exam.values });
 });
 
 export const createTable = handle(async (req) => {
@@ -58,63 +59,76 @@ export const saveConfig = handle(async (req) => {
   return service.saveConfig(req.params.examId, { ...req.body, view: viewOf(req, true) });
 });
 
-export const listRows = handle(async (req) => {
-  await assertExamVisible(req);
-  assertTable(req, TABLE, 'view');
-  const allFields = await service.listAllFields(req.params.examId).catch(() => []);
-  const page = req.query?.page;
-  const limit = req.query?.limit;
-  const all =
-    req.query?.all === true ||
-    req.query?.all === 1 ||
-    req.query?.all === '1' ||
-    String(req.query?.all || '').toLowerCase() === 'true';
-  const search = typeof req.query?.search === 'string' ? req.query.search : '';
-  const searchKeysRaw = req.query?.searchKeys;
-  const searchKeys = Array.isArray(searchKeysRaw)
-    ? searchKeysRaw.map(String)
-    : typeof searchKeysRaw === 'string' && searchKeysRaw
-      ? String(searchKeysRaw)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : undefined;
-  let filters;
-  const filtersRaw = req.query?.filters;
-  if (typeof filtersRaw === 'string' && filtersRaw.trim()) {
-    try {
-      const parsed = JSON.parse(filtersRaw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) filters = parsed;
-    } catch {
-      filters = undefined;
+export const listRows = async (req, res, next) => {
+  try {
+    const exam = await assertExamVisible(req);
+    assertTable(req, TABLE, 'view');
+    // Slim keep-keys change with Unique-import features; never reuse a stale 304 body.
+    res.set('Cache-Control', 'no-store');
+    const page = req.query?.page;
+    const limit = req.query?.limit;
+    const all =
+      req.query?.all === true ||
+      req.query?.all === 1 ||
+      req.query?.all === '1' ||
+      String(req.query?.all || '').toLowerCase() === 'true';
+    const search = typeof req.query?.search === 'string' ? req.query.search : '';
+    const searchKeysRaw = req.query?.searchKeys;
+    const searchKeys = Array.isArray(searchKeysRaw)
+      ? searchKeysRaw.map(String)
+      : typeof searchKeysRaw === 'string' && searchKeysRaw
+        ? String(searchKeysRaw)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined;
+    let filters;
+    const filtersRaw = req.query?.filters;
+    if (typeof filtersRaw === 'string' && filtersRaw.trim()) {
+      try {
+        const parsed = JSON.parse(filtersRaw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) filters = parsed;
+      } catch {
+        filters = undefined;
+      }
+    } else if (filtersRaw && typeof filtersRaw === 'object' && !Array.isArray(filtersRaw)) {
+      filters = filtersRaw;
     }
-  } else if (filtersRaw && typeof filtersRaw === 'object' && !Array.isArray(filtersRaw)) {
-    filters = filtersRaw;
+    // `all` is for Unique import rollups that must see every center (not capped at page size 500).
+    // `view` scopes Exam Day rows vs shared center rows.
+    const includeHidden =
+      req.query?.includeHidden === true ||
+      req.query?.includeHidden === 1 ||
+      req.query?.includeHidden === '1' ||
+      String(req.query?.includeHidden || '').toLowerCase() === 'true';
+    const slimForView =
+      typeof req.query?.slimForView === 'string' ? String(req.query.slimForView).trim() : '';
+    const focusDateId =
+      typeof req.query?.focusDateId === 'string' ? String(req.query.focusDateId).trim() : '';
+    const result = await service.listRows(req.params.examId, {
+      page,
+      limit,
+      search,
+      searchKeys,
+      filters,
+      view: viewOf(req),
+      examValues: exam.values,
+      ...(all ? { all: true } : {}),
+      ...(includeHidden ? { includeHidden: true } : {}),
+      ...(slimForView ? { slimForView } : {}),
+      ...(focusDateId ? { focusDateId } : {}),
+    });
+    const { fields: allFields = [], ...pageResult } = result || {};
+    const rows = (pageResult.rows || [])
+      .filter((row) => rowVisible(req, TABLE, ruleValues(req, row), allFields))
+      .map((row) => forClient(req, row));
+    // When searching, total is already the match count. Otherwise keep DB total for pagination.
+    // Do not leak internal `fields` used only for ACL.
+    return successResponse(res, { ...pageResult, rows });
+  } catch (error) {
+    next(error);
   }
-  // `all` is for Unique import rollups that must see every center (not capped at page size 500).
-  // `view` scopes Exam Day rows vs shared center rows.
-  const includeHidden =
-    req.query?.includeHidden === true ||
-    req.query?.includeHidden === 1 ||
-    req.query?.includeHidden === '1' ||
-    String(req.query?.includeHidden || '').toLowerCase() === 'true';
-  const result = await service.listRows(req.params.examId, {
-    page,
-    limit,
-    search,
-    searchKeys,
-    filters,
-    view: viewOf(req),
-    ...(all ? { all: true } : {}),
-    ...(includeHidden ? { includeHidden: true } : {}),
-  });
-  const fields = allFields || [];
-  const rows = (result.rows || [])
-    .filter((row) => rowVisible(req, TABLE, ruleValues(req, row), fields))
-    .map((row) => forClient(req, row));
-  // When searching, total is already the match count. Otherwise keep DB total for pagination.
-  return { ...result, rows };
-});
+};
 
 export const createRow = handle(async (req) => {
   await assertExamVisible(req);
@@ -208,6 +222,60 @@ export const bulkPatchRows = handle(async (req) => {
   const view = viewOf(req, true);
   const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
   return service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
+});
+
+/** Slim match-key index for CSV Update / Upsert (id + one column only). */
+export const listMatchKeyIndex = handle(async (req) => {
+  await assertExamVisible(req);
+  assertTable(req, TABLE, 'view');
+  const key = String(req.query?.key || req.query?.matchKey || '').trim();
+  if (!key) return { key: '', rows: [] };
+  const rows = await service.listMatchKeyIndex(req.params.examId, key, viewOf(req));
+  return { key, rows };
+});
+
+/** Distinct value counts for set-filter dropdowns (DB facets, not the current page). */
+export const listRowFacets = handle(async (req) => {
+  await assertExamVisible(req);
+  assertTable(req, TABLE, 'view');
+  const keysRaw = req.query?.keys;
+  const keys = Array.isArray(keysRaw)
+    ? keysRaw.map(String)
+    : typeof keysRaw === 'string' && keysRaw
+      ? String(keysRaw)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+  const search = typeof req.query?.search === 'string' ? req.query.search : '';
+  const searchKeysRaw = req.query?.searchKeys;
+  const searchKeys = Array.isArray(searchKeysRaw)
+    ? searchKeysRaw.map(String)
+    : typeof searchKeysRaw === 'string' && searchKeysRaw
+      ? String(searchKeysRaw)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+  let filters;
+  const filtersRaw = req.query?.filters;
+  if (typeof filtersRaw === 'string' && filtersRaw.trim()) {
+    try {
+      const parsed = JSON.parse(filtersRaw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) filters = parsed;
+    } catch {
+      filters = undefined;
+    }
+  } else if (filtersRaw && typeof filtersRaw === 'object' && !Array.isArray(filtersRaw)) {
+    filters = filtersRaw;
+  }
+  return service.listRowFacets(req.params.examId, {
+    keys,
+    search,
+    searchKeys,
+    filters,
+    view: viewOf(req),
+  });
 });
 
 export const deleteRows = handle(async (req) => {

@@ -24,6 +24,8 @@ import {
   GraduationCap,
   Database,
   DatabaseZap,
+  Package,
+  PackageOpen,
   ShieldCheck,
   TableProperties,
   Table2,
@@ -39,12 +41,18 @@ import {
   Sun,
   Moon,
   CircleHelp,
+  BookOpen,
   Bug,
   Settings,
   Settings2,
   Zap,
   MapPin,
+  Map,
+  MapPinned,
+  BookUser,
   ClipboardList,
+  Minus,
+  Plus,
   CalendarClock,
   PhoneCall,
   UsersRound,
@@ -53,7 +61,8 @@ import {
 import { ExamSwitcher } from './ExamSwitcher';
 import { HelpModal } from '../components/HelpModal/HelpModal';
 import { FeedbackModal } from '../components/Feedback/FeedbackModal';
-import { optimizedLogoUrl } from '../utils/brandingImage';
+import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
+import { useLocalBranding } from '../hooks/useLocalBranding';
 import {
   DEFAULT_DEVICE_MASTER_VIEW,
   DEVICE_MASTER_VIEWS,
@@ -65,14 +74,23 @@ import './ExamSidebar.css';
 /** Shown under "Exams" while an exam is open. */
 const EXAM_SUB_ITEMS = [
   { tab: 'center-list', label: 'Center list', icon: MapPin },
+  { tab: 'bio-address', label: 'Bio Address', icon: BookUser },
   { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound },
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
   { tab: 'exam-day', label: 'Exam Day', icon: CalendarClock },
+  { tab: 'map-view', label: 'Map view', icon: Map },
 ];
+/** Param + Center-CSR stay pinned; remaining tabs sit under collapsible Reports. */
+const DM_PINNED_TABS = ['devices', 'center-csr-matching'];
+const DM_PINNED_VIEWS = DM_PINNED_TABS
+  .map((tab) => DEVICE_MASTER_VIEWS.find((v) => v.tab === tab))
+  .filter(Boolean);
+const DM_REPORT_VIEWS = DEVICE_MASTER_VIEWS.filter((v) => !DM_PINNED_TABS.includes(v.tab));
+const DM_REPORTS_OPEN_KEY = 'xs:dmReportsOpen';
 
 // Top-level pages whose inner tab/section is restored when re-opened from the sidebar.
-const REMEMBERED_PATHS = ['/settings', '/vendors', '/device-master', '/seq-view', '/tables'];
+const REMEMBERED_PATHS = ['/settings', '/vendors', '/consignees', '/device-master', '/seq-view', '/locations', '/tables'];
 const DEFAULT_DEVICE_MASTER_PATH = deviceMasterPath(DEFAULT_DEVICE_MASTER_VIEW);
 
 const NAV_ITEMS = [
@@ -106,11 +124,25 @@ const NAV_ITEMS = [
     activeIcon: DatabaseZap,
   },
   {
+    to: '/consignees',
+    page: 'consignees',
+    label: 'Consignee DB',
+    icon: Package,
+    activeIcon: PackageOpen,
+  },
+  {
     to: '/seq-view',
     page: 'seq_view',
     label: 'SeqView',
     icon: ShieldCheck,
     activeIcon: ShieldCheck,
+  },
+  {
+    to: '/locations',
+    page: 'locations',
+    label: 'Location DB',
+    icon: MapPinned,
+    activeIcon: MapPinned,
   },
   {
     to: '/tables',
@@ -156,6 +188,35 @@ const DashboardLayoutInner = () => {
   const navItems = accessReady ? NAV_ITEMS.filter((item) => canPage(item.page)) : NAV_ITEMS;
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = () => setMobileOpen(false);
+  // Mobile drawer is always the full labeled menu — never the desktop collapsed rail.
+  const [isMobileViewport, setIsMobileViewport] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  const sidebarExpanded = isExpanded || isMobileViewport;
+  /** Collapsed rail hides labels — expand so Exams / Device Master sub-items are visible. */
+  const expandForSubnav = useCallback(() => {
+    setMobileOpen(false);
+    setIsExpanded((prev) => {
+      if (prev) return prev;
+      if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) {
+        return prev;
+      }
+      try {
+        localStorage.setItem('sidebarExpanded', 'true');
+      } catch {
+        // ignore storage errors
+      }
+      return true;
+    });
+  }, []);
 
   // Remember where the user was inside each page (tabs/sections live in the query string) so the
   // sidebar links return there instead of the first tab. UI preference only (sessionStorage), not data.
@@ -174,6 +235,39 @@ const DashboardLayoutInner = () => {
     });
   }, [location.pathname, location.search]);
   const settingsLink = lastUrls['/settings'] || '/settings';
+
+  /** Device Master → Reports group: remember open/closed; force open when a report tab is active. */
+  const [dmReportsOpen, setDmReportsOpen] = useState(() => {
+    try {
+      const stored = localStorage.getItem(DM_REPORTS_OPEN_KEY);
+      if (stored === null) return true;
+      return stored === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const dmPathNorm = location.pathname.replace(/\/$/, '');
+  const dmOnReportTab = DM_REPORT_VIEWS.some((v) => dmPathNorm === deviceMasterPath(v.tab));
+  useEffect(() => {
+    if (!dmOnReportTab) return;
+    setDmReportsOpen(true);
+    try {
+      localStorage.setItem(DM_REPORTS_OPEN_KEY, 'true');
+    } catch {
+      /* ignore */
+    }
+  }, [dmOnReportTab]);
+  const toggleDmReports = useCallback(() => {
+    setDmReportsOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(DM_REPORTS_OPEN_KEY, String(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
   // Pages with a drill-down (e.g. /exams/:id) set the trailing breadcrumb label here.
   // The label is remembered together with the exam it belongs to, so switching sections of the same
   // exam (which remounts the page) keeps the name on screen instead of flashing "Exam".
@@ -212,6 +306,13 @@ const DashboardLayoutInner = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // The full-screen template windows have their own light/dark switch; keep this state in step with it.
+  useEffect(() => {
+    const onThemeChanged = (e) => setIsDarkMode(e.detail === 'dark');
+    window.addEventListener('theme-changed', onThemeChanged);
+    return () => window.removeEventListener('theme-changed', onThemeChanged);
+  }, []);
+
   // Handle dark mode toggle (data-theme for app CSS + .dark for Tailwind dark: variants)
   useEffect(() => {
     if (isDarkMode) {
@@ -240,6 +341,7 @@ const DashboardLayoutInner = () => {
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
       localStorage.removeItem('sessionActive');
+      localStorage.removeItem('accessCache');
       clearAccessCache();
       navigate('/login');
     }
@@ -270,8 +372,14 @@ const DashboardLayoutInner = () => {
     if (path === '/dashboard/vendors' || path === '/vendors') {
       return { label: 'Vendor Data', icon: DatabaseZap };
     }
+    if (path === '/dashboard/consignees' || path === '/consignees') {
+      return { label: 'Consignee DB', icon: PackageOpen };
+    }
     if (path === '/seq-view') {
       return { label: 'SeqView', icon: ShieldCheck };
+    }
+    if (path === '/locations') {
+      return { label: 'Location DB', icon: MapPinned };
     }
     if (path === '/dashboard/users' || path === '/users') {
       return { label: 'Settings / Users & Roles', icon: Users };
@@ -281,6 +389,9 @@ const DashboardLayoutInner = () => {
     }
     if (path === '/dashboard/profile' || path === '/profile') {
       return { label: 'Profile & Security', icon: UserCheck };
+    }
+    if (path === '/docs') {
+      return { label: 'Documentation', icon: BookOpen };
     }
     if (path === '/settings' || path.startsWith('/settings')) {
       if (location.search.includes('tab=users')) {
@@ -319,6 +430,8 @@ const DashboardLayoutInner = () => {
   // sections are still clickable. Shares the exams-list query key, so no extra request.
   // Platform-wide settings (portal name, maintenance banner). Cached, so no refetch per page.
   const { settings: platform } = usePlatformSettings();
+  const localBranding = useLocalBranding(platform.logo_url, platform.favicon_url);
+  const sidebarLogoSrc = preferBrandingUrl(localBranding.logo, platform.logo_url, optimizedLogoUrl);
   const [helpOpen, setHelpOpen] = useState(false);
   const [reportKind, setReportKind] = useState(null); // 'bug' | 'feature' | null
   // Tab title + favicon come from DocumentBranding (works on login too).
@@ -350,12 +463,12 @@ const DashboardLayoutInner = () => {
       {/* SIDEBAR (LogicPanda design: dark green, hover-expand on desktop, drawer on mobile) */}
       <div className="xs-shell">
       {mobileOpen && <div className="xs-backdrop" onClick={closeMobile} aria-hidden="true" />}
-      <aside className={`xs-sidebar ${isExpanded ? 'expanded' : ''} ${mobileOpen ? 'open' : ''}`}>
+      <aside className={`xs-sidebar ${sidebarExpanded ? 'expanded' : ''} ${mobileOpen ? 'open' : ''}`}>
 
         <div className="xs-logo">
-          <div className={`xs-logo-icon ${platform.logo_url ? 'has-image' : ''}`}>
-            {platform.logo_url ? (
-              <img src={optimizedLogoUrl(platform.logo_url)} alt="" />
+          <div className={`xs-logo-icon ${sidebarLogoSrc ? 'has-image' : ''}`}>
+            {sidebarLogoSrc ? (
+              <img src={sidebarLogoSrc} alt="" />
             ) : (
               <LayoutGrid size={20} strokeWidth={2.5} />
             )}
@@ -376,7 +489,11 @@ const DashboardLayoutInner = () => {
                 <NavLink
                   to={deviceMasterLink}
                   end={item.end}
-                  onClick={closeMobile}
+                  onClick={
+                    item.page === 'exams' || item.page === 'device_master'
+                      ? expandForSubnav
+                      : closeMobile
+                  }
                   className={({ isActive }) =>
                     `xs-nav-item ${isActive || deviceMasterOpen ? 'active' : ''}${
                       item.page === 'exams' && examPageId ? ' xs-parent-open' : ''
@@ -413,10 +530,9 @@ const DashboardLayoutInner = () => {
                 )}
                 {item.page === 'device_master' && (
                   <div className="xs-subnav" role="group" aria-label="Device Master sections">
-                    {DEVICE_MASTER_VIEWS.map((sub) => {
+                    {DM_PINNED_VIEWS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const path = location.pathname.replace(/\/$/, '');
-                      const isActive = path === deviceMasterPath(sub.tab);
+                      const isActive = dmPathNorm === deviceMasterPath(sub.tab);
                       return (
                         <NavLink
                           key={sub.tab}
@@ -430,6 +546,63 @@ const DashboardLayoutInner = () => {
                         </NavLink>
                       );
                     })}
+                    {DM_REPORT_VIEWS.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className={`xs-nav-item xs-subnav-item xs-subnav-group${dmReportsOpen || dmOnReportTab ? ' is-open' : ''}${dmOnReportTab ? ' has-active' : ''}`}
+                          onClick={toggleDmReports}
+                          aria-expanded={dmReportsOpen || dmOnReportTab}
+                          aria-controls="xs-dm-reports"
+                          title={dmReportsOpen || dmOnReportTab ? 'Collapse Reports' : 'Expand Reports'}
+                        >
+                          <ClipboardList className="xs-nav-icon" size={16} strokeWidth={2} />
+                          <span className="xs-label">Reports</span>
+                          {dmReportsOpen || dmOnReportTab ? (
+                            <Minus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Plus
+                              className="xs-subnav-toggle"
+                              size={14}
+                              strokeWidth={2.5}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                        {(dmReportsOpen || dmOnReportTab) && (
+                          <div
+                            id="xs-dm-reports"
+                            className="xs-subnav-nested"
+                            role="group"
+                            aria-label="Device Master reports"
+                          >
+                            {DM_REPORT_VIEWS.map((sub) => {
+                              const SubIcon = sub.icon;
+                              const isActive = dmPathNorm === deviceMasterPath(sub.tab);
+                              return (
+                                <NavLink
+                                  key={sub.tab}
+                                  to={deviceMasterPath(sub.tab)}
+                                  onClick={closeMobile}
+                                  className={() =>
+                                    `xs-nav-item xs-subnav-item xs-subnav-nested-item${isActive ? ' active' : ''}`
+                                  }
+                                  title={sub.label}
+                                >
+                                  <SubIcon className="xs-nav-icon" size={16} strokeWidth={2} />
+                                  <span className="xs-label">{sub.label}</span>
+                                </NavLink>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </React.Fragment>
@@ -441,7 +614,7 @@ const DashboardLayoutInner = () => {
           <div className="xs-footer-actions">
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               onClick={() => {
                 setReportKind('bug');
                 closeMobile();
@@ -454,7 +627,7 @@ const DashboardLayoutInner = () => {
             </button>
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               onClick={() => {
                 setHelpOpen(true);
                 closeMobile();
@@ -465,9 +638,18 @@ const DashboardLayoutInner = () => {
             >
               <CircleHelp size={18} strokeWidth={2} />
             </button>
+            <NavLink
+              to="/docs"
+              onClick={closeMobile}
+              className={({ isActive }) => `xs-icon-btn xs-footer-extra ${isActive ? 'active' : ''}`}
+              title="Documentation"
+              aria-label="Documentation"
+            >
+              <BookOpen size={18} strokeWidth={2} />
+            </NavLink>
             <button
               type="button"
-              className="xs-icon-btn"
+              className="xs-icon-btn xs-footer-extra"
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               onClick={() => setIsDarkMode(!isDarkMode)}
             >
@@ -544,7 +726,7 @@ const DashboardLayoutInner = () => {
               <Menu size={20} />
             </button>
             <nav className="topbar-breadcrumbs" aria-label="Breadcrumb">
-              <Link to="/dashboard" className="topbar-breadcrumb-link" title="Go to Dashboard">
+              <Link to="/dashboard" className="topbar-breadcrumb-link topbar-breadcrumb-root" title="Go to Dashboard">
                 <LayoutDashboard size={15} />
                 <span>Dashboard</span>
               </Link>

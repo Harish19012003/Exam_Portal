@@ -1,8 +1,12 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { DEFAULT_EXAM_VIEW, examViewLabel } from '@exam-view/shared';
 import { Highlight } from '../../layouts/ExamSwitcher';
 import { serviceHue } from '../../utils/serviceTone';
+
+const MENU_WIDTH = 440;
+const MENU_GAP = 8;
 
 /**
  * Preset editor title: shows the full preset name and opens a searchable list of every preset
@@ -21,10 +25,12 @@ export const PresetSwitcher = ({
 }) => {
   const listId = useId();
   const rootRef = useRef(null);
+  const menuRef = useRef(null);
   const searchRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: MENU_WIDTH });
 
   const items = useMemo(
     () =>
@@ -51,6 +57,30 @@ export const PresetSwitcher = ({
     return items.filter((it) => `${it.name} ${it.service} ${it.page}`.toLowerCase().includes(q));
   }, [items, query]);
 
+  const placeMenu = () => {
+    const el = rootRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const width = Math.min(MENU_WIDTH, window.innerWidth - 16);
+    let left = r.left;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - width);
+    if (left < 8) left = 8;
+    setMenuPos({ top: r.bottom + MENU_GAP, left, width });
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    placeMenu();
+    const onReposition = () => placeMenu();
+    window.addEventListener('resize', onReposition);
+    // Capture scroll from any ancestor so the menu stays under the trigger.
+    window.addEventListener('scroll', onReposition, true);
+    return () => {
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, true);
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
     setQuery('');
@@ -58,7 +88,9 @@ export const PresetSwitcher = ({
     setActive(idx >= 0 ? idx : 0);
     const t = window.setTimeout(() => searchRef.current?.focus(), 30);
     const onPointer = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false);
+      const inTrigger = rootRef.current?.contains(e.target);
+      const inMenu = menuRef.current?.contains(e.target);
+      if (!inTrigger && !inMenu) setOpen(false);
     };
     document.addEventListener('mousedown', onPointer);
     return () => {
@@ -99,23 +131,22 @@ export const PresetSwitcher = ({
     }
   };
 
-  return (
-    <div className="exam-switcher fpe-preset-switcher" ref={rootRef} onKeyDown={onKeyDown}>
-      <button
-        type="button"
-        className={`fpe-switch-trigger${open ? ' open' : ''}`}
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        title={`${title} — switch preset`}
-      >
-        <span className="fpe-switch-name">{title}</span>
-        <ChevronDown size={18} className="fpe-switch-chevron" aria-hidden="true" />
-      </button>
-
-      {open && (
-        <div className="exam-switcher-menu" role="presentation">
+  const menu = open
+    ? createPortal(
+        <div
+          ref={menuRef}
+          className="exam-switcher-menu fpe-preset-switcher-menu"
+          role="presentation"
+          style={{
+            position: 'fixed',
+            top: menuPos.top,
+            left: menuPos.left,
+            width: menuPos.width,
+            maxWidth: '92vw',
+            zIndex: 1200,
+          }}
+          onKeyDown={onKeyDown}
+        >
           <div className="exam-switcher-search">
             <Search size={15} aria-hidden="true" />
             <input
@@ -183,7 +214,8 @@ export const PresetSwitcher = ({
                         ) : null}
                       </span>
                       <span className="exam-switcher-item-code fpe-switch-meta">
-                        <Highlight text={it.page} query={query} /> · {it.fields} field{it.fields === 1 ? '' : 's'}
+                        <Highlight text={it.page} query={query} /> · {it.fields} field
+                        {it.fields === 1 ? '' : 's'}
                       </span>
                     </span>
                     <span className="exam-switcher-check" aria-hidden="true">
@@ -198,7 +230,8 @@ export const PresetSwitcher = ({
           {items.length > 0 && (
             <div className="exam-switcher-foot">
               <span>
-                {query ? `${visible.length} of ${items.length}` : items.length} preset{items.length === 1 ? '' : 's'}
+                {query ? `${visible.length} of ${items.length}` : items.length} preset
+                {items.length === 1 ? '' : 's'}
               </span>
               <span className="exam-switcher-keys" aria-hidden="true">
                 <kbd>↑</kbd>
@@ -206,8 +239,26 @@ export const PresetSwitcher = ({
               </span>
             </div>
           )}
-        </div>
-      )}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <div className="exam-switcher fpe-preset-switcher" ref={rootRef} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        className={`fpe-switch-trigger${open ? ' open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={`${title} — switch preset`}
+      >
+        <span className="fpe-switch-name">{title}</span>
+        <ChevronDown size={16} strokeWidth={2.25} className="fpe-switch-chevron" aria-hidden="true" />
+      </button>
+      {menu}
     </div>
   );
 };

@@ -1,8 +1,11 @@
 import { seqViewRepository } from './seq-view.repository.js';
-import { assertUniqueBatch, assertUniqueValues } from '../shared/unique-fields.js';
+import { assertUniqueBatch, assertUniqueValues, uniqueFields } from '../shared/unique-fields.js';
+import { applySequences, isSequenceField, stripSequenceKeys } from '../shared/sequence-fields.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeSeqView, getCustomFields, pickCustomValues } from './seq-view-fields.service.js';
+
+const SEQUENCE_SCOPE = 'seq_views';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 
@@ -17,6 +20,12 @@ const toId = (value) => {
 
 const isBlank = (v) => v === undefined || v === null || v === '';
 
+const uniqueSlice = async (fields) => {
+  const keys = uniqueFields(fields).map((f) => f.key);
+  if (!keys.length) return [];
+  return seqViewRepository.listUniqueFieldSlice(keys);
+};
+
 /** Validate + encode one SeqView's custom values; `partial` skips the required check (updates). */
 const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
   let values;
@@ -26,7 +35,7 @@ const prepare = (fields, input, { partial = false, prefix = '' } = {}) => {
     throw error instanceof AppError ? validationError(`${prefix}${error.message}`) : error;
   }
   if (!partial) {
-    const missing = fields.find((f) => f.required && isBlank(values[f.key]));
+    const missing = fields.find((f) => f.required && !isSequenceField(f) && isBlank(values[f.key]));
     if (missing) throw validationError(`${prefix}${missing.label} is required`);
   }
   return values;
@@ -50,8 +59,9 @@ export async function getSeqViewById(id) {
 export async function createSeqView(input) {
   const fields = await getCustomFields();
   requireFields(fields);
-  const values = prepare(fields, input);
-  assertUniqueValues(fields, values, await seqViewRepository.findAll());
+  let values = prepare(fields, input);
+  values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
+  assertUniqueValues(fields, values, await uniqueSlice(fields));
   const id = await seqViewRepository.create(values);
   return getSeqViewById(id);
 }
@@ -59,8 +69,9 @@ export async function createSeqView(input) {
 export async function updateSeqView(id, input, version) {
   const fields = await getCustomFields();
   const seqViewId = toId(id);
-  const values = prepare(fields, input, { partial: true });
-  assertUniqueValues(fields, values, await seqViewRepository.findAll(), { excludeId: seqViewId });
+  let values = prepare(fields, input, { partial: true });
+  values = stripSequenceKeys(fields, values);
+  assertUniqueValues(fields, values, await uniqueSlice(fields), { excludeId: seqViewId });
   await seqViewRepository.update(seqViewId, values, version);
   return getSeqViewById(seqViewId);
 }
@@ -71,14 +82,29 @@ export async function deleteSeqViews(ids) {
   return { success: true, deleted: await seqViewRepository.deleteMany(list) };
 }
 
+/** Wipe every SeqView row (Bulk Import Replace / API sync replace). */
+export async function deleteAllSeqViews() {
+  const deleted = await seqViewRepository.deleteAll();
+  return {
+    success: true,
+    deleted: typeof deleted === 'number' ? deleted : Number(deleted?.deletedCount) || 0,
+  };
+}
+
 /** Rows are objects keyed by field key. All-or-nothing; errors name the offending row. */
 export async function importSeqViews(rows, { ignoreExisting = false } = {}) {
   const fields = await getCustomFields();
   requireFields(fields);
   if (!Array.isArray(rows) || !rows.length) throw validationError('No rows to import');
 
-  const prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
-  assertUniqueBatch(fields, prepared, await seqViewRepository.findAll(), { ignoreExisting });
+  let prepared = rows.map((row, i) => prepare(fields, row, { prefix: `Row ${i + 1}: ` }));
+  prepared = await applySequences(SEQUENCE_SCOPE, fields, prepared, { allowProvided: true });
+  assertUniqueBatch(
+    fields,
+    prepared,
+    ignoreExisting ? [] : await uniqueSlice(fields),
+    { ignoreExisting },
+  );
   const count = await seqViewRepository.createMany(prepared);
   return { success: true, count };
 }

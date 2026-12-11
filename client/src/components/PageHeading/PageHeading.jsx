@@ -6,7 +6,7 @@ import './PageHeading.css';
  * Title block used by every page: heading, optional subtitle, optional info tooltip,
  * optional leading element (e.g. a back button). Use this alone when the page already
  * has its own toolbar; otherwise use <PageHeading>.
- * Omit `title` to show only leading/actions (e.g. exam sub-pages that use ExamSubNav).
+ * Omit `title` to show only leading/actions.
  */
 export const PageTitle = ({ title, subtitle, info, leading }) => {
   const hasTitle = title != null && title !== '';

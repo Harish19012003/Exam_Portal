@@ -39,6 +39,8 @@ export const ExamCallingRowSchema = new EntitySchema({
     { properties: ['exam_id', 'hidden'] },
     { properties: ['exam_id', 'natural_key'], options: { unique: true } },
     { properties: ['exam_id', 'center_row_id', 'date_id'] },
+    /** Point / bulk lookups by serialized row id within an exam. */
+    { properties: ['exam_id', 'id'] },
     /** Visible Calling list: exam date → Center code → slot/designation. */
     { properties: ['exam_id', 'hidden', 'date_id', 'sort_center_code', 'slot'] },
   ],

@@ -1,0 +1,11 @@
+/* Slot left of the page title (e.g. Field preset editor's Back button). */
+.settings-toolbar-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.settings-toolbar-lead:empty {
+  display: none;
+}

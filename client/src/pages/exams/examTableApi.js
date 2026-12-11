@@ -48,10 +48,23 @@ export const examRowsFiltersSig = (filters) => {
   return JSON.stringify(slim);
 };
 
-/** Paginated exam rows. Exam Day UI loads Center list (`center-list`) then expands live. */
+/**
+ * Paginated exam rows. Exam Day UI loads Center list (`center-list`) then expands live.
+ * Pass `slimForView: 'exam-day'` to return only Exam Day keys (+ `ds_*` / `__exam_day`).
+ */
 export const listExamRows = async (
   examId,
-  { page = 1, limit = 100, search = '', searchKeys, filters, all = false, view = DEFAULT_EXAM_VIEW } = {},
+  {
+    page = 1,
+    limit = 100,
+    search = '',
+    searchKeys,
+    filters,
+    all = false,
+    view = DEFAULT_EXAM_VIEW,
+    slimForView = '',
+    focusDateId = '',
+  } = {},
 ) =>
   unwrap(
     await apiClient.get(`${base(examId)}/rows`, {
@@ -68,6 +81,12 @@ export const listExamRows = async (
           ? { searchKeys: searchKeys.join(',') }
           : {}),
         ...(examRowsFiltersSig(filters) ? { filters: JSON.stringify(filters) } : {}),
+        ...(String(slimForView || '').trim()
+          ? { slimForView: String(slimForView).trim() }
+          : {}),
+        ...(String(focusDateId || '').trim()
+          ? { focusDateId: String(focusDateId).trim() }
+          : {}),
       },
     }),
   );
@@ -75,6 +94,33 @@ export const createExamRow = async (examId, values, view = DEFAULT_EXAM_VIEW) =>
   unwrap(await apiClient.post(`${base(examId)}/rows`, { values, ...withView(view) }));
 export const createExamRowsBulk = async (examId, rows, view = DEFAULT_EXAM_VIEW) =>
   unwrap(await apiClient.post(`${base(examId)}/rows/bulk`, { rows, ...withView(view) }));
+
+/** Slim id + match-key values for CSV Update / Upsert (no full row download). */
+export const listExamRowMatchIndex = async (examId, matchKey, view = DEFAULT_EXAM_VIEW) =>
+  unwrap(
+    await apiClient.get(`${base(examId)}/rows/match-index`, {
+      params: { key: String(matchKey || '').trim(), ...withView(view) },
+    }),
+  );
+
+/** DB facet counts for set-filter columns: `{ facets: { [fieldKey]: { [value]: count } } }`. */
+export const listExamRowFacets = async (
+  examId,
+  { keys = [], search = '', searchKeys, filters, view = DEFAULT_EXAM_VIEW } = {},
+) =>
+  unwrap(
+    await apiClient.get(`${base(examId)}/rows/facets`, {
+      params: {
+        ...withView(view),
+        keys: (Array.isArray(keys) ? keys : []).map(String).filter(Boolean).join(','),
+        ...(String(search || '').trim() ? { search: String(search).trim() } : {}),
+        ...(Array.isArray(searchKeys) && searchKeys.length
+          ? { searchKeys: searchKeys.join(',') }
+          : {}),
+        ...(examRowsFiltersSig(filters) ? { filters: JSON.stringify(filters) } : {}),
+      },
+    }),
+  );
 export const updateExamRow = async (examId, rowId, values, view = DEFAULT_EXAM_VIEW) =>
   unwrap(
     await apiClient.patch(`${base(examId)}/rows/${encodeURIComponent(rowId)}`, {

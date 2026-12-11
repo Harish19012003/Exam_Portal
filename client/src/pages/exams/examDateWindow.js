@@ -61,6 +61,50 @@ const cellDay = (row, key) => {
   return toDayKey(raw);
 };
 
+const normalizeSpan = (start, end) => {
+  let s = start;
+  let e = end;
+  if (!s && !e) return null;
+  if (!s) s = e;
+  if (!e) e = s;
+  if (s > e) {
+    const tmp = s;
+    s = e;
+    e = tmp;
+  }
+  return { start: s, end: e };
+};
+
+/**
+ * Classify one exam into a schedule window for Switch exam / ops lists.
+ * Priority: today → upcoming → last7. Unscheduled / older → null.
+ */
+export const classifyExamScheduleWindow = (values = {}, fields = []) => {
+  const schedule = resolveExamScheduleFields(fields);
+  if (!schedule) return null;
+
+  const span = normalizeSpan(
+    toDayKey(values?.[schedule.startKey]),
+    toDayKey(values?.[schedule.endKey]),
+  );
+  if (!span) return null;
+
+  const today = formatISODate(new Date());
+  const last7Start = addDays(today, -6);
+
+  if (span.start <= today && today <= span.end) return 'today';
+  if (span.start >= today) return 'upcoming';
+  if (span.end >= last7Start && span.end <= today) return 'last7';
+  return null;
+};
+
+/** Section order for Switch exam dropdown. */
+export const EXAM_SWITCHER_WINDOWS = [
+  { id: 'today', label: 'Today' },
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'last7', label: 'Last 7 days' },
+];
+
 /**
  * Filter DynamicTable exam rows by date window.
  * When no schedule roles are set, non-All windows are a no-op (show all).
@@ -76,24 +120,15 @@ export const filterRowsByDateWindow = (rows = [], fields = [], window = 'all') =
   const last7Start = addDays(today, -6);
 
   return (rows || []).filter((row) => {
-    let start = cellDay(row, schedule.startKey);
-    let end = cellDay(row, schedule.endKey);
-    if (!start && !end) return false;
-    if (!start) start = end;
-    if (!end) end = start;
-    // Normalize inverted spans.
-    if (start > end) {
-      const tmp = start;
-      start = end;
-      end = tmp;
-    }
+    const span = normalizeSpan(cellDay(row, schedule.startKey), cellDay(row, schedule.endKey));
+    if (!span) return false;
 
     // Upcoming: based on start date (today or later).
-    if (window === 'upcoming') return start >= today;
+    if (window === 'upcoming') return span.start >= today;
     // Today: schedule span covers today.
-    if (window === 'today') return start <= today && today <= end;
+    if (window === 'today') return span.start <= today && today <= span.end;
     // Last 7 days: based on end date falling in [today−6 … today].
-    if (window === 'last7') return end >= last7Start && end <= today;
+    if (window === 'last7') return span.end >= last7Start && span.end <= today;
     return true;
   });
 };

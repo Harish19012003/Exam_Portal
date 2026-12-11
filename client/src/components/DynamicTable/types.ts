@@ -87,7 +87,14 @@ export interface FieldColumn extends BaseColumn {
   filterable?: boolean;
   sortable?: boolean;
   editable?: boolean;
+  /**
+   * When true, header / quick filters use a multi-select of values present in the
+   * loaded table (+ Blank), regardless of dataType. Cell editor is unchanged.
+   */
+  filterAsList?: boolean;
   options?: string[]; // for dropdown | multiselect | status
+  /** Row counts per set-filter option value (incl. blank sentinel). Display-only. */
+  optionCounts?: Record<string, number>;
   /** Chip colour per value (hex) for tags / multiselect cells. Values without one use the default palette. */
   optionColors?: Record<string, string>;
   selectOptions?: string[]; // Alias for options
@@ -473,22 +480,28 @@ const clampLinePx = (n: unknown, fallback: number) => {
   return Math.min(GRID_LINE_MAX_PX, Math.max(GRID_LINE_MIN_PX, v));
 };
 
-/** Defaults: row lines on (1px), column lines off. */
+/** Defaults: horizontal + vertical lines on (1px) with soft gray strokes. */
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const DEFAULT_GRID_LINE_HORIZONTAL_COLOR = '#D6D6D6';
+export const DEFAULT_GRID_LINE_VERTICAL_COLOR = '#D6D6D6';
 
-const resolveLine = (l: GridLineConfig | undefined, show: boolean): Required<GridLineConfig> => {
+const resolveLine = (
+  l: GridLineConfig | undefined,
+  show: boolean,
+  defaultColor: string,
+): Required<GridLineConfig> => {
   const opacity = Math.round(Number(l?.opacity ?? 100));
   return {
     show: l?.show ?? show,
     width: clampLinePx(l?.width, 1),
-    color: l?.color && HEX_COLOR.test(l.color) ? l.color : '',
+    color: l?.color && HEX_COLOR.test(l.color) ? l.color : defaultColor,
     opacity: Number.isFinite(opacity) ? Math.min(100, Math.max(0, opacity)) : 100,
   };
 };
 
 export const resolveGridLines = (g?: GridLinesConfig): { horizontal: Required<GridLineConfig>; vertical: Required<GridLineConfig> } => ({
-  horizontal: resolveLine(g?.horizontal, true),
-  vertical: resolveLine(g?.vertical, false),
+  horizontal: resolveLine(g?.horizontal, true, DEFAULT_GRID_LINE_HORIZONTAL_COLOR),
+  vertical: resolveLine(g?.vertical, true, DEFAULT_GRID_LINE_VERTICAL_COLOR),
 });
 
 /** Colours for one theme mode. Empty = keep the built-in look. */
@@ -511,8 +524,8 @@ export interface TableColorsConfig {
 }
 
 /** Rows-per-page choices shared by the footer picker and the Feature Builder default. */
-export const PAGE_SIZE_OPTIONS = [10, 15, 25, 50, 100, 200, 500] as const;
-export const DEFAULT_PAGE_SIZE = 15;
+export const PAGE_SIZE_OPTIONS = [10, 15, 20, 25, 50, 100, 200, 500] as const;
+export const DEFAULT_PAGE_SIZE = 20;
 
 export const ROW_HEIGHT_MIN_PX = 28;
 export const ROW_HEIGHT_MAX_PX = 200;
@@ -555,7 +568,6 @@ export interface TableFeaturesConfig {
   enableImport?: boolean;
   enableSavedViews?: boolean;
   enableFullScreen?: boolean;
-  enableTranspose?: boolean;
   enableSettings?: boolean;
   enableBulkActions?: boolean;
   enableColumnPinning?: boolean;
@@ -599,8 +611,8 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   summaryChips?: SummaryChipConfig[];
 } = {
   gridLines: {
-    horizontal: { show: true, width: 1, color: '', opacity: 100 },
-    vertical: { show: false, width: 1, color: '', opacity: 100 },
+    horizontal: { show: true, width: 1, color: '#D6D6D6', opacity: 100 },
+    vertical: { show: true, width: 1, color: '#D6D6D6', opacity: 100 },
   },
   rowHeight: 0,
   defaultPageSize: DEFAULT_PAGE_SIZE,
@@ -620,19 +632,20 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
     showDelete: true,
     showExplore: false,
     showDuplicate: false,
+    showLabel: true,
+    label: 'Actions',
     widthPreset: DEFAULT_ACTIONS_COLUMN_WIDTH_PRESET,
     width: ACTIONS_COLUMN_WIDTH_PRESETS[DEFAULT_ACTIONS_COLUMN_WIDTH_PRESET],
     renderCustomActions: undefined,
   },
-  enableSearch: false,
+  enableSearch: true,
   enableAddRow: true,
-  enableRefresh: false,
-  enableDensity: false,
-  enableExport: false,
+  enableRefresh: true,
+  enableDensity: true,
+  enableExport: true,
   enableImport: true,
   enableSavedViews: true,
-  enableFullScreen: false,
-  enableTranspose: true,
+  enableFullScreen: true,
   enableSettings: true,
   enableBulkActions: true,
   enableColumnPinning: true,
@@ -640,7 +653,7 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   enableColumnFiltering: true,
   enableColumnResizing: true,
   enableColumnReorder: true,
-  enableAddColumn: true,
+  enableAddColumn: false,
   enableCellEditing: true,
   enableContextMenu: true,
   enableFooter: true,
@@ -655,7 +668,18 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
 
 
 /** CSS colour for a grid line: its hex (or the theme default) at the chosen opacity. */
+/** Soft dark-mode stroke — visible without the shiny light-gray glare. */
+export const DEFAULT_GRID_LINE_COLOR_DARK = 'rgba(255, 255, 255, 0.14)';
+
 export const lineColorValue = (line: Required<GridLineConfig>, isDarkMode: boolean): string => {
-  const base = line.color || (isDarkMode ? '#374151' : '#e5e7eb');
+  const raw = String(line.color || '').trim();
+  const isDefaultLight =
+    !raw ||
+    raw.toUpperCase() === DEFAULT_GRID_LINE_HORIZONTAL_COLOR.toUpperCase() ||
+    raw.toUpperCase() === DEFAULT_GRID_LINE_VERTICAL_COLOR.toUpperCase() ||
+    raw.toUpperCase() === '#E5E7EB';
+  const base = isDarkMode && isDefaultLight
+    ? DEFAULT_GRID_LINE_COLOR_DARK
+    : raw || (isDarkMode ? DEFAULT_GRID_LINE_COLOR_DARK : '#e5e7eb');
   return line.opacity >= 100 ? base : `color-mix(in srgb, ${base} ${line.opacity}%, transparent)`;
 };
