@@ -63,6 +63,7 @@ export const listExamRows = async (
     all = false,
     view = DEFAULT_EXAM_VIEW,
     slimForView = '',
+    focusDateId = '',
   } = {},
 ) =>
   unwrap(
@@ -83,6 +84,9 @@ export const listExamRows = async (
         ...(String(slimForView || '').trim()
           ? { slimForView: String(slimForView).trim() }
           : {}),
+        ...(String(focusDateId || '').trim()
+          ? { focusDateId: String(focusDateId).trim() }
+          : {}),
       },
     }),
   );
@@ -96,6 +100,25 @@ export const listExamRowMatchIndex = async (examId, matchKey, view = DEFAULT_EXA
   unwrap(
     await apiClient.get(`${base(examId)}/rows/match-index`, {
       params: { key: String(matchKey || '').trim(), ...withView(view) },
+    }),
+  );
+
+/** DB facet counts for set-filter columns: `{ facets: { [fieldKey]: { [value]: count } } }`. */
+export const listExamRowFacets = async (
+  examId,
+  { keys = [], search = '', searchKeys, filters, view = DEFAULT_EXAM_VIEW } = {},
+) =>
+  unwrap(
+    await apiClient.get(`${base(examId)}/rows/facets`, {
+      params: {
+        ...withView(view),
+        keys: (Array.isArray(keys) ? keys : []).map(String).filter(Boolean).join(','),
+        ...(String(search || '').trim() ? { search: String(search).trim() } : {}),
+        ...(Array.isArray(searchKeys) && searchKeys.length
+          ? { searchKeys: searchKeys.join(',') }
+          : {}),
+        ...(examRowsFiltersSig(filters) ? { filters: JSON.stringify(filters) } : {}),
+      },
     }),
   );
 export const updateExamRow = async (examId, rowId, values, view = DEFAULT_EXAM_VIEW) =>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarDays, Info, Trash2, X } from 'lucide-react';
 import { DynamicMultiDatePicker } from '../../components/DynamicData/fields';
@@ -96,13 +96,46 @@ export const DateShiftsSelectModal = ({
     return map;
   }, [visGroups]);
   const [visTick, setVisTick] = useState(0);
-  /** Fallback when the table API is not mounted yet (preview-only / remount). */
-  const [localHiddenKeys, setLocalHiddenKeys] = useState(() => new Set());
+  const savedHiddenSig = useMemo(
+    () => JSON.stringify([...(template.hiddenColumnKeys || [])].map(String).filter(Boolean).sort()),
+    [template.hiddenColumnKeys],
+  );
+  /** Chip-off keys — start from saved prefs, then merge anything already hidden on the table. */
+  const [localHiddenKeys, setLocalHiddenKeys] = useState(
+    () => new Set((template.hiddenColumnKeys || []).map(String).filter(Boolean)),
+  );
+  const liveHideMergedRef = useRef('');
+  useEffect(() => {
+    setLocalHiddenKeys(new Set(JSON.parse(savedHiddenSig)));
+    liveHideMergedRef.current = '';
+  }, [savedHiddenSig]);
+  useEffect(() => {
+    // Once per open / field set: adopt live table hides so chips match what you already turned off.
+    const mergeKey = `${savedHiddenSig}::${visibilityFields.map((f) => f?.key).filter(Boolean).join(',')}`;
+    if (liveHideMergedRef.current === mergeKey) return;
+    const api = visibilityApiRef?.current;
+    if (!api) return;
+    const live = api.getVisibility?.() || {};
+    const fromLive = visibilityFields
+      .map((f) => f?.key)
+      .filter((key) => key && live[key] === false);
+    liveHideMergedRef.current = mergeKey;
+    if (!fromLive.length) {
+      setVisTick((n) => n + 1);
+      return;
+    }
+    setLocalHiddenKeys((prev) => {
+      const next = new Set(prev);
+      fromLive.forEach((k) => next.add(k));
+      return next;
+    });
+    setVisTick((n) => n + 1);
+  }, [savedHiddenSig, visibilityApiRef, visibilityFields]);
   useEffect(() => {
     setVisTick((n) => n + 1);
   }, [visibilityApiRef, visibilityFields]);
   useEffect(() => {
-    // Push any local hides into the table once its visibility API is ready.
+    // Only push chip-off → hide. Never bulk re-show on open (that made every chip look on).
     const api = visibilityApiRef?.current;
     if (!api || !localHiddenKeys.size) return;
     const patch = {};
@@ -197,11 +230,18 @@ export const DateShiftsSelectModal = ({
     });
     return groups;
   }, [previewFields]);
-  const dirty = useMemo(
-    () => JSON.stringify(dates.map((d) => ({ id: d.id, title: d.title }))) !==
+  const datesDirty = useMemo(
+    () =>
+      JSON.stringify(dates.map((d) => ({ id: d.id, title: d.title }))) !==
       JSON.stringify((template.dates || []).map((d) => ({ id: d.id, title: d.title }))),
     [dates, template.dates],
   );
+  const visibilityDirty = useMemo(() => {
+    const saved = [...(template.hiddenColumnKeys || [])].map(String).filter(Boolean).sort();
+    const current = [...localHiddenKeys].map(String).filter(Boolean).sort();
+    return JSON.stringify(saved) !== JSON.stringify(current);
+  }, [template.hiddenColumnKeys, localHiddenKeys]);
+  const dirty = datesDirty || visibilityDirty;
 
   const formatChips = useMemo(() => {
     const chips = [];
@@ -278,7 +318,9 @@ export const DateShiftsSelectModal = ({
     hasTemplate &&
     !saving &&
     dirty &&
-    dates.some((d) => String(d.title || '').trim());
+    (dates.some((d) => String(d.title || '').trim()) ||
+      (template.dates || []).length > 0 ||
+      visibilityDirty);
 
   const updateTitle = (id, title) =>
     setDates((prev) => prev.map((d) => (d.id === id ? { ...d, title } : d)));
@@ -291,11 +333,26 @@ export const DateShiftsSelectModal = ({
     const cleaned = dates
       .map((d) => ({ ...d, title: String(d.title || '').trim() }))
       .filter((d) => d.title);
-    if (!cleaned.length && !(template.dates || []).length) {
+    if (!cleaned.length && !(template.dates || []).length && !visibilityDirty) {
       setError('Add at least one exam date.');
       return;
     }
-    onSave?.(normalizeDateShiftsConfig({ ...template, dates: cleaned }));
+    // Drop hide prefs for columns that will no longer exist after this Apply.
+    const nextFields = buildDateShiftFields(
+      normalizeDateShiftsConfig({ ...template, dates: cleaned }),
+    );
+    const nextKeys = new Set(nextFields.map((f) => f.key).filter(Boolean));
+    const hiddenColumnKeys = [...localHiddenKeys]
+      .map(String)
+      .filter((k) => k && nextKeys.has(k))
+      .sort();
+    onSave?.(
+      normalizeDateShiftsConfig({
+        ...template,
+        dates: cleaned,
+        hiddenColumnKeys,
+      }),
+    );
   };
 
   return createPortal(
@@ -341,7 +398,7 @@ export const DateShiftsSelectModal = ({
                   <span className="exams-date-shifts-summary-label">Shift format</span>
                   <span
                     className="exams-bulk-tip"
-                    title="Top chips hide/show a shift on every date. Chips in each date row hide/show that date’s column only. Apply still creates all columns — this only changes visibility."
+                    title="On chips stay visible on Center list; off chips stay hidden after Apply (and on reload). Apply still keeps the columns in the schema — values are not deleted."
                   >
                     <Info size={14} aria-hidden="true" />
                   </span>

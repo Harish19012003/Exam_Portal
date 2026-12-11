@@ -198,6 +198,7 @@ export function createExamFieldSaveHandler({
           (form.autoFill && form.autoFill !== 'none')
           ? false
           : form.required,
+      filterAsList: Boolean(form.filterAsList),
       linkedFrom:
         form.dataType === 'linked' ? { fieldKey: form.linkedFieldKey, column: form.linkedColumn } : undefined,
       examFieldKey: form.dataType === 'fromExam' ? form.examFieldKey : undefined,

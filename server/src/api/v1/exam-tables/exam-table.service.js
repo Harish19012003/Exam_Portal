@@ -48,8 +48,29 @@ import {
   validationError,
   notFound,
 } from './exam-table.service.shared.js';
-import { collectDisplayDependencyKeys } from './exam-table.display-deps.js';
+import {
+  collectDisplayDependencyKeys,
+  collectUniqueImportDependencyKeys,
+  resolveUniqueImportFeaturesForSlim,
+  uniqueImportNeedsDateShiftValues,
+} from './exam-table.display-deps.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
+import * as examRepository from '../exams/exam.repository.js';
+import {
+  cachedRead,
+  invalidateExamTableCache,
+  warmExamTableCache as warmExamTableCacheImpl,
+} from './exam-table.cache.js';
+import {
+  normalizeUniqueRowAggregates,
+  normalizeUniqueRowKeys,
+  pageUniqueRollupRows,
+  rollupRowsByUniqueKeys,
+} from './unique-row-rollup.js';
+import { cachedUniqueRollup } from './unique-rollup.cache.js';
+import env from '../../../config/env.js';
+
+const OP_GUARD_LIST_VIEW = 'op-guard-list';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
   const viewKey = normalizeView(view);
@@ -75,7 +96,10 @@ const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
   };
 };
 
-export const getTable = (examId, view) => withMeta(() => snapshot(examId, view));
+export const getTable = (examId, view, { examValues } = {}) =>
+  withMeta(async () =>
+    cachedRead(examId, { view }, () => snapshot(examId, view), { kind: 'table', examValues }),
+  );
 
 export const listAllFields = (examId) =>
   withMeta(async () => {
@@ -125,7 +149,9 @@ export const createTable = (examId, userId, { presetId, view } = {}) =>
       const current = await repo.listFields(table.id, viewKey);
       if (!current.length) await repo.applyFields(table.id, [], viewKey);
     }
-    return snapshot(examId, viewKey);
+    const snap = await snapshot(examId, viewKey);
+    await invalidateExamTableCache(examId);
+    return snap;
   });
 
 /** Keep the builder's definition, but only plain JSON of a sane size. */
@@ -201,7 +227,9 @@ export const saveConfig = (examId, body = {}) =>
       if (JSON.stringify(body.features).length > MAX_FEATURES_BYTES) throw validationError('Features are too large');
       await repo.saveFeatures(table.id, body.features, viewKey);
     }
-    return snapshot(examId, viewKey);
+    const snap = await snapshot(examId, viewKey);
+    await invalidateExamTableCache(examId);
+    return snap;
   });
 
 /* ---------- Rows ---------- */
@@ -403,73 +431,169 @@ const assertUniqueCenterDate = async (tableId, fields, values, excludeRowId = nu
   }
 };
 
-export const listRows = (examId, options = {}) =>
-  withMeta(async () => {
-    const viewKey = normalizeView(options.view);
-    const { table, fields } = await tableAndAllFields(examId);
-    const includeHidden =
-      options.includeHidden === true ||
-      options.includeHidden === 1 ||
-      options.includeHidden === '1' ||
-      String(options.includeHidden || '').toLowerCase() === 'true';
+const loadListRows = async (examId, options = {}) => {
+  const viewKey = normalizeView(options.view);
+  const { table, fields } = await tableAndAllFields(examId);
+  const includeHidden =
+    options.includeHidden === true ||
+    options.includeHidden === 1 ||
+    options.includeHidden === '1' ||
+    String(options.includeHidden || '').toLowerCase() === 'true';
 
-    const slimForRaw = String(options.slimForView || '').trim();
-    const slimFor = slimForRaw && isExamViewKey(slimForRaw) ? slimForRaw : '';
+  const slimForRaw = String(options.slimForView || '').trim();
+  const slimFor = slimForRaw && isExamViewKey(slimForRaw) ? slimForRaw : '';
 
-    if (isOperatorGuardCallingView(viewKey)) {
-      let callingFields = fields;
-      let valueKeepKeys = null;
-      if (slimFor === OPERATOR_GUARD_CALLING_VIEW || isOperatorGuardCallingView(slimFor)) {
-        callingFields = await repo.listFields(table.id, OPERATOR_GUARD_CALLING_VIEW);
-        valueKeepKeys = new Set([
-          CENTER_CODE_KEY,
-          ...CALLING_SYSTEM_KEYS,
-          ...callingFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
-          ...collectDisplayDependencyKeys(callingFields),
-        ]);
-      }
-      const result = await callingRepo.listRows(examId, callingFields, {
-        ...options,
-        ...(includeHidden ? {} : { excludeCallingHidden: true }),
-        ...(valueKeepKeys ? { valueKeepKeys } : {}),
-      });
-      return { ...result, fields };
-    }
-
-    // Slim list responses to the open tab’s columns (live view_configs).
-    // Also keep combined/summary dependency keys so display paint still works.
-    // Field add/remove on any tab is picked up on the next request.
+  if (isOperatorGuardCallingView(viewKey)) {
+    let callingFields = fields;
     let valueKeepKeys = null;
-    let valueSlimExtras = null;
-    let decodeFields = fields;
-    if (slimFor) {
-      const slimFields = await repo.listFields(table.id, slimFor);
+    if (slimFor === OPERATOR_GUARD_CALLING_VIEW || isOperatorGuardCallingView(slimFor)) {
+      callingFields = await repo.listFields(table.id, OPERATOR_GUARD_CALLING_VIEW);
       valueKeepKeys = new Set([
         CENTER_CODE_KEY,
-        ...slimFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
-        ...collectDisplayDependencyKeys(slimFields),
+        ...CALLING_SYSTEM_KEYS,
+        ...callingFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+        ...collectDisplayDependencyKeys(callingFields),
       ]);
-      if (slimFor === EXAM_DAY_VIEW) {
-        valueKeepKeys.add(EXAM_DAY_META_KEY);
-        valueSlimExtras = { includeDateShiftKeys: true, includeExamDayMeta: true };
-      } else if (slimFor === DEFAULT_EXAM_VIEW) {
-        valueSlimExtras = { includeDateShiftKeys: true };
-      }
-      const byKey = new Map((fields || []).map((f) => [f.key, f]));
-      (slimFields || []).forEach((f) => {
-        if (f?.key) byKey.set(f.key, f);
-      });
-      decodeFields = [...byKey.values()];
     }
-
-    const result = await repo.listRows(table.id, decodeFields, {
+    const result = await callingRepo.listRows(examId, callingFields, {
       ...options,
-      view: viewKey,
-      examId: table.examId || examId,
+      ...(includeHidden ? {} : { excludeCallingHidden: true }),
       ...(valueKeepKeys ? { valueKeepKeys } : {}),
-      ...(valueSlimExtras ? { valueSlimExtras } : {}),
     });
     return { ...result, fields };
+  }
+
+  // Slim list responses to the open tab’s columns (live view_configs).
+  // Also keep combined/summary + Unique-import dependency keys so display paint still works
+  // on every exam page (Bio Address, Mock Day, etc.) — not Center list only.
+  // Field add/remove on any tab is picked up on the next request.
+  let valueKeepKeys = null;
+  let valueSlimExtras = null;
+  let decodeFields = fields;
+  let slimFields = null;
+  let slimFeatures = null;
+  if (slimFor) {
+    slimFields = await repo.listFields(table.id, slimFor);
+    const examFeatures =
+      repo.readViewConfigs(table)?.[slimFor]?.features ??
+      (slimFor === DEFAULT_EXAM_VIEW ? table.features : null);
+    let presetFeatures = null;
+    if (!collectUniqueImportDependencyKeys(examFeatures).size) {
+      // Same fallback as the client: service + view preset Unique-import config.
+      try {
+        const exam = await examRepository.findAccessRow(examId);
+        const service = exam?.values?.service;
+        if (service) {
+          await presetRepo.ensurePresetTable();
+          const preset = await presetRepo.findByServiceAndView(service, slimFor);
+          presetFeatures = preset?.features || null;
+        }
+      } catch {
+        presetFeatures = null;
+      }
+    }
+    slimFeatures = resolveUniqueImportFeaturesForSlim(examFeatures, presetFeatures);
+    const uniqueDeps = collectUniqueImportDependencyKeys(slimFeatures);
+    valueKeepKeys = new Set([
+      CENTER_CODE_KEY,
+      ...slimFields.map((f) => String(f?.key || '').trim()).filter(Boolean),
+      ...collectDisplayDependencyKeys(slimFields),
+      ...uniqueDeps,
+    ]);
+    const needsDateShiftValues =
+      slimFor === EXAM_DAY_VIEW ||
+      slimFor === DEFAULT_EXAM_VIEW ||
+      uniqueImportNeedsDateShiftValues(slimFeatures);
+    if (needsDateShiftValues) {
+      valueSlimExtras = {
+        includeDateShiftKeys: true,
+        ...(slimFor === EXAM_DAY_VIEW ? { includeExamDayMeta: true } : {}),
+      };
+    }
+    if (slimFor === EXAM_DAY_VIEW) {
+      valueKeepKeys.add(EXAM_DAY_META_KEY);
+    }
+    const byKey = new Map((fields || []).map((f) => [f.key, f]));
+    (slimFields || []).forEach((f) => {
+      if (f?.key) byKey.set(f.key, f);
+    });
+    decodeFields = [...byKey.values()];
+  }
+
+  const uniqueKeys = normalizeUniqueRowKeys(slimFeatures?.uniqueRowKeys);
+  const uniqueAggs = normalizeUniqueRowAggregates(slimFeatures?.uniqueRowAggregates);
+  const opGuardUniqueRollup =
+    (viewKey === OP_GUARD_LIST_VIEW || slimFor === OP_GUARD_LIST_VIEW) && uniqueKeys.length > 0;
+
+  if (opGuardUniqueRollup) {
+    // Full rolled list is Redis/L1 cached (singleflight). Pages/filters slice from it.
+    const rollupParts = {
+      view: viewKey,
+      slimFor,
+      uniqueKeys,
+      uniqueAggs,
+      focusDateId: options.focusDateId,
+      includeHidden,
+    };
+    const rolled = await cachedUniqueRollup(
+      examId,
+      rollupParts,
+      async () => {
+        const allResult = await repo.listRows(table.id, decodeFields, {
+          ...options,
+          all: true,
+          search: '',
+          searchKeys: undefined,
+          filters: undefined,
+          view: viewKey,
+          examId: table.examId || examId,
+          ...(valueKeepKeys ? { valueKeepKeys } : {}),
+          ...(valueSlimExtras ? { valueSlimExtras } : {}),
+        });
+        return rollupRowsByUniqueKeys(allResult.rows || [], uniqueKeys, uniqueAggs, {
+          fields: slimFields || fields,
+          focusDateId: options.focusDateId,
+        });
+      },
+      { examValues: options.examValues },
+    );
+    if (options.all) {
+      const filtered = pageUniqueRollupRows(rolled, {
+        ...options,
+        page: 1,
+        limit: Math.max(rolled.length, 1),
+      });
+      return { ...filtered, page: 1, limit: filtered.total, fields };
+    }
+    const paged = pageUniqueRollupRows(rolled, options);
+    return { ...paged, fields };
+  }
+
+  const result = await repo.listRows(table.id, decodeFields, {
+    ...options,
+    view: viewKey,
+    examId: table.examId || examId,
+    ...(valueKeepKeys ? { valueKeepKeys } : {}),
+    ...(valueSlimExtras ? { valueSlimExtras } : {}),
+  });
+  return { ...result, fields };
+};
+
+export const listRows = (examId, options = {}) =>
+  withMeta(async () => {
+    const { examValues, ...rowOpts } = options || {};
+    const viewKey = String(rowOpts.view || rowOpts.slimForView || '');
+    // Mark cache key when Op/Guard List will server-rollup Unique-import.
+    const uniqueRollup =
+      !rowOpts.all && (viewKey === OP_GUARD_LIST_VIEW || rowOpts.slimForView === OP_GUARD_LIST_VIEW);
+    const cacheOpts = uniqueRollup ? { ...rowOpts, uniqueRollup: true } : rowOpts;
+    // Pass examValues so Unique-import full-list cache can reuse the ACL gate.
+    return cachedRead(
+      examId,
+      cacheOpts,
+      () => loadListRows(examId, { ...rowOpts, examValues }),
+      { examValues },
+    );
   });
 
 export const getRow = (examId, rowId) =>
@@ -498,7 +622,9 @@ export const createRow = (examId, body, userId) =>
       const id = await callingRepo.insertRow(examId, writable, cleaned, userId, {
         naturalKey,
       });
-      return callingRepo.findRow(examId, allFields, id);
+      const row = await callingRepo.findRow(examId, allFields, id);
+      await invalidateExamTableCache(examId);
+      return row;
     }
     if (isOwnRowSetView(viewKey)) {
       await assertUniqueCenterDate(table.id, fields, cleaned);
@@ -506,7 +632,9 @@ export const createRow = (examId, body, userId) =>
       await assertUniqueCenterCode(table.id, allFields, cleaned, null, viewKey);
     }
     const id = await repo.insertRow(table.id, writable, cleaned, userId, { view: viewKey });
-    return repo.findRow(table.id, allFields, id);
+    const row = await repo.findRow(table.id, allFields, id);
+    await invalidateExamTableCache(examId);
+    return row;
   });
 
 /** Bulk create: validates every row, loads existing center codes once, inserts valid rows in one flush. */
@@ -596,6 +724,7 @@ export const createRows = (examId, body, userId) =>
       const created = items.length
         ? await callingRepo.insertRowsChunked(examId, writable, items, userId)
         : 0;
+      if (created) await invalidateExamTableCache(examId);
       return { created, failures };
     }
 
@@ -604,6 +733,7 @@ export const createRows = (examId, body, userId) =>
         ? await repo.insertRowsChunked(table.id, writable, valid, userId, { view: viewKey })
         : await repo.insertRows(table.id, writable, valid, userId, { view: viewKey })
       : 0;
+    if (created) await invalidateExamTableCache(examId);
     return { created, failures };
   });
 
@@ -625,6 +755,24 @@ export const listMatchKeyIndex = (examId, fieldKey, view) =>
     return repo.listMatchKeyIndex(table.id, fieldKey, { examId, view: viewKey });
   });
 
+/** Set-filter option counts from Mongo (full exam / current search+other filters). */
+export const listRowFacets = (examId, options = {}) =>
+  withMeta(async () => {
+    const viewKey = normalizeView(options.view);
+    const table = await requireTable(examId);
+    if (isOperatorGuardCallingView(viewKey)) {
+      return { facets: {} };
+    }
+    const keys = Array.isArray(options.keys) ? options.keys : [];
+    return repo.listRowFacets(table.id, keys, {
+      examId,
+      view: viewKey,
+      search: options.search,
+      searchKeys: options.searchKeys,
+      filters: options.filters,
+    });
+  });
+
 export const updateRow = (examId, rowId, body, userId) =>
   withMeta(async () => {
     const viewKey = normalizeView(body?.view);
@@ -642,7 +790,9 @@ export const updateRow = (examId, rowId, body, userId) =>
       await callingRepo.updateRow(examId, writableFields, rowId, nextValues, userId, {
         naturalKey,
       });
-      return callingRepo.findRow(examId, allFields, rowId);
+      const row = await callingRepo.findRow(examId, allFields, rowId);
+      await invalidateExamTableCache(examId);
+      return row;
     }
     if (isOwnRowSetView(viewKey)) {
       await assertUniqueCenterDate(table.id, fields, cleaned, rowId);
@@ -652,7 +802,9 @@ export const updateRow = (examId, rowId, body, userId) =>
     if (!(await repo.updateRow(table.id, writableFields, rowId, cleaned, userId))) {
       throw notFound('Row not found');
     }
-    return repo.findRow(table.id, allFields, rowId);
+    const row = await repo.findRow(table.id, allFields, rowId);
+    await invalidateExamTableCache(examId);
+    return row;
   });
 
 /**
@@ -727,6 +879,7 @@ export const bulkUpdateRows = (examId, body, userId) =>
         patches,
         userId,
       );
+      if (updated) await invalidateExamTableCache(examId);
       return {
         updated,
         all,
@@ -777,6 +930,7 @@ export const bulkUpdateRows = (examId, body, userId) =>
       userId,
       targetIds,
     );
+    if (updated) await invalidateExamTableCache(examId);
     return {
       updated,
       all,
@@ -817,6 +971,7 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
         userId,
         { chunkSize: 200 },
       );
+      if (updated) await invalidateExamTableCache(examId);
       return { updated };
     }
 
@@ -827,6 +982,7 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
       userId,
       { chunkSize: 200 },
     );
+    if (updated) await invalidateExamTableCache(examId);
     return { updated };
   });
 
@@ -847,8 +1003,13 @@ export const deleteRows = (examId, rowIds) =>
     const ids = (Array.isArray(rowIds) ? rowIds : [rowIds]).map(String).filter(Boolean);
     if (!ids.length) throw validationError('No rows to delete');
     const callingDeleted = await callingRepo.deleteRows(examId, ids);
-    if (callingDeleted) return { success: true, deleted: callingDeleted };
-    return { success: true, deleted: await repo.deleteRows(table.id, ids) };
+    if (callingDeleted) {
+      await invalidateExamTableCache(examId);
+      return { success: true, deleted: callingDeleted };
+    }
+    const deleted = await repo.deleteRows(table.id, ids);
+    if (deleted) await invalidateExamTableCache(examId);
+    return { success: true, deleted };
   });
 
 const deletedCount = (res) => {
@@ -864,9 +1025,11 @@ export const deleteRowsByScope = (examId, { all = false, view } = {}) =>
     if (!all) throw validationError('Specify all: true to delete the full table');
     if (isOperatorGuardCallingView(view)) {
       const deleted = deletedCount(await callingRepo.deleteAllForExam(examId));
+      await invalidateExamTableCache(examId);
       return { success: true, deleted, view: OPERATOR_GUARD_CALLING_VIEW };
     }
     const deleted = deletedCount(await repo.deleteAllSharedRows(table.id));
+    await invalidateExamTableCache(examId);
     return { success: true, deleted, view: view || DEFAULT_EXAM_VIEW };
   });
 
@@ -880,6 +1043,16 @@ export { syncCallingRows } from './exam-table.calling-sync.js';
 export const dropTableForExam = async (examId) => {
   await callingRepo.deleteAllForExam(examId);
   await repo.dropTableForExam(examId);
+  await invalidateExamTableCache(examId);
+};
+
+/** Prefetch Today/Last-7 center-list pages when CACHE_WARM_ON_BOOT=true. */
+export const warmTableCaches = async () => {
+  if (!env.CACHE_WARM_ON_BOOT) return;
+  await warmExamTableCacheImpl(
+    (id, opts) => loadListRows(id, opts),
+    (id, view) => snapshot(id, view),
+  );
 };
 
 /** Apply matching service presets to a new exam’s tabs (create / import). */

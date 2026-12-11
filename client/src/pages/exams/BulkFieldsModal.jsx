@@ -456,8 +456,11 @@ export const BulkFieldsModal = ({
       if (e.key === 'Escape') {
         e.stopPropagation();
         // An open dropdown menu takes the first Escape; the next one closes the modal.
-        if (document.querySelector('.exams-search-select-portal')) {
-          document.dispatchEvent(new MouseEvent('mousedown'));
+        if (
+          document.querySelector('.exams-search-select-portal') ||
+          document.querySelector('.import-calc-pick-menu')
+        ) {
+          document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
           return;
         }
         requestClose();

@@ -639,8 +639,6 @@
   border-style: dashed;
   border-color: var(--border-color, #d1d5db);
   color: var(--text-secondary, #6b7280);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
 }
 
 .exam-shift-vis-chip.is-hidden:hover {

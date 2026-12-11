@@ -294,6 +294,7 @@ export function ImportFieldsUniqueFlow(props) {
                             value={rule.targetKey}
                             onChange={(targetKey) => patchAggregateRule(rule.id, { targetKey })}
                             options={targetFieldOptions}
+                            allowOrphanValue={false}
                             searchPlaceholder="Search this page…"
                             placeholder="Write to… (required)"
                           />
@@ -367,8 +368,8 @@ export function ImportFieldsUniqueFlow(props) {
               )}
               {!targetFieldOptions.length ? (
                 <p className="import-fields-skip">
-                  Add number fields on this page first (e.g. Days Total Center, Final Mock Sum), then map
-                  results here.
+                  Add the result columns on this page first (Bulk add → number fields such as Tab Sent),
+                  then map Write to here. Calculations only write into real columns on this page.
                 </p>
               ) : null}
             </section>

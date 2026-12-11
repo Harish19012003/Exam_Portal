@@ -17,6 +17,9 @@ import {
 } from './rowFilterMatch.js';
 
 const SAFE_VALUE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+/** Must match client FILTER_BLANK_VALUE / rowFilterMatch. */
+const FILTER_BLANK_VALUE = '__dt_blank__';
+const MAX_FACET_KEYS = 24;
 
 export const SYSTEM_COLUMNS = ['id', 'sys_created_by', 'sys_updated_by', 'sys_created_at', 'sys_updated_at'];
 
@@ -524,6 +527,97 @@ export const listRows = async (tableId, fields, options = {}) => {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit) || 1),
   };
+};
+
+/**
+ * Distinct value counts for set-filter columns (Mongo aggregation).
+ * For each key, other filters + search still apply, but that key’s own filter is excluded
+ * so the dropdown can show full DB counts for every option (Excel-style facets).
+ *
+ * @returns {Promise<{ facets: Record<string, Record<string, number>> }>}
+ */
+export const listRowFacets = async (tableId, keys, options = {}) => {
+  const em = getEm();
+  const examId =
+    options.examId != null ? String(options.examId) : await resolveExamId(tableId);
+  if (!examId) return { facets: {} };
+
+  const view = options.view || DEFAULT_EXAM_VIEW;
+  const baseMatch = { exam_id: examId, ...rowViewMatch(view) };
+  const search = typeof options.search === 'string' ? options.search : '';
+  const searchKeys = Array.isArray(options.searchKeys)
+    ? options.searchKeys.map(String)
+    : undefined;
+  const filters =
+    options.filters && typeof options.filters === 'object' && !Array.isArray(options.filters)
+      ? options.filters
+      : {};
+
+  const safeKeys = [
+    ...new Set(
+      (Array.isArray(keys) ? keys : [])
+        .map((k) => String(k || '').trim())
+        .filter((k) => SAFE_VALUE_KEY.test(k)),
+    ),
+  ].slice(0, MAX_FACET_KEYS);
+
+  if (!safeKeys.length) return { facets: {} };
+
+  const entries = await Promise.all(
+    safeKeys.map(async (key) => {
+      const filtersWithout = { ...filters };
+      delete filtersWithout[key];
+      const mongoExtra = buildValuesMongoMatch({
+        search,
+        searchKeys,
+        filters: filtersWithout,
+      });
+      // Free-text search with no safe keys → cannot facet safely.
+      if (mongoExtra == null) return [key, {}];
+
+      const fullMatch = combineMongoMatch(baseMatch, mongoExtra);
+      const path = `values.${key}`;
+      const docs = await em.aggregate(ExamRow, [
+        { $match: fullMatch },
+        {
+          $project: {
+            _vals: {
+              $cond: [
+                { $isArray: `$${path}` },
+                `$${path}`,
+                [{ $ifNull: [`$${path}`, null] }],
+              ],
+            },
+          },
+        },
+        { $unwind: { path: '$_vals', preserveNullAndEmptyArrays: true } },
+        {
+          $group: {
+            _id: {
+              $switch: {
+                branches: [
+                  { case: { $eq: ['$_vals', null] }, then: FILTER_BLANK_VALUE },
+                  { case: { $eq: ['$_vals', ''] }, then: FILTER_BLANK_VALUE },
+                ],
+                default: { $toString: '$_vals' },
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
+      const counts = {};
+      (docs || []).forEach((d) => {
+        const id =
+          d?._id == null || d._id === '' ? FILTER_BLANK_VALUE : String(d._id);
+        counts[id] = Number(d.count) || 0;
+      });
+      return [key, counts];
+    }),
+  );
+
+  return { facets: Object.fromEntries(entries) };
 };
 
 /** Lightweight center_code scan for uniqueness (no full row decode). */

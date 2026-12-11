@@ -174,6 +174,7 @@ export const LoginPage = () => {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     localStorage.setItem('sessionActive', 'true');
+    localStorage.setItem('sessionRefreshedAt', String(Date.now()));
     if (user) {
       localStorage.setItem('user', JSON.stringify(user));
       const addr = user.email || email;

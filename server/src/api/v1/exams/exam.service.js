@@ -8,6 +8,9 @@ import {
   bootstrapTableFromServicePresets,
   dropTableForExam,
 } from '../exam-tables/exam-table.service.js';
+import { invalidateExamTableCache } from '../exam-tables/exam-table.cache.js';
+import { cachedListExams, invalidateExamsListCache } from './exam-list.cache.js';
+import { cachedGetExam, peekExamAccessFromDetailCache } from './exam-detail.cache.js';
 
 const snapshotFields = (fields = []) =>
   (Array.isArray(fields) ? fields : []).map((f, index) => ({
@@ -27,7 +30,7 @@ const loadConfiguredFields = async () => {
   }
 };
 
-export const listExams = async () => {
+const loadListExamsFromDb = async () => {
   const fields = await loadConfiguredFields();
   if (fields.length) {
     await examRepository.syncFieldColumns(fields);
@@ -42,17 +45,24 @@ export const listExams = async () => {
   return examLinkService.withLinkedIds(exams);
 };
 
-export const getExam = async (id) => {
-  const fields = await loadConfiguredFields();
-  const exam = await examRepository.findById(id, fields);
-  if (!exam) {
-    throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
-  }
-  return examLinkService.withLinkedIds(exam);
-};
+/** Switch exam + Exams page — Redis/L1 cached; ACL applied in the controller. */
+export const listExams = async () => cachedListExams(loadListExamsFromDb);
+
+/** Single exam — Redis for Today / Upcoming / Last 7; ACL in the controller. */
+export const getExam = async (id) =>
+  cachedGetExam(id, async () => {
+    const fields = await loadConfiguredFields();
+    const exam = await examRepository.findById(id, fields);
+    if (!exam) {
+      throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
+    }
+    return examLinkService.withLinkedIds(exam);
+  });
 
 /** Fast ACL-only exam load for table routes (no labels / links / settings). */
 export const getExamForAccess = async (id) => {
+  const fromCache = await peekExamAccessFromDetailCache(id);
+  if (fromCache) return fromCache;
   const exam = await examRepository.findAccessRow(id);
   if (!exam) {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
@@ -86,6 +96,7 @@ export const createExam = async ({ values, fields, id }, userId) => {
   } catch {
     // Best-effort — tabs can still load a preset manually if bootstrap fails.
   }
+  await invalidateExamsListCache();
   return exam;
 };
 
@@ -100,6 +111,9 @@ export const updateExam = async (id, { values, fields }, userId) => {
   if (!updated) {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
+  // Schedule dates may change Today/Last-7 cache eligibility.
+  await invalidateExamTableCache(id);
+  await invalidateExamsListCache();
   return updated;
 };
 
@@ -109,6 +123,7 @@ export const deleteExam = async (id) => {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
   await dropTableForExam(id);
+  await invalidateExamsListCache();
   return { success: true, id };
 };
 
@@ -166,6 +181,7 @@ export const importExams = async (exams = [], userId) => {
     }
   }
 
+  if (imported) await invalidateExamsListCache();
   return { imported, total: list.length };
 };
 

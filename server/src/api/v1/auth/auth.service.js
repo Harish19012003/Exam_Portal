@@ -15,6 +15,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { hasTwoFactorSecret } from './twoFactor.service.js';
+import { peekAuthUser, putAuthUser } from './auth-user.cache.js';
 
 /**
  * Service to handle authentication business logic.
@@ -102,7 +103,11 @@ export const refresh = async (refreshToken) => {
     throw new AppError('Invalid refresh token', 401, ERROR_CODES.UNAUTHORIZED);
   }
 
-  const user = await userRepository.findById(decoded.id);
+  let user = await peekAuthUser(decoded.id);
+  if (!user) {
+    user = await userRepository.findAuthSnapshot(decoded.id);
+    if (user) await putAuthUser(decoded.id, user);
+  }
   if (!user || user.status !== 'active') {
     logger.warn(`[AUTH REFRESH] rejected: user ${decoded.id} not found or inactive`);
     throw new AppError('User account not found or deactivated', 401, ERROR_CODES.UNAUTHORIZED);
@@ -118,7 +123,8 @@ export const refresh = async (refreshToken) => {
   const accessToken = generateAccessToken(payload);
   const newRefreshToken = generateRefreshToken(payload);
 
-  const { password_hash, ...safeUser } = user;
+  const safeUser = { ...user };
+  delete safeUser.password_hash;
   safeUser.is_primary = isPrimary;
   safeUser.two_factor_enabled = Boolean(user.two_factor_enabled);
   safeUser.timezone = user.timezone || 'UTC';

@@ -397,6 +397,8 @@ export const emptyFieldForm = () => ({
   keyTouched: false,
   dataType: 'text',
   required: false,
+  /** When true, filters use a checkbox list of values present in the table (any field type). */
+  filterAsList: false,
   optionsText: '',
   formula: '',
   autoFill: 'none',

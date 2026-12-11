@@ -598,6 +598,7 @@
   min-height: 36px;
   display: flex;
   align-items: center;
+  gap: 8px;
   padding: 0 10px;
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 8px;
@@ -609,6 +610,24 @@
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
+}
+
+.import-calc-pick-trigger > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-calc-pick-chevron {
+  flex-shrink: 0;
+  color: var(--muted, #94a3b8);
+  transition: transform 0.15s ease;
+}
+
+.import-calc-pick-chevron.is-open {
+  transform: rotate(180deg);
 }
 
 .import-calc-pick-trigger .is-placeholder {

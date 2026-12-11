@@ -5,6 +5,9 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:7002/api/v1';
 
 /** Access cookie lifetime is 15 minutes; refresh proactively before it expires. */
 const ACCESS_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
+/** Skip page-load / visibility refresh if we already refreshed recently (access still valid). */
+const PROACTIVE_REFRESH_MIN_GAP_MS = 10 * 60 * 1000;
+const LAST_REFRESH_AT_KEY = 'sessionRefreshedAt';
 
 export const apiClient = axios.create({
   baseURL: API_URL,
@@ -36,6 +39,7 @@ const clearSession = () => {
   localStorage.removeItem('user');
   localStorage.removeItem('sessionActive');
   localStorage.removeItem('accessCache');
+  localStorage.removeItem(LAST_REFRESH_AT_KEY);
 };
 
 // Single-flight refresh: concurrent callers share one in-flight request.
@@ -55,6 +59,7 @@ export const refreshSession = () => {
       const data = response.data?.data || {};
       if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
       localStorage.setItem('sessionActive', 'true');
+      localStorage.setItem(LAST_REFRESH_AT_KEY, String(Date.now()));
       clearLegacyTokenStorage();
       return true;
     })
@@ -71,6 +76,11 @@ export const refreshSession = () => {
     });
 
   return refreshPromise;
+};
+
+const recentlyRefreshed = () => {
+  const raw = Number(localStorage.getItem(LAST_REFRESH_AT_KEY) || 0);
+  return Number.isFinite(raw) && raw > 0 && Date.now() - raw < PROACTIVE_REFRESH_MIN_GAP_MS;
 };
 
 let keeperTimer = null;
@@ -99,6 +109,11 @@ export const startSessionKeeper = () => {
 
   const refreshIfNeeded = async () => {
     if (localStorage.getItem('sessionActive') !== 'true') return;
+    // Access cookie is still good for ~15m — don't block boot APIs with a redundant refresh.
+    if (recentlyRefreshed()) {
+      scheduleRefresh();
+      return;
+    }
     try {
       await refreshSession();
     } catch {

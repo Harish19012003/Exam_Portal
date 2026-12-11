@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import { listExams } from '../pages/exams/examApi';
-import { examRowsFiltersSig, listExamRows } from '../pages/exams/examTableApi';
+import { examRowsFiltersSig, listExamRows, listExamRowFacets } from '../pages/exams/examTableApi';
 import { fetchExamTableConfig } from '../pages/exams/examTableConfig';
 
 export const useExamsList = (options = {}) =>
@@ -35,6 +35,7 @@ export const useExamRows = (
     all = false,
     view = 'center-list',
     slimForView = '',
+    focusDateId = '',
     enabled,
     ...options
   } = {},
@@ -44,6 +45,7 @@ export const useExamRows = (
   const fetchAll = Boolean(all);
   const viewKey = String(view || 'center-list');
   const slimKey = String(slimForView || '').trim();
+  const focusKey = String(focusDateId || '').trim();
   return useQuery({
     queryKey: queryKeys.exams.rows(
       examId,
@@ -54,6 +56,7 @@ export const useExamRows = (
       fetchAll,
       viewKey,
       slimKey,
+      focusKey,
     ),
     queryFn: async () => {
       const data = await listExamRows(examId, {
@@ -65,6 +68,7 @@ export const useExamRows = (
         all: fetchAll,
         view: viewKey,
         ...(slimKey ? { slimForView: slimKey } : {}),
+        ...(focusKey ? { focusDateId: focusKey } : {}),
       });
       if (Array.isArray(data)) {
         return {
@@ -95,6 +99,45 @@ export const useExamRows = (
   });
 };
 
+/**
+ * Mongo facet counts for set-filter columns (full DB / search+other filters).
+ * Returns `{ facets: { [fieldKey]: { [value]: count } } }`.
+ */
+export const useExamRowFacets = (
+  examId,
+  { keys = [], search = '', searchKeys, filters, view = 'center-list', enabled, ...options } = {},
+) => {
+  const q = String(search || '').trim();
+  const filtersSig = examRowsFiltersSig(filters);
+  const viewKey = String(view || 'center-list');
+  const keyList = (Array.isArray(keys) ? keys : []).map(String).filter(Boolean).sort();
+  const keysSig = keyList.join(',');
+  return useQuery({
+    queryKey: queryKeys.exams.rowFacets(examId, viewKey, keysSig, q, filtersSig),
+    queryFn: async () => {
+      const data = await listExamRowFacets(examId, {
+        keys: keyList,
+        search: q,
+        searchKeys,
+        filters: filtersSig ? filters : undefined,
+        view: viewKey,
+      });
+      const facets =
+        data?.facets && typeof data.facets === 'object' && !Array.isArray(data.facets)
+          ? data.facets
+          : {};
+      return { facets };
+    },
+    enabled:
+      enabled !== undefined
+        ? enabled
+        : Boolean(examId) && keyList.length > 0,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    ...options,
+  });
+};
+
 export const useInvalidateExams = () => {
   const queryClient = useQueryClient();
   const invalidateList = useCallback(
@@ -110,10 +153,14 @@ export const useInvalidateExams = () => {
     [queryClient],
   );
   const invalidateRows = useCallback(
-    (examId) =>
+    (examId) => {
       queryClient.invalidateQueries({
+        queryKey: [...queryKeys.exams.all, 'row-facets', String(examId || '')],
+      });
+      return queryClient.invalidateQueries({
         queryKey: [...queryKeys.exams.all, 'rows', String(examId || '')],
-      }),
+      });
+    },
     [queryClient],
   );
   const refetchList = useCallback(

@@ -9,6 +9,12 @@ import {
   restoreFeatureStores,
   snapshotFeatureStores,
 } from './examTableHelpers';
+
+const settled = (promise) =>
+  promise.then(
+    (data) => ({ ok: true, data }),
+    (err) => ({ ok: false, err }),
+  );
 /**
  * Exam / table load, route resets, theme sync, and related bootstrap effects for ExamExplorePage.
  */
@@ -154,38 +160,50 @@ export function useExamExploreBootstrap({
     setTableError('');
 
     (async () => {
-      let examData;
-      try {
-        examData = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.detail(examId),
-          queryFn: () => getExam(examId),
-        });
-      } catch (err) {
-        if (!cancelled) setStatus(err?.response?.status === 404 ? 'missing' : 'error');
+      // Fetch exam + table + presets together — sequential awaits were stacking seconds.
+      const [examResult, tableResult, presetsResult] = await Promise.all([
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.detail(examId),
+            queryFn: () => getExam(examId),
+          }),
+        ),
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.table(examId, view),
+            queryFn: () => getExamTable(examId, view),
+          }),
+        ),
+        settled(
+          queryClient.fetchQuery({
+            queryKey: queryKeys.exams.presets(),
+            queryFn: listExamPresets,
+          }),
+        ),
+      ]);
+      if (cancelled) return;
+
+      if (!examResult.ok) {
+        const err = examResult.err;
+        setStatus(err?.response?.status === 404 ? 'missing' : 'error');
         return;
       }
-      let snap = null;
-      try {
-        snap = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.table(examId, view),
-          queryFn: () => getExamTable(examId, view),
-        });
-      } catch (err) {
-        if (!cancelled) setTableError(apiErrorMessage(err, 'Could not load the exam table'));
+
+      const snap = tableResult.ok ? tableResult.data : null;
+      if (!tableResult.ok) {
+        setTableError(apiErrorMessage(tableResult.err, 'Could not load the exam table'));
       }
-      if (cancelled) return;
-      setExam(examData);
+
+      setExam(examResult.data);
       applySnapshot(snap);
-      // Presets before ready so matched service presets can auto-apply without a Load-preset flash.
-      try {
-        const list = await queryClient.fetchQuery({
-          queryKey: queryKeys.exams.presets(),
-          queryFn: listExamPresets,
-        });
-        if (!cancelled) setPresets(Array.isArray(list) ? list : []);
-      } catch {
-        if (!cancelled) setPresets([]);
-      }
+      setPresets(
+        presetsResult.ok && Array.isArray(presetsResult.data) ? presetsResult.data : [],
+      );
+
+      // Do not prefetch rows here — feature defaultPageSize often ≠ saved layout
+      // pageSize (e.g. 15 vs 50), which caused a double Mongo fetch on every open.
+      // ExamExplorePage loads rows once after layout page size + Unique-import mode resolve.
+
       if (cancelled) return;
       setStatus('ready');
       window.setTimeout(() => {

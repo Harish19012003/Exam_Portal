@@ -43,7 +43,6 @@ export const ExamExploreTablePanel = ({
   rowsPageSize,
   tableVisibilityApiRef,
   view,
-  setShiftVisApiEpoch,
   handleLayoutPrefsChange,
   canSaveLayoutAsDefault,
   hasUserLayoutOverride,
@@ -75,6 +74,7 @@ export const ExamExploreTablePanel = ({
   setRowsSearchInput,
   rowsFilters,
   setRowsFilters,
+  filterFacets,
 }) => (
   <div className="exams-table-panel">
     {pageLoading ||
@@ -156,9 +156,6 @@ export const ExamExploreTablePanel = ({
           }
           defaultDensity="extra-compact"
           visibilityApiRef={view === DEFAULT_EXAM_VIEW ? tableVisibilityApiRef : undefined}
-          onVisibilityApiReady={
-            view === DEFAULT_EXAM_VIEW ? () => setShiftVisApiEpoch((n) => n + 1) : undefined
-          }
           onLayoutPrefsChange={handleLayoutPrefsChange}
           canSaveLayoutAsDefault={canSaveLayoutAsDefault}
           hasUserLayoutOverride={hasUserLayoutOverride}
@@ -203,6 +200,8 @@ export const ExamExploreTablePanel = ({
               setRowsFilters(next && typeof next === 'object' ? next : {});
               setRowsPage(1);
             },
+            filterFacets:
+              filterFacets && typeof filterFacets === 'object' ? filterFacets : undefined,
           }}
         />
       </div>

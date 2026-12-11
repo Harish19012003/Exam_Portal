@@ -87,7 +87,14 @@ export interface FieldColumn extends BaseColumn {
   filterable?: boolean;
   sortable?: boolean;
   editable?: boolean;
+  /**
+   * When true, header / quick filters use a multi-select of values present in the
+   * loaded table (+ Blank), regardless of dataType. Cell editor is unchanged.
+   */
+  filterAsList?: boolean;
   options?: string[]; // for dropdown | multiselect | status
+  /** Row counts per set-filter option value (incl. blank sentinel). Display-only. */
+  optionCounts?: Record<string, number>;
   /** Chip colour per value (hex) for tags / multiselect cells. Values without one use the default palette. */
   optionColors?: Record<string, string>;
   selectOptions?: string[]; // Alias for options

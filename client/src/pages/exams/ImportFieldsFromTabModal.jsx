@@ -482,6 +482,19 @@ export const ImportFieldsFromTabModal = ({
       );
       return;
     }
+    // Write to must be a real column already on this page (never a ghost “(saved)” key).
+    if (
+      uniqueMode &&
+      preparedRules.some((r) => {
+        const targetKey = String(r.targetKey || '').trim();
+        return targetKey && !currentKeys.has(targetKey);
+      })
+    ) {
+      setError(
+        'Write to must be a column that already exists on this page. Add the result field in Bulk add first (e.g. Tab Sent), then pick it here.',
+      );
+      return;
+    }
 
     const draftedAggregates = uniqueMode
       ? preparedRules.map((r) => {
@@ -539,18 +552,10 @@ export const ImportFieldsFromTabModal = ({
       taken.add(newKey);
       renamedCount += 1;
     }
-    // Sum sources that are real columns can travel with the import.
-    // Max all day (ds_allday) is resolved from Center date-shifts at rollup — do not
-    // invent a Formula field on this page (it had no formula text and blocked Save).
-    if (uniqueMode) {
-      for (const rule of uniqueRowAggregates) {
-        if (rule.op !== 'sum' || !rule.sourceKey || currentKeys.has(rule.sourceKey)) continue;
-        if (pickedByKey.has(rule.sourceKey)) continue;
-        if (rule.sourceKey === DATE_SHIFT_ALL_DAY_KEY || /allday/i.test(rule.sourceKey)) continue;
-        const fromSource = sourceFields.find((f) => f.key === rule.sourceKey);
-        if (fromSource) pickedByKey.set(fromSource.key, fromSource);
-      }
-    }
+    // Sum-of / Where values stay on the shared center row bag. The API slim payload keeps
+    // those keys via features.uniqueRowAggregates (collectUniqueImportDependencyKeys) — do
+    // not invent destination-page columns for source fields or missing Write-to targets.
+    // Write-to was validated above against currentKeys.
     const picked = Array.from(pickedByKey.values());
     if (!picked.length && !uniqueRowKeys.length) {
       setError(

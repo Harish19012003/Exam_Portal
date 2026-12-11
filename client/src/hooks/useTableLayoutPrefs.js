@@ -13,9 +13,15 @@ import {
  */
 export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const queryClient = useQueryClient();
-  const cachedBundle = tableId ? queryClient.getQueryData(queryKeys.tableLayout(tableId)) : null;
+  const active = Boolean(enabled && tableId);
+  const cachedBundle = active ? queryClient.getQueryData(queryKeys.tableLayout(tableId)) : null;
   const [bundle, setBundleState] = useState(cachedBundle || null);
-  const [ready, setReady] = useState(!enabled || !tableId || Boolean(cachedBundle));
+  /** Only true after layout for the current tableId has finished loading. */
+  const [ready, setReady] = useState(() => Boolean(active && cachedBundle));
+  const [loadedTableId, setLoadedTableId] = useState(() =>
+    active && cachedBundle ? String(tableId) : null,
+  );
+
   const setBundle = useCallback(
     (next) => {
       if (tableId && next) queryClient.setQueryData(queryKeys.tableLayout(tableId), next);
@@ -26,37 +32,63 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
   const [epoch, setEpoch] = useState(0);
   const canSaveShared = useMemo(() => canSaveSharedTableLayout(), []);
 
-  const reload = useCallback(async ({ force = true } = {}) => {
-    if (!enabled || !tableId) {
-      setBundle(null);
-      setReady(true);
-      return null;
-    }
-    try {
-      const next = await queryClient.fetchQuery({
-        queryKey: queryKeys.tableLayout(tableId),
-        queryFn: () => fetchTableLayout(tableId),
-        staleTime: force ? 0 : undefined,
-      });
-      setBundle(next);
-      setReady(true);
-      return next;
-    } catch {
-      setBundle({
-        layout: null,
-        source: 'none',
-        hasUserOverride: false,
-        hasOrgDefault: false,
-        orgDefault: null,
-      });
-      setReady(true);
-      return null;
-    }
-  }, [enabled, tableId, queryClient, setBundle]);
+  const reload = useCallback(
+    async ({ force = true } = {}) => {
+      if (!enabled || !tableId) {
+        setBundle(null);
+        setLoadedTableId(null);
+        setReady(false);
+        return null;
+      }
+      try {
+        const next = await queryClient.fetchQuery({
+          queryKey: queryKeys.tableLayout(tableId),
+          queryFn: () => fetchTableLayout(tableId),
+          staleTime: force ? 0 : undefined,
+        });
+        setBundle(next);
+        setLoadedTableId(String(tableId));
+        setReady(true);
+        return next;
+      } catch {
+        const empty = {
+          layout: null,
+          source: 'none',
+          hasUserOverride: false,
+          hasOrgDefault: false,
+          orgDefault: null,
+        };
+        setBundle(empty);
+        setLoadedTableId(String(tableId));
+        setReady(true);
+        return null;
+      }
+    },
+    [enabled, tableId, queryClient, setBundle],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    if (!queryClient.getQueryData(queryKeys.tableLayout(tableId))) setReady(false);
+    if (!active) {
+      setReady(false);
+      setLoadedTableId(null);
+      setBundleState(null);
+      return undefined;
+    }
+
+    const id = String(tableId);
+    const cached = queryClient.getQueryData(queryKeys.tableLayout(id));
+    if (cached) {
+      setBundleState(cached);
+      setLoadedTableId(id);
+      setReady(true);
+      return undefined;
+    }
+
+    // Critical: do not leave ready=true from a previous disabled state (that caused
+    // rows?limit=20 before saved layout pageSize=50 loaded).
+    setReady(false);
+    setLoadedTableId(null);
     (async () => {
       await reload({ force: false });
       if (cancelled) return;
@@ -64,7 +96,7 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [reload, queryClient, tableId]);
+  }, [active, tableId, queryClient, reload]);
 
   /** Publish shared layout for everyone (admins). */
   const onLayoutPrefsChange = useCallback(
@@ -72,6 +104,7 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
       if (!tableId || !canSaveShared) return null;
       const result = await saveOrgTableLayoutDefault(tableId, prefs);
       setBundle(result);
+      setLoadedTableId(String(tableId));
       setEpoch((n) => n + 1);
       return result;
     },
@@ -85,6 +118,7 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
       try {
         const result = await saveOrgTableLayoutDefault(tableId, prefs);
         setBundle(result);
+        setLoadedTableId(String(tableId));
         setEpoch((n) => n + 1);
         return { ok: true, message: 'Table layout saved for all users', result };
       } catch {
@@ -101,7 +135,7 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     if (!layout) return org;
     if (!org) return layout;
     // Prefer layout fields, but keep org pageSize when layout omitted it
-    // (otherwise rows fetch at feature default 20, then again at layout 100).
+    // (otherwise rows fetch at default 20, then again at layout 50).
     return {
       ...org,
       ...layout,
@@ -109,9 +143,12 @@ export function useTableLayoutPrefs(tableId, { enabled = true } = {}) {
     };
   }, [bundle]);
 
+  const layoutReady =
+    active && ready && loadedTableId != null && loadedTableId === String(tableId);
+
   return {
     tableId,
-    layoutReady: ready,
+    layoutReady,
     layoutPrefs,
     hasUserLayoutOverride: false,
     hasOrgDefault: Boolean(bundle?.hasOrgDefault || bundle?.orgDefault),

@@ -1,6 +1,7 @@
 import { SummaryChipsBar } from './SummaryChipsBar';
 import { QuickFiltersBar } from '../../DynamicData/QuickFiltersBar';
-import type { ColumnConfig, DataRow, SummaryChipConfig } from '../types';
+import type { SetFilterKnown } from '../../DynamicData/filterOptions';
+import type { ColumnConfig, DataRow, FilterValue, SummaryChipConfig } from '../types';
 
 export type DynamicTableSummaryStripProps = {
   showSummaryChrome: boolean;
@@ -11,6 +12,9 @@ export type DynamicTableSummaryStripProps = {
   filteredRows: DataRow[];
   allRows: DataRow[];
   isDarkMode: boolean;
+  onQuickFilterChange?: (colKey: string, next: FilterValue | null) => void;
+  /** Stable set-filter option lists + counts (survive Apply). */
+  setFilterKnownByKey?: Record<string, SetFilterKnown>;
 };
 
 export function DynamicTableSummaryStrip({
@@ -22,6 +26,8 @@ export function DynamicTableSummaryStrip({
   filteredRows,
   allRows,
   isDarkMode,
+  onQuickFilterChange,
+  setFilterKnownByKey,
 }: DynamicTableSummaryStripProps) {
   if (!showSummaryChrome && !showQuickFiltersChrome) return null;
   return (
@@ -42,7 +48,13 @@ export function DynamicTableSummaryStrip({
         </p>
       )}
       {showQuickFiltersChrome && quickFilterFieldKeys.length > 0 && (
-        <QuickFiltersBar columns={columns} rows={allRows} isDarkMode={isDarkMode} />
+        <QuickFiltersBar
+          columns={columns}
+          rows={allRows}
+          isDarkMode={isDarkMode}
+          onFilterChange={onQuickFilterChange}
+          setFilterKnownByKey={setFilterKnownByKey}
+        />
       )}
       {showQuickFiltersChrome && quickFilterFieldKeys.length === 0 && (
         <p className={`text-[12px] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>

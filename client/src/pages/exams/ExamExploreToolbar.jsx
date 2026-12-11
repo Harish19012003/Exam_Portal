@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Eye, Loader2, Plus, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, Loader2, Plus, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { IconButton } from '../../components/Button';
 import { SearchableSelect } from './SearchableSelect';
 import { CALLING_EXPAND_MODES, DEFAULT_EXAM_VIEW } from '@exam-view/shared';
@@ -20,9 +20,6 @@ export const ExamExploreToolbar = ({
   setRowsPage,
   examDayDateFilterOptions,
   view,
-  canToggleShiftColumns,
-  shiftVisBarOpen,
-  setShiftVisBarOpen,
   isAdmin,
   effectiveDateShifts,
   setIsDateShiftsOpen,
@@ -74,15 +71,6 @@ export const ExamExploreToolbar = ({
           placeholder="Show All"
         />
       </label>
-    )}
-    {view === DEFAULT_EXAM_VIEW && canToggleShiftColumns && (
-      <IconButton
-        label={shiftVisBarOpen ? 'Hide shift filters' : 'Show / hide shift columns'}
-        onClick={() => setShiftVisBarOpen((v) => !v)}
-        aria-pressed={shiftVisBarOpen}
-      >
-        <Eye size={16} strokeWidth={2} />
-      </IconButton>
     )}
     {isAdmin && (
       <>
