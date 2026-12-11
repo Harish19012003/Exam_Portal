@@ -61,7 +61,16 @@ import {
   invalidateExamTableCache,
   warmExamTableCache as warmExamTableCacheImpl,
 } from './exam-table.cache.js';
+import {
+  normalizeUniqueRowAggregates,
+  normalizeUniqueRowKeys,
+  pageUniqueRollupRows,
+  rollupRowsByUniqueKeys,
+} from './unique-row-rollup.js';
+import { cachedUniqueRollup } from './unique-rollup.cache.js';
 import env from '../../../config/env.js';
+
+const OP_GUARD_LIST_VIEW = 'op-guard-list';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
   const viewKey = normalizeView(view);
@@ -461,8 +470,10 @@ const loadListRows = async (examId, options = {}) => {
   let valueKeepKeys = null;
   let valueSlimExtras = null;
   let decodeFields = fields;
+  let slimFields = null;
+  let slimFeatures = null;
   if (slimFor) {
-    const slimFields = await repo.listFields(table.id, slimFor);
+    slimFields = await repo.listFields(table.id, slimFor);
     const examFeatures =
       repo.readViewConfigs(table)?.[slimFor]?.features ??
       (slimFor === DEFAULT_EXAM_VIEW ? table.features : null);
@@ -481,7 +492,7 @@ const loadListRows = async (examId, options = {}) => {
         presetFeatures = null;
       }
     }
-    const slimFeatures = resolveUniqueImportFeaturesForSlim(examFeatures, presetFeatures);
+    slimFeatures = resolveUniqueImportFeaturesForSlim(examFeatures, presetFeatures);
     const uniqueDeps = collectUniqueImportDependencyKeys(slimFeatures);
     valueKeepKeys = new Set([
       CENTER_CODE_KEY,
@@ -509,6 +520,55 @@ const loadListRows = async (examId, options = {}) => {
     decodeFields = [...byKey.values()];
   }
 
+  const uniqueKeys = normalizeUniqueRowKeys(slimFeatures?.uniqueRowKeys);
+  const uniqueAggs = normalizeUniqueRowAggregates(slimFeatures?.uniqueRowAggregates);
+  const opGuardUniqueRollup =
+    (viewKey === OP_GUARD_LIST_VIEW || slimFor === OP_GUARD_LIST_VIEW) && uniqueKeys.length > 0;
+
+  if (opGuardUniqueRollup) {
+    // Full rolled list is Redis/L1 cached (singleflight). Pages/filters slice from it.
+    const rollupParts = {
+      view: viewKey,
+      slimFor,
+      uniqueKeys,
+      uniqueAggs,
+      focusDateId: options.focusDateId,
+      includeHidden,
+    };
+    const rolled = await cachedUniqueRollup(
+      examId,
+      rollupParts,
+      async () => {
+        const allResult = await repo.listRows(table.id, decodeFields, {
+          ...options,
+          all: true,
+          search: '',
+          searchKeys: undefined,
+          filters: undefined,
+          view: viewKey,
+          examId: table.examId || examId,
+          ...(valueKeepKeys ? { valueKeepKeys } : {}),
+          ...(valueSlimExtras ? { valueSlimExtras } : {}),
+        });
+        return rollupRowsByUniqueKeys(allResult.rows || [], uniqueKeys, uniqueAggs, {
+          fields: slimFields || fields,
+          focusDateId: options.focusDateId,
+        });
+      },
+      { examValues: options.examValues },
+    );
+    if (options.all) {
+      const filtered = pageUniqueRollupRows(rolled, {
+        ...options,
+        page: 1,
+        limit: Math.max(rolled.length, 1),
+      });
+      return { ...filtered, page: 1, limit: filtered.total, fields };
+    }
+    const paged = pageUniqueRollupRows(rolled, options);
+    return { ...paged, fields };
+  }
+
   const result = await repo.listRows(table.id, decodeFields, {
     ...options,
     view: viewKey,
@@ -522,7 +582,18 @@ const loadListRows = async (examId, options = {}) => {
 export const listRows = (examId, options = {}) =>
   withMeta(async () => {
     const { examValues, ...rowOpts } = options || {};
-    return cachedRead(examId, rowOpts, () => loadListRows(examId, rowOpts), { examValues });
+    const viewKey = String(rowOpts.view || rowOpts.slimForView || '');
+    // Mark cache key when Op/Guard List will server-rollup Unique-import.
+    const uniqueRollup =
+      !rowOpts.all && (viewKey === OP_GUARD_LIST_VIEW || rowOpts.slimForView === OP_GUARD_LIST_VIEW);
+    const cacheOpts = uniqueRollup ? { ...rowOpts, uniqueRollup: true } : rowOpts;
+    // Pass examValues so Unique-import full-list cache can reuse the ACL gate.
+    return cachedRead(
+      examId,
+      cacheOpts,
+      () => loadListRows(examId, { ...rowOpts, examValues }),
+      { examValues },
+    );
   });
 
 export const getRow = (examId, rowId) =>

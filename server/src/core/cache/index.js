@@ -36,8 +36,11 @@ const parseJson = (raw) => {
   }
 };
 
-const tooLarge = (serialized) => {
-  const max = Number(env.CACHE_MAX_VALUE_BYTES) || 1_500_000;
+const tooLarge = (serialized, maxBytes) => {
+  const max =
+    Number.isFinite(Number(maxBytes)) && Number(maxBytes) > 0
+      ? Number(maxBytes)
+      : Number(env.CACHE_MAX_VALUE_BYTES) || 1_500_000;
   return Buffer.byteLength(serialized, 'utf8') > max;
 };
 
@@ -55,9 +58,9 @@ const l2Get = async (key) => {
   return memoryL2.get(key);
 };
 
-const l2Set = async (key, envelope) => {
+const l2Set = async (key, envelope, maxValueBytes) => {
   const payload = serialize(envelope);
-  if (tooLarge(payload)) {
+  if (tooLarge(payload, maxValueBytes)) {
     bumpStat('bypass');
     logger.debug('[cache] skip set — payload too large', { key, bytes: Buffer.byteLength(payload) });
     return false;
@@ -130,12 +133,13 @@ const loadAndStore = async (key, loader, ttlOpts) => {
   const hard = ttlOpts?.hardTtlMs ?? (Number(env.CACHE_HARD_TTL_MS) || 600_000);
   const jitter = ttlOpts?.jitterMs ?? (Number(env.CACHE_TTL_JITTER_MS) || 30_000);
   const envelope = wrapEnvelope(data, soft, hard, jitter);
-  await l2Set(key, envelope);
+  await l2Set(key, envelope, ttlOpts?.maxValueBytes);
   return data;
 };
 
 const isEmptyResult = (data) => {
   if (data == null) return true;
+  if (Array.isArray(data) && data.length === 0) return true;
   if (Array.isArray(data?.rows) && data.rows.length === 0) return true;
   return false;
 };
@@ -175,8 +179,9 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
   }
 
   bumpStat('miss');
+  const lockTtlMs = Math.max(200, Number(ttlOpts?.lockTtlMs) || 8_000);
   return singleflight(`load:${k}`, async () => {
-    const locked = await withRedisLock(`${k}:lock`, 8_000, async () => {
+    const locked = await withRedisLock(`${k}:lock`, lockTtlMs, async () => {
       // Re-check after lock — leader may have filled.
       const again = readEnvelope(await l2Get(k));
       const st = envelopeState(again);
@@ -193,12 +198,17 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
 
     if (locked != null) return locked;
 
-    // Lost lock — try L2 once more, else load locally (rare).
-    const waited = readEnvelope(await l2Get(k));
-    const st = envelopeState(waited);
-    if (st === 'fresh' || st === 'stale') {
-      l1.set(k, waited, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
-      return waited.data;
+    // Lost lock — try L2 once more (poll briefly; rollups can take >40ms).
+    const waitMs = Math.min(2_500, Math.max(80, Math.floor(lockTtlMs / 20)));
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      const waited = readEnvelope(await l2Get(k));
+      const st = envelopeState(waited);
+      if (st === 'fresh' || st === 'stale') {
+        l1.set(k, waited, Number(env.CACHE_L1_SOFT_TTL_MS) || 10_000);
+        return waited.data;
+      }
+      await new Promise((r) => setTimeout(r, 60 + Math.floor(Math.random() * 40)));
     }
     return loadAndStore(k, loader, ttlOpts);
   });
@@ -258,6 +268,7 @@ export const bumpGeneration = async (examId) => {
   l1.clearPrefix(cacheKey('exam', 'rows', id));
   l1.clearPrefix(cacheKey('exam', 'table', id));
   l1.clearPrefix(cacheKey('exam', 'calling', id));
+  l1.clearPrefix(cacheKey('exam', 'unique-rollup', id));
   l1.clearPrefix(cacheKey('exam', 'gate', id));
   l1.clearPrefix(cacheKey('exams', 'detail', id));
   if (id === '_exams_list_') {
@@ -318,7 +329,7 @@ export const putCache = async (key, data, ttlOpts = {}) => {
   const hard = ttlOpts?.hardTtlMs ?? (Number(env.CACHE_HARD_TTL_MS) || 600_000);
   const jitter = ttlOpts?.jitterMs ?? (Number(env.CACHE_TTL_JITTER_MS) || 30_000);
   const envelope = wrapEnvelope(data, soft, hard, jitter);
-  await l2Set(String(key), envelope);
+  await l2Set(String(key), envelope, ttlOpts?.maxValueBytes);
 };
 
 export { pingRedis, closeRedis, getCacheStats, resetCacheStats };

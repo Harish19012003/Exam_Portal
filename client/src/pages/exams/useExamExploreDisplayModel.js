@@ -66,6 +66,7 @@ import { loadExamFields } from './examFieldTypes';
  * @param {number}   params.rowsPage
  * @param {number}   params.rowsPageSize
  * @param {number}   params.rowsTotal               — server total row count
+ * @param {boolean}  [params.serverUniqueRollup]    — Op/Guard List: server already rolled up
  */
 export function useExamExploreDisplayModel({
   examId,
@@ -94,6 +95,7 @@ export function useExamExploreDisplayModel({
   rowsPage,
   rowsPageSize,
   rowsTotal,
+  serverUniqueRollup = false,
 }) {
   // ── Column derivation ──────────────────────────────────────────────
   const tableColumns = useMemo(() => {
@@ -200,6 +202,8 @@ export function useExamExploreDisplayModel({
 
   const uniqueAllRows = useMemo(() => {
     if (!uniqueImportActive) return tableRows;
+    // Op/Guard List: server already returned one page of rolled-up groups.
+    if (serverUniqueRollup) return tableRows;
     return rollupRowsByUniqueKeys(tableRows, uniqueRowKeys, uniqueRowAggregates, {
       // Prefer Center list dateShifts so focus-date columns use real shift cells.
       dateShifts: centerListDateShifts,
@@ -211,6 +215,7 @@ export function useExamExploreDisplayModel({
   }, [
     tableRows,
     uniqueImportActive,
+    serverUniqueRollup,
     uniqueRowKeys,
     uniqueRowAggregates,
     centerListDateShifts,
@@ -250,10 +255,12 @@ export function useExamExploreDisplayModel({
   });
 
   // Unique import: search/filter the full derived set, then page in the UI.
+  // Op/Guard List server rollup: search/filter/page already applied on the API.
   // Exam Day: search/filters are server-side on Center list; date applied in expand.
   const derivedFilteredRows = useMemo(() => {
     if (examDayLive) return rowsWithSummary;
     if (!uniqueImportActive) return rowsWithSummary;
+    if (serverUniqueRollup) return rowsWithSummary;
     let next = rowsWithSummary;
     if (rowsSearch) next = applySearch(next, rowsSearch, tableColumns, {});
     if (rowsFilters && Object.keys(rowsFilters).length) {
@@ -262,6 +269,7 @@ export function useExamExploreDisplayModel({
     return next;
   }, [
     uniqueImportActive,
+    serverUniqueRollup,
     examDayLive,
     rowsWithSummary,
     rowsSearch,
@@ -272,10 +280,12 @@ export function useExamExploreDisplayModel({
   const displayTableRows = useMemo(() => {
     if (examDayLive) return derivedFilteredRows;
     if (!uniqueImportActive) return rowsWithSummary;
+    if (serverUniqueRollup) return rowsWithSummary;
     const start = (rowsPage - 1) * rowsPageSize;
     return derivedFilteredRows.slice(start, start + rowsPageSize);
   }, [
     uniqueImportActive,
+    serverUniqueRollup,
     examDayLive,
     rowsWithSummary,
     derivedFilteredRows,
@@ -289,7 +299,9 @@ export function useExamExploreDisplayModel({
   }, [centerListDateShifts]);
 
   // Exam Day pager tracks Center list totals (1 date ≈ 1 row/center; Show All ≈ × dates).
-  const displayTotal = uniqueImportActive
+  const displayTotal = serverUniqueRollup
+    ? rowsTotal
+    : uniqueImportActive
     ? derivedFilteredRows.length
     : examDayLive
       ? examDayDateFilterId

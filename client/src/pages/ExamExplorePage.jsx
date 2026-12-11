@@ -326,10 +326,13 @@ export const ExamExplorePage = () => {
         : matchedPreset?.features?.callingExpand;
     return resolveCallingExpandForLabel(raw, callingLabel);
   }, [features?.callingExpand, matchedPreset?.features?.callingExpand, callingLabel]);
-  // Unique import: load every shared center, then page in the UI.
+  // Unique import: load every shared center, then page in the UI — except Op/Guard List,
+  // which server-rollups + pages (stops multi‑MB all=1 downloads).
   // Exam Day: server-paginate Center list, expand only this page (prefer one exam date).
   // Op/Guard Calling: own row bag with server pagination (never all:true).
-  const loadAllSharedCenters = uniqueImportActive && !examDayLive;
+  const opGuardListUniqueServer =
+    uniqueImportActive && !examDayLive && view === 'op-guard-list';
+  const loadAllSharedCenters = uniqueImportActive && !examDayLive && !opGuardListUniqueServer;
   /** Slim API payload to this tab’s columns (Exam Day still reads center-list rows). */
   const rowsSlimForView = examDayLive ? EXAM_DAY_VIEW : view;
   // Wait for bootstrap ready + layout page size so Unique-import (all vs page)
@@ -352,6 +355,7 @@ export const ExamExplorePage = () => {
           // searchKeys only matter when searching — skip the huge key list on open.
           ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
           filters: rowsFilters,
+          ...(opGuardListUniqueServer && focusDateId ? { focusDateId } : {}),
         }),
     enabled: rowsQueryEnabled,
   });
@@ -610,6 +614,7 @@ export const ExamExplorePage = () => {
     rowsPage,
     rowsPageSize,
     rowsTotal,
+    serverUniqueRollup: opGuardListUniqueServer,
   });
 
   /**
@@ -618,7 +623,18 @@ export const ExamExplorePage = () => {
    */
   const getExportRows = useCallback(async () => {
     let built;
-    if (uniqueImportActive && !examDayLive) {
+    if (opGuardListUniqueServer) {
+      const payload = await listExamRows(examId, {
+        all: true,
+        view,
+        slimForView: rowsSlimForView,
+        search: rowsSearch,
+        ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
+        filters: rowsFilters,
+        ...(focusDateId ? { focusDateId } : {}),
+      });
+      built = buildExamTableRows(Array.isArray(payload?.rows) ? payload.rows : []);
+    } else if (uniqueImportActive && !examDayLive) {
       built = derivedFilteredRows;
     } else if (!examId) {
       built = derivedFilteredRows;
@@ -647,15 +663,18 @@ export const ExamExplorePage = () => {
 
     return resolveRowsForExport(built, fields);
   }, [
+    opGuardListUniqueServer,
     uniqueImportActive,
     examDayLive,
     derivedFilteredRows,
     examId,
     rowsSearch,
+    rowsSearchTrimmed,
     rowSearchKeys,
     rowsFilters,
     view,
     rowsSlimForView,
+    focusDateId,
     centerListDateShifts,
     fields,
     examDayDateFilterId,

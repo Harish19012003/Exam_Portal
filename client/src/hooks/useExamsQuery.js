@@ -35,6 +35,7 @@ export const useExamRows = (
     all = false,
     view = 'center-list',
     slimForView = '',
+    focusDateId = '',
     enabled,
     ...options
   } = {},
@@ -44,6 +45,7 @@ export const useExamRows = (
   const fetchAll = Boolean(all);
   const viewKey = String(view || 'center-list');
   const slimKey = String(slimForView || '').trim();
+  const focusKey = String(focusDateId || '').trim();
   return useQuery({
     queryKey: queryKeys.exams.rows(
       examId,
@@ -54,6 +56,7 @@ export const useExamRows = (
       fetchAll,
       viewKey,
       slimKey,
+      focusKey,
     ),
     queryFn: async () => {
       const data = await listExamRows(examId, {
@@ -65,6 +68,7 @@ export const useExamRows = (
         all: fetchAll,
         view: viewKey,
         ...(slimKey ? { slimForView: slimKey } : {}),
+        ...(focusKey ? { focusDateId: focusKey } : {}),
       });
       if (Array.isArray(data)) {
         return {

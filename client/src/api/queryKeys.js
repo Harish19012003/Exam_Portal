@@ -60,6 +60,7 @@ export const queryKeys = {
       all = false,
       view = 'center-list',
       slimForView = '',
+      focusDateId = '',
     ) => [
       ...queryKeys.exams.all,
       'rows',
@@ -70,6 +71,7 @@ export const queryKeys = {
       String(search || '').trim(),
       String(filtersSig || ''),
       String(slimForView || ''),
+      String(focusDateId || ''),
     ],
     rowFacets: (examId, view = 'center-list', keysSig = '', search = '', filtersSig = '') => [
       ...queryKeys.exams.all,

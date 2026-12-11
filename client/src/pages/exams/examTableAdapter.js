@@ -262,10 +262,15 @@ export const buildExamTableRows = (exams = []) =>
       if (!(k in values)) values[k] = updatedLabel;
     });
 
+    const uniqueMemberIds = Array.isArray(exam.uniqueMemberIds)
+      ? exam.uniqueMemberIds.map(String).filter(Boolean)
+      : undefined;
+
     return {
       rowId: exam.id,
       id: exam.id,
       version: 1,
       values,
+      ...(uniqueMemberIds?.length ? { uniqueMemberIds } : {}),
     };
   });

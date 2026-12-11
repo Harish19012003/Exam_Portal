@@ -103,6 +103,8 @@ export const listRows = async (req, res, next) => {
       String(req.query?.includeHidden || '').toLowerCase() === 'true';
     const slimForView =
       typeof req.query?.slimForView === 'string' ? String(req.query.slimForView).trim() : '';
+    const focusDateId =
+      typeof req.query?.focusDateId === 'string' ? String(req.query.focusDateId).trim() : '';
     const result = await service.listRows(req.params.examId, {
       page,
       limit,
@@ -114,6 +116,7 @@ export const listRows = async (req, res, next) => {
       ...(all ? { all: true } : {}),
       ...(includeHidden ? { includeHidden: true } : {}),
       ...(slimForView ? { slimForView } : {}),
+      ...(focusDateId ? { focusDateId } : {}),
     });
     const { fields: allFields = [], ...pageResult } = result || {};
     const rows = (pageResult.rows || [])

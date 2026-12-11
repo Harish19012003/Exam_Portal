@@ -95,6 +95,8 @@ export const rowsCacheKey = async (examId, options = {}) => {
   const limit = options.all ? 'all' : String(options.limit ?? 50);
   const fh = filtersHash(options.filters, options.search, options.searchKeys);
   const hidden = options.includeHidden ? '1' : '0';
+  const rollup = options.uniqueRollup ? 'ur1' : 'ur0';
+  const focus = String(options.focusDateId || '').trim() || '-';
   const ns = isOperatorGuardCallingView(view) ? 'calling' : 'rows';
   return cacheKey(
     'exam',
@@ -107,6 +109,8 @@ export const rowsCacheKey = async (examId, options = {}) => {
     limit,
     fh,
     hidden,
+    rollup,
+    focus,
   );
 };
 

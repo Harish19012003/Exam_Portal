@@ -439,6 +439,11 @@ export const siblingIdsForUniqueRow = (rows = [], rowId, keys = []) => {
   if (!keyList.length || !rowId) return [String(rowId)].filter(Boolean);
   const edited = (rows || []).find((r) => String(r.id || r.rowId) === String(rowId));
   if (!edited) return [String(rowId)];
+  // Server Unique-import rollup (Op/Guard List) attaches member ids on the group row.
+  const fromServer = Array.isArray(edited.uniqueMemberIds)
+    ? edited.uniqueMemberIds.map(String).filter(Boolean)
+    : [];
+  if (fromServer.length) return fromServer;
   const composite = uniqueRowComposite(rowValues(edited), keyList);
   if (!composite) return [String(rowId)];
   const ids = (rows || [])

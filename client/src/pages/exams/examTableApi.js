@@ -63,6 +63,7 @@ export const listExamRows = async (
     all = false,
     view = DEFAULT_EXAM_VIEW,
     slimForView = '',
+    focusDateId = '',
   } = {},
 ) =>
   unwrap(
@@ -82,6 +83,9 @@ export const listExamRows = async (
         ...(examRowsFiltersSig(filters) ? { filters: JSON.stringify(filters) } : {}),
         ...(String(slimForView || '').trim()
           ? { slimForView: String(slimForView).trim() }
+          : {}),
+        ...(String(focusDateId || '').trim()
+          ? { focusDateId: String(focusDateId).trim() }
           : {}),
       },
     }),
