@@ -77,6 +77,8 @@ export const SearchableSelect = ({
 
   useEffect(() => {
     if (!open) return undefined;
+    // Capture phase so clicks inside a modal still close us (modals often
+    // stopPropagation on bubble mousedown to protect the backdrop).
     const onPointerDown = (e) => {
       const t = e.target;
       const inside =
@@ -86,8 +88,8 @@ export const SearchableSelect = ({
         setQuery('');
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('mousedown', onPointerDown, true);
+    return () => document.removeEventListener('mousedown', onPointerDown, true);
   }, [open]);
 
   // Portal: position against the trigger. Do NOT clear search on dialog scroll —

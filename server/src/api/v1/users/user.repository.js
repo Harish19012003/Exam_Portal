@@ -1,5 +1,6 @@
 import { BaseRepository } from '../../../database/base.repository.js';
 import { User } from '../../../database/entities/index.js';
+import { invalidateAuthUserCache } from '../auth/auth-user.cache.js';
 
 class UserRepository extends BaseRepository {
   constructor() {
@@ -138,6 +139,38 @@ class UserRepository extends BaseRepository {
     return row ? this.toPlain(row) : null;
   }
 
+  /**
+   * Slim projection for /auth/refresh — no password_hash, fewer fields over the wire from Mongo.
+   */
+  async findAuthSnapshot(id) {
+    const row = await this.repo().findOne(
+      { _id: String(id) },
+      {
+        fields: [
+          'email',
+          'first_name',
+          'last_name',
+          'phone_number',
+          'user_code',
+          'role',
+          'status',
+          'is_primary',
+          'permissions',
+          'access_overrides',
+          'tag_ids',
+          'two_factor_enabled',
+          'timezone',
+          'avatar_url',
+        ],
+      },
+    );
+    if (!row) return null;
+    const plain = this.toPlain(row);
+    delete plain.password_hash;
+    delete plain.avatar_public_id;
+    return plain;
+  }
+
   _normalizeCreatePayload(data) {
     const payload = { ...data };
     if (payload.id && !payload._id) {
@@ -198,6 +231,7 @@ class UserRepository extends BaseRepository {
     }
     em.assign(entity, payload);
     await em.flush();
+    await invalidateAuthUserCache(id);
     return true;
   }
 

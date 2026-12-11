@@ -249,6 +249,15 @@ export const ExamFieldEditorForm = ({
                 <span>Unique values</span>
               </label>
             )}
+
+            <label className="exams-check-row efb-field-check">
+              <input
+                type="checkbox"
+                checked={Boolean(form.filterAsList)}
+                onChange={(e) => setForm((p) => ({ ...p, filterAsList: e.target.checked }))}
+              />
+              <span>Filter as list from table</span>
+            </label>
           </div>
         </div>
 

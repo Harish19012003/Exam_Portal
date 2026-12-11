@@ -13,6 +13,7 @@ import { DynamicTableImportProgressChip } from './components/DynamicTableImportP
 import { diffAggregations } from './utils/layoutDraft';
 import { pickLayoutSlice } from './utils/prefsStorage';
 import { isSharedViewFeatureKey, toggleSharedViewFeature } from '../DynamicData/sharedViewFeaturesStore';
+import type { SetFilterKnown } from '../DynamicData/filterOptions';
 import type { DataRow, FilterValue, TableFeaturesConfig } from './types';
 
 export type DynamicTableOverlaysProps = Record<string, unknown>;
@@ -24,6 +25,7 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
     filterAnchorRect,
     displayFilters,
     handleSyncedFilterChange,
+    setFilterKnownByKey,
     isDarkMode,
     enableFeatureBuilder,
     featureConfig,
@@ -79,6 +81,12 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
         <FilterPanel
           column={currentFilterCol}
           allColumns={state.columns}
+          rows={state.rows}
+          known={
+            setFilterKnownByKey && typeof setFilterKnownByKey === 'object'
+              ? (setFilterKnownByKey as Record<string, SetFilterKnown>)[String(state.openFilterKey || '')]
+              : undefined
+          }
           currentFilter={displayFilters[state.openFilterKey]}
           anchorRect={filterAnchorRect}
           onFilterChange={filter => handleSyncedFilterChange(state.openFilterKey!, filter)}

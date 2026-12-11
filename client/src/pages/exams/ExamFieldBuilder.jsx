@@ -174,6 +174,7 @@ export const ExamFieldBuilder = ({
 
   // Add Date Total Center / Date Max All Day when Unique import gains count / Max-all-day.
   // Do not depend on `fields` — re-running after a delete was undeleting those columns.
+  // Write-to result columns are real page fields only (created by the user / Bulk add).
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;
   useEffect(() => {
@@ -391,6 +392,7 @@ export const ExamFieldBuilder = ({
       keyTouched: true,
       dataType: editType,
       required: Boolean(field.required),
+      filterAsList: Boolean(field.filterAsList),
       unique: Boolean(field.unique) || field.dataType === 'sequence',
       optionsText: (field.options || []).join('\n'),
       formula: field.formula || '',

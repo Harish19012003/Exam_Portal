@@ -209,14 +209,49 @@ export function useExamExploreFieldAndFeatures({
           dateShifts: source?.dateShifts ?? featuresRef.current?.dateShifts,
         }),
       );
+      // Unique import: Write-to targets must already be real columns on this page.
+      const pageKeys = new Set(
+        (fieldsRef.current || []).map((f) => String(f?.key || '').trim()).filter(Boolean),
+      );
+      const aggregates = Array.isArray(next.uniqueRowAggregates) ? next.uniqueRowAggregates : [];
+      const missingTargets = aggregates
+        .map((r) => String(r?.targetKey || '').trim())
+        .filter((k) => k && !pageKeys.has(k));
+      if (missingTargets.length) {
+        setMessage(
+          `Unique import Write to needs columns on this page first: ${missingTargets.join(', ')}. Add them in Bulk add, then save Unique import again.`,
+        );
+        return;
+      }
       setFeatures(next);
       featuresRef.current = next;
       setIsSavingFeatures(true);
       try {
-        await saveExamTableConfig(examId, { features: next, view });
-        lastSavedFeaturesRef.current = next;
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        // Persist current fields + features together so Unique import never lands features-only.
+        const snap = await saveExamTableConfig(examId, {
+          fields: fieldsRef.current,
+          features: next,
+          confirmDrops: true,
+          view,
+        });
+        serverFieldsRef.current = snap.fields;
+        setFields(snap.fields);
+        fieldsRef.current = snap.fields;
+        const savedFeatures = tableFeaturesFor(snap.features);
+        setFeatures(savedFeatures);
+        featuresRef.current = savedFeatures;
+        lastSavedFeaturesRef.current = savedFeatures;
         setFeaturesDirty(false);
         setMessage(`Feature Builder settings saved for ${viewTitle}`);
+        // Slim keep-keys follow uniqueRowAggregates — reload so Sum/Count see source values.
+        if (
+          (Array.isArray(savedFeatures.uniqueRowKeys) && savedFeatures.uniqueRowKeys.length) ||
+          (Array.isArray(savedFeatures.uniqueRowAggregates) &&
+            savedFeatures.uniqueRowAggregates.length)
+        ) {
+          await loadRows?.();
+        }
       } catch (err) {
         setFeaturesDirty(true);
         setMessage(apiErrorMessage(err, 'Could not save the settings'));
@@ -224,7 +259,23 @@ export function useExamExploreFieldAndFeatures({
         setIsSavingFeatures(false);
       }
     },
-    [isAdmin, examId, view, viewTitle, featuresRef, lastSavedFeaturesRef, setFeatures, setFeaturesDirty, setIsSavingFeatures, setMessage],
+    [
+      isAdmin,
+      examId,
+      view,
+      viewTitle,
+      featuresRef,
+      fieldsRef,
+      serverFieldsRef,
+      saveTimerRef,
+      lastSavedFeaturesRef,
+      setFields,
+      setFeatures,
+      setFeaturesDirty,
+      setIsSavingFeatures,
+      setMessage,
+      loadRows,
+    ],
   );
 
   const handleResetLayoutToDefault = useCallback(async () => {

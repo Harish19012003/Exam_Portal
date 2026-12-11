@@ -74,6 +74,7 @@ export const ExamExploreTablePanel = ({
   setRowsSearchInput,
   rowsFilters,
   setRowsFilters,
+  filterFacets,
 }) => (
   <div className="exams-table-panel">
     {pageLoading ||
@@ -199,6 +200,8 @@ export const ExamExploreTablePanel = ({
               setRowsFilters(next && typeof next === 'object' ? next : {});
               setRowsPage(1);
             },
+            filterFacets:
+              filterFacets && typeof filterFacets === 'object' ? filterFacets : undefined,
           }}
         />
       </div>

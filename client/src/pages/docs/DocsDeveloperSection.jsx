@@ -89,6 +89,82 @@ export const DocsDeveloperSection = () => (
               sync from Center list / shared rows.
             </li>
           </ul>
+
+          <h4 className="docs-dev-subtitle">How calculation works</h4>
+          <p className="docs-card-summary">
+            Two kinds of “calculation” live on a service preset. Neither invents new truth —
+            both <em>read</em> values that already sit on the row documents above and paint a
+            derived cell for display (or for Unique import rollups).
+          </p>
+
+          <ol className="docs-steps">
+            <li>
+              <strong>Combined column</strong> (join text on one row)
+              <ul className="docs-dev-sublist">
+                <li>
+                  How to do it: preset editor → Bulk add → Import from preset → tick 2+ columns
+                  → turn on <em>Combine into one column</em> → name it, pick separator / order →
+                  Add combined column → Save.
+                </li>
+                <li>
+                  How it works: the preset stores only the recipe —
+                  <code className="docs-dev-collection">dataType: combined</code> plus
+                  <code className="docs-dev-collection">combine.keys</code> and
+                  <code className="docs-dev-collection">combine.separator</code>. The joined
+                  string is <em>not</em> saved on the row. At display time the table reads the
+                  part keys from the same row’s value bag and joins non-empty parts
+                  (e.g. <code className="docs-dev-collection">center_name</code> +{' '}
+                  <code className="docs-dev-collection">center_address</code> →
+                  “ABC School, 12 MG Road”).
+                </li>
+                <li>
+                  Shared pages (<CollectionName name="exam_rows" />): parts can live on Center
+                  list only. Mock Day (and Op/Guard List / Exam Day / Bio Address) still see
+                  them because they share the same documents — no support columns on Mock Day.
+                </li>
+                <li>
+                  Op/Guard Calling (<CollectionName name="exam_calling_rows" />): its own rows,
+                  so every part key must exist on that page (or stay in sync from Center list /
+                  shared rows). Otherwise the join has nothing to read.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <strong>Unique import calculation</strong> (Count / Sum across a group)
+              <ul className="docs-dev-sublist">
+                <li>
+                  How to do it: Bulk add → Import from preset → Unique import → pick the unique
+                  key(s) → add a calculation: Count (optionally where a column matches) or Sum
+                  of a source field → Write to a column on this page → Save.
+                </li>
+                <li>
+                  How it works: Unique import collapses many center rows into one row per unique
+                  key. For each group it either counts matching members or sums a source number
+                  (including Max-all-day / date-shift formulas when that is the Sum-of source),
+                  then writes the result into the Write-to column on the rolled-up row.
+                </li>
+                <li>
+                  Same collection rule: on shared pages the source numbers come from{' '}
+                  <CollectionName name="exam_rows" />; Calling must have those source columns
+                  on its own rows (kept in sync).
+                </li>
+              </ul>
+            </li>
+          </ol>
+
+          <ul className="docs-notes">
+            <li>
+              <strong>Not stored as a fork:</strong> combined cells are painted on read and
+              stripped before persist. Editing a part on Center list updates every shared tab
+              that joins it on the next load.
+            </li>
+            <li>
+              <strong>Formula columns</strong> (Feature Builder type Formula / date-shift Max /
+              All day) are a third, per-cell expression over{' '}
+              <code className="docs-dev-collection">{'{column_key}'}</code> tokens — also
+              computed at display time, not a separate Mongo collection.
+            </li>
+          </ul>
         </article>
       </div>
     </section>

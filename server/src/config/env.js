@@ -52,6 +52,23 @@ const envSchema = z.object({
 
   RATE_LIMIT_WINDOW_MS: z.string().transform(Number).default('900000'),
   RATE_LIMIT_MAX: z.string().transform(Number).default('100'),
+
+  /** Exam Explore table cache: memory (default) or redis. */
+  CACHE_DRIVER: z.enum(['memory', 'redis']).default('memory'),
+  REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  CACHE_KEY_PREFIX: z.string().default('examview:'),
+  CACHE_WARM_ON_BOOT: z
+    .string()
+    .default('false')
+    .transform((v) => ['1', 'true', 'yes'].includes(String(v || '').toLowerCase())),
+  /** Ops calendar for Today / Last-7 cache eligibility. */
+  CACHE_SCHEDULE_TZ: z.string().default('Asia/Kolkata'),
+  CACHE_SOFT_TTL_MS: z.string().transform(Number).default('90000'),
+  CACHE_HARD_TTL_MS: z.string().transform(Number).default('600000'),
+  CACHE_TTL_JITTER_MS: z.string().transform(Number).default('30000'),
+  CACHE_L1_SOFT_TTL_MS: z.string().transform(Number).default('10000'),
+  CACHE_MAX_VALUE_BYTES: z.string().transform(Number).default('1500000'),
+  CACHE_NEGATIVE_SOFT_TTL_MS: z.string().transform(Number).default('20000'),
 });
 
 const parsed = envSchema.safeParse(process.env);

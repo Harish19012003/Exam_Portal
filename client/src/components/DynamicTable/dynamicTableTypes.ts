@@ -145,6 +145,11 @@ export interface DynamicTableProps {
     filters?: Record<string, FilterValue>;
     /** Parent applies filters across all records (API), then returns the page. */
     onFiltersChange?: (filters: Record<string, FilterValue>) => void;
+    /**
+     * Mongo facet counts per set-filter field: `{ [fieldKey]: { [value]: count } }`.
+     * When set, filter dropdowns use these DB totals instead of page-local counts.
+     */
+    filterFacets?: Record<string, Record<string, number>>;
   };
   /**
    * Optional handle for pages that bulk-toggle column visibility

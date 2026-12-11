@@ -16,7 +16,7 @@ import {
   normalizeCallingLabel,
   resolveCallingExpandForLabel,
 } from '@exam-view/shared';
-import { useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
+import { useExamRowFacets, useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess } from '../hooks/useAccess';
 import {
@@ -38,8 +38,7 @@ import {
 import { resolveExamLayoutTableId } from './exams/examTableLayoutId';
 import { DEFAULT_EXAM_TABLE_FEATURES } from './exams/examTableConfig';
 import {
-  normalizeUniqueRowAggregates,
-  normalizeUniqueRowKeys,
+  resolveUniqueImportFeatures,
   uniqueAggregateTargetKeys,
 } from './exams/examUniqueRows';
 import {
@@ -129,7 +128,8 @@ export const ExamExplorePage = () => {
 
   // Shared by service + tab (all Bio-Metric Center lists share one layout). Extra
   // exam-only columns stay on that exam; missing keys in the shared layout are ignored.
-  // Wait for `exam` so we don't briefly key by per-exam id before service is known.
+  // Wait for `exam` so layout id is stable (service key) — switching null→per-exam→service
+  // used to load two page sizes (Feature default 15, then saved 50).
   const serviceValue = exam?.values?.service;
   const layoutTableId =
     tableInfo && exam
@@ -147,14 +147,27 @@ export const ExamExplorePage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(layoutTableId, { enabled: Boolean(layoutTableId) });
 
-  // Need table + layout prefs (when a layout id exists) before the first rows fetch.
-  const pageSizeReady = Boolean(tableInfo) && (!layoutTableId || layoutReady);
   const ALLOWED_PAGE_SIZES = useMemo(
     () => [10, 15, 20, 25, 50, 100, 200, 500],
     [],
   );
 
-  /** Final page size for the rows query — resolved before enable (no 20→100 double fetch). */
+  // Preset layout pageSize (service default) — same source the grid uses when org layout has none.
+  const presetLayoutPageSize = useMemo(() => {
+    const preset = findPresetForService(presets, serviceValue, view);
+    const n = Number(preset?.layout?.pageSize);
+    return Number.isFinite(n) && ALLOWED_PAGE_SIZES.includes(n) ? n : null;
+  }, [presets, serviceValue, view, ALLOWED_PAGE_SIZES]);
+
+  // Block rows until exam + saved layout config are ready — one limit only.
+  const pageSizeReady =
+    Boolean(tableInfo) && Boolean(exam) && Boolean(layoutTableId) && layoutReady;
+
+  /**
+   * One page size for the rows API — match saved display config only.
+   * Priority: user override → saved/org layout pageSize → preset layout pageSize → default.
+   * Never fetch until layoutReady (see useTableLayoutPrefs) or we reintroduce limit=20 then 50.
+   */
   const resolvedRowsPageSize = useMemo(() => {
     if (!pageSizeReady) return null;
     if (userPageSize != null && ALLOWED_PAGE_SIZES.includes(Number(userPageSize))) {
@@ -162,14 +175,13 @@ export const ExamExplorePage = () => {
     }
     const saved = Number(savedLayoutPrefs?.pageSize);
     if (Number.isFinite(saved) && ALLOWED_PAGE_SIZES.includes(saved)) return saved;
-    const fromFeatures = Number(features?.defaultPageSize);
-    if (ALLOWED_PAGE_SIZES.includes(fromFeatures)) return fromFeatures;
+    if (presetLayoutPageSize != null) return presetLayoutPageSize;
     return Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) || 20;
   }, [
     userPageSize,
     pageSizeReady,
     savedLayoutPrefs?.pageSize,
-    features?.defaultPageSize,
+    presetLayoutPageSize,
     ALLOWED_PAGE_SIZES,
   ]);
 
@@ -281,17 +293,13 @@ export const ExamExplorePage = () => {
     ],
   );
 
-  const uniqueRowKeys = useMemo(() => {
-    const fromExam = normalizeUniqueRowKeys(features?.uniqueRowKeys);
-    if (fromExam.length) return fromExam;
-    return normalizeUniqueRowKeys(matchedPreset?.features?.uniqueRowKeys);
-  }, [features?.uniqueRowKeys, matchedPreset?.features?.uniqueRowKeys]);
-  const uniqueRowAggregates = useMemo(() => {
-    const fromExam = normalizeUniqueRowAggregates(features?.uniqueRowAggregates);
-    if (fromExam.length) return fromExam;
-    // Preset may have Count/Sum before the exam features were refreshed.
-    return normalizeUniqueRowAggregates(matchedPreset?.features?.uniqueRowAggregates);
-  }, [features?.uniqueRowAggregates, matchedPreset?.features?.uniqueRowAggregates]);
+  // Same Unique-import resolution on every tab (and on the server slim payload).
+  const uniqueImportResolved = useMemo(
+    () => resolveUniqueImportFeatures(features, matchedPreset?.features),
+    [features, matchedPreset?.features],
+  );
+  const uniqueRowKeys = uniqueImportResolved.uniqueRowKeys;
+  const uniqueRowAggregates = uniqueImportResolved.uniqueRowAggregates;
   const uniqueImportActive = uniqueRowKeys.length > 0;
   const aggregateTargetKeys = useMemo(
     () => uniqueAggregateTargetKeys(uniqueRowAggregates),
@@ -324,8 +332,14 @@ export const ExamExplorePage = () => {
   const loadAllSharedCenters = uniqueImportActive && !examDayLive;
   /** Slim API payload to this tab’s columns (Exam Day still reads center-list rows). */
   const rowsSlimForView = examDayLive ? EXAM_DAY_VIEW : view;
+  // Wait for bootstrap ready + layout page size so Unique-import (all vs page)
+  // and pageSize are stable — avoids 15-then-50 / page-then-all double fetches.
   const rowsQueryEnabled =
-    Boolean(examId) && Boolean(tableInfo) && resolvedRowsPageSize != null;
+    status === 'ready' &&
+    Boolean(examId) &&
+    Boolean(tableInfo) &&
+    resolvedRowsPageSize != null;
+  const rowsSearchTrimmed = String(rowsSearch || '').trim();
   const rowsQuery = useExamRows(examId, {
     view: examDayLive ? DEFAULT_EXAM_VIEW : view,
     slimForView: rowsSlimForView,
@@ -335,7 +349,8 @@ export const ExamExplorePage = () => {
           page: rowsPage,
           limit: resolvedRowsPageSize || rowsPageSize,
           search: rowsSearch,
-          searchKeys: rowSearchKeys,
+          // searchKeys only matter when searching — skip the huge key list on open.
+          ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
           filters: rowsFilters,
         }),
     enabled: rowsQueryEnabled,
@@ -344,7 +359,9 @@ export const ExamExplorePage = () => {
   const rowsTotal = Number(rowsQuery.data?.total) || 0;
   const rowsLoading =
     Boolean(tableInfo) &&
-    (resolvedRowsPageSize == null || (rowsQuery.isPending && !rowsQuery.data));
+    (status !== 'ready' ||
+      resolvedRowsPageSize == null ||
+      (rowsQuery.isPending && !rowsQuery.data));
   const rowsPageKey = loadAllSharedCenters
     ? { all: true, view, slimForView: rowsSlimForView }
     : {
@@ -353,6 +370,37 @@ export const ExamExplorePage = () => {
         view: examDayLive ? DEFAULT_EXAM_VIEW : view,
         slimForView: rowsSlimForView,
       };
+
+  // Set-filter DB facets (option lists + counts) — not the current page slice.
+  const FACET_FIELD_TYPES = useMemo(
+    () => new Set(['status', 'dropdown', 'select', 'multiselect', 'tags', 'smartPick']),
+    [],
+  );
+  const facetKeys = useMemo(
+    () =>
+      (fields || [])
+        .filter(
+          (f) =>
+            f?.key &&
+            (f.filterAsList || FACET_FIELD_TYPES.has(String(f.dataType || ''))),
+        )
+        .map((f) => String(f.key)),
+    [fields, FACET_FIELD_TYPES],
+  );
+  // Defer facets until rows have painted — facets were racing rows (~1.4s) on open.
+  const facetsQuery = useExamRowFacets(examId, {
+    keys: facetKeys,
+    search: loadAllSharedCenters ? '' : rowsSearch,
+    ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
+    filters: loadAllSharedCenters ? undefined : rowsFilters,
+    view: examDayLive ? DEFAULT_EXAM_VIEW : view,
+    enabled:
+      rowsQueryEnabled &&
+      Boolean(rowsQuery.data) &&
+      facetKeys.length > 0 &&
+      !callingLive,
+  });
+  const filterFacets = facetsQuery.data?.facets || {};
 
   // Do not prefetch assignable on page load — each tag set was doubling Network noise
   // (OPTIONS+GET × N fields). Picker loads on first cell open via UserAssigneeEditor.
@@ -939,6 +987,7 @@ export const ExamExplorePage = () => {
         setRowsSearchInput={setRowsSearchInput}
         rowsFilters={rowsFilters}
         setRowsFilters={setRowsFilters}
+        filterFacets={filterFacets}
       />
 
       <ExamExploreAuxiliaryModals

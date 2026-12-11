@@ -16,6 +16,7 @@ import * as repo from './exam-table.repository.js';
 import * as callingRepo from './exam-calling.repository.js';
 import { withMeta, requireTable, validationError } from './exam-table.service.shared.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
+import { invalidateExamTableCache } from './exam-table.cache.js';
 
 export const syncCallingRows = (examId, userId, options = {}) =>
   withMeta(async () => {
@@ -242,6 +243,9 @@ export const syncCallingRows = (examId, userId, options = {}) =>
       centersTotal <= 0
         ? 100
         : Math.min(100, Math.round((centersProcessed / centersTotal) * 100));
+
+    // Per-chunk bump so UI refetch after a batch never reads a stale gen.
+    await invalidateExamTableCache(examId);
 
     return {
       view: callingView,

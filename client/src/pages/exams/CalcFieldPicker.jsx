@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { uniqueSelectOptions } from './importFieldsFromTabModalLabels';
 
 /**
@@ -15,6 +15,11 @@ export const CalcFieldPicker = ({
   searchPlaceholder = 'Search…',
   ariaLabel = 'Pick field',
   allowClear = false,
+  /**
+   * When false (Write to), only real options are allowed — orphan “(saved)” keys are
+   * not shown and are cleared so Unique import cannot point at a missing column.
+   */
+  allowOrphanValue = true,
 }) => {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -27,13 +32,21 @@ export const CalcFieldPicker = ({
   const safeOptions = useMemo(() => {
     const list = uniqueSelectOptions(options);
     const v = String(value || '').trim();
-    // Keep a saved key visible even if the current FROM source no longer lists it.
-    if (v && !list.some((o) => o.value === v)) {
+    // Optional orphan entry for Sum-of / Where when the source schema still holds the key.
+    if (allowOrphanValue && v && !list.some((o) => o.value === v)) {
       return [...list, { value: v, label: `${v} (saved)` }];
     }
     return list;
-  }, [options, value]);
+  }, [options, value, allowOrphanValue]);
   const selected = safeOptions.find((o) => o.value === value) || null;
+
+  useEffect(() => {
+    if (allowOrphanValue) return;
+    const v = String(value || '').trim();
+    if (!v) return;
+    if (safeOptions.some((o) => o.value === v)) return;
+    onChange?.('');
+  }, [allowOrphanValue, value, safeOptions, onChange]);
   const needle = q.trim().toLowerCase();
   const filtered = !needle
     ? safeOptions
@@ -44,14 +57,28 @@ export const CalcFieldPicker = ({
 
   useEffect(() => {
     if (!open) return undefined;
-    const onDoc = (e) => {
-      const t = e.target;
-      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+    // Capture phase: parent modals often stopPropagation on bubble mousedown,
+    // which otherwise leaves this menu open when clicking other controls.
+    const close = () => {
       setOpen(false);
       setQ('');
     };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    const onDoc = (e) => {
+      const t = e.target;
+      if (rootRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      close();
+    };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('mousedown', onDoc, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDoc, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
   }, [open]);
 
   useLayoutEffect(() => {
@@ -179,6 +206,11 @@ export const CalcFieldPicker = ({
         <span className={selected ? '' : 'is-placeholder'}>
           {selected?.label || placeholder}
         </span>
+        <ChevronDown
+          size={14}
+          className={`import-calc-pick-chevron${open ? ' is-open' : ''}`}
+          aria-hidden="true"
+        />
       </button>
       {menu ? createPortal(menu, document.body) : null}
     </div>

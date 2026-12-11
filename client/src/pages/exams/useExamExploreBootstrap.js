@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { DEFAULT_EXAM_VIEW, EXAM_DAY_VIEW, isExamDayView } from '@exam-view/shared';
 import { queryKeys } from '../../api/queryKeys';
 import { getExam } from './examApi';
-import { apiErrorMessage, getExamTable, listExamRows } from './examTableApi';
+import { apiErrorMessage, getExamTable } from './examTableApi';
 import { listExamPresets } from './examPresetApi';
 import { tableFeaturesFor } from './examExploreFeatures';
-import { DEFAULT_EXAM_TABLE_FEATURES } from './examTableConfig';
 import {
   hydrateFeatureStores,
   restoreFeatureStores,
@@ -202,35 +200,9 @@ export function useExamExploreBootstrap({
         presetsResult.ok && Array.isArray(presetsResult.data) ? presetsResult.data : [],
       );
 
-      // Warm the first rows page while React paints — overlaps with status → ready.
-      if (snap?.exists) {
-        const examDay = isExamDayView(view);
-        const rowsView = examDay ? DEFAULT_EXAM_VIEW : view || DEFAULT_EXAM_VIEW;
-        const slimForView = examDay ? EXAM_DAY_VIEW : view || DEFAULT_EXAM_VIEW;
-        const limit =
-          Number(snap?.features?.defaultPageSize) ||
-          Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) ||
-          20;
-        void queryClient.prefetchQuery({
-          queryKey: queryKeys.exams.rows(
-            examId,
-            1,
-            limit,
-            '',
-            '',
-            false,
-            rowsView,
-            slimForView,
-          ),
-          queryFn: () =>
-            listExamRows(examId, {
-              page: 1,
-              limit,
-              view: rowsView,
-              slimForView,
-            }),
-        });
-      }
+      // Do not prefetch rows here — feature defaultPageSize often ≠ saved layout
+      // pageSize (e.g. 15 vs 50), which caused a double Mongo fetch on every open.
+      // ExamExplorePage loads rows once after layout page size + Unique-import mode resolve.
 
       if (cancelled) return;
       setStatus('ready');

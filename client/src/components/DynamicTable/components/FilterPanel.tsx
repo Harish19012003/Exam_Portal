@@ -1,10 +1,15 @@
-import { useEffect, useRef } from 'react';
-import type { ColumnConfig, FilterValue } from '../types';
+import { useEffect, useMemo, useRef } from 'react';
+import type { ColumnConfig, DataRow, FilterValue } from '../types';
 import { FilterUI } from '../filters';
+import { columnForSetFilter, type SetFilterKnown } from '../../DynamicData/filterOptions';
 
 interface FilterPanelProps {
   column: ColumnConfig;
   allColumns: ColumnConfig[];
+  /** Loaded table rows — set-filter options are distinct values from these (+ Blank). */
+  rows?: DataRow[];
+  /** Stable known values + counts for this column (survives Apply / filtered pages). */
+  known?: SetFilterKnown;
   currentFilter: FilterValue | undefined;
   anchorRect: DOMRect;
   onFilterChange: (filter: FilterValue | null) => void;
@@ -15,6 +20,8 @@ interface FilterPanelProps {
 export function FilterPanel({
   column,
   allColumns,
+  rows = [],
+  known,
   currentFilter,
   anchorRect,
   onFilterChange,
@@ -22,6 +29,10 @@ export function FilterPanel({
   isDarkMode,
 }: FilterPanelProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const filterColumn = useMemo(
+    () => columnForSetFilter(column, rows, known),
+    [column, rows, known],
+  );
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -65,7 +76,7 @@ export function FilterPanel({
       </div>
 
       <FilterUI
-        column={column}
+        column={filterColumn}
         allColumns={allColumns}
         currentFilter={currentFilter}
         onFilterChange={onFilterChange}

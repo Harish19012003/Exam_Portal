@@ -4,34 +4,12 @@ import type { ColumnConfig, DataRow, FilterValue } from '../DynamicTable/types';
 import { isFieldColumn } from '../DynamicTable/types';
 import { FilterUI } from '../DynamicTable/filters';
 import { useQuickFiltersStore } from './quickFiltersStore';
-
-function uniqueOptions(rows: DataRow[], fieldKey: string): string[] {
-  const set = new Set<string>();
-  rows.forEach(row => {
-    const raw = row.values[fieldKey];
-    if (raw == null || raw === '') return;
-    if (Array.isArray(raw)) {
-      raw.forEach(v => {
-        const s = String(v).trim();
-        if (s) set.add(s);
-      });
-    } else {
-      set.add(String(raw));
-    }
-  });
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
-}
-
-/** Ensure set-type columns have options (from schema or distinct row values). */
-function columnForFilter(col: ColumnConfig, rows: DataRow[]): ColumnConfig {
-  if (!isFieldColumn(col)) return col;
-  const dt = col.dataType;
-  if (dt !== 'status' && dt !== 'dropdown' && dt !== 'multiselect' && dt !== 'select' && dt !== 'tags') {
-    return col;
-  }
-  if (col.options && col.options.length > 0) return col;
-  return { ...col, options: uniqueOptions(rows, col.key) };
-}
+import {
+  columnForSetFilter,
+  columnUsesSetFilter,
+  filterOptionLabel,
+  type SetFilterKnown,
+} from './filterOptions';
 
 function summarizeFilter(filter: FilterValue | undefined): string | null {
   if (!filter) return null;
@@ -41,7 +19,7 @@ function summarizeFilter(filter: FilterValue | undefined): string | null {
     case 'startsWith':
       return String(filter.value ?? '');
     case 'in':
-      return (filter.value as string[]).join(', ');
+      return (filter.value as string[]).map(filterOptionLabel).join(', ');
     case 'between': {
       const a = filter.value != null ? String(filter.value) : '…';
       const b = filter.value2 != null ? String(filter.value2) : '…';
@@ -77,15 +55,14 @@ function countAppliedQuickFilters(
 }
 
 function isSetFilterColumn(column: ColumnConfig): boolean {
-  if (!isFieldColumn(column)) return false;
-  const dt = column.dataType;
-  return dt === 'status' || dt === 'dropdown' || dt === 'multiselect' || dt === 'select' || dt === 'tags';
+  return columnUsesSetFilter(column);
 }
 
 function QuickFilterField({
   column,
   allColumns,
   rows,
+  known,
   value,
   isDarkMode,
   onChange,
@@ -93,6 +70,7 @@ function QuickFilterField({
   column: ColumnConfig;
   allColumns: ColumnConfig[];
   rows: DataRow[];
+  known?: SetFilterKnown;
   value: FilterValue | undefined;
   isDarkMode: boolean;
   onChange: (next: FilterValue | null) => void;
@@ -103,7 +81,10 @@ function QuickFilterField({
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<{ selected: number; total: number } | null>(null);
 
-  const filterCol = useMemo(() => columnForFilter(column, rows), [column, rows]);
+  const filterCol = useMemo(
+    () => columnForSetFilter(column, rows, known),
+    [column, rows, known],
+  );
   const label = isFieldColumn(column) ? column.label : column.key;
   const summary = summarizeFilter(value);
   const active = Boolean(value);
@@ -232,6 +213,13 @@ export interface QuickFiltersBarProps {
   columns: ColumnConfig[];
   rows: DataRow[];
   isDarkMode: boolean;
+  /**
+   * When set (exam tables with server filters), Apply/Clear also push to the parent
+   * so filtering runs on the full dataset — not only the quick-filter store UI.
+   */
+  onFilterChange?: (colKey: string, next: FilterValue | null) => void;
+  /** Stable set-filter option lists + counts so Apply does not drop other values. */
+  setFilterKnownByKey?: Record<string, SetFilterKnown>;
 }
 
 /** Toolbar funnel — show/hide bar; Clear when quick or header filters are applied. */
@@ -308,7 +296,13 @@ export function QuickFiltersVisibilityToggle({
   );
 }
 
-export function QuickFiltersBar({ columns, rows, isDarkMode }: QuickFiltersBarProps) {
+export function QuickFiltersBar({
+  columns,
+  rows,
+  isDarkMode,
+  onFilterChange,
+  setFilterKnownByKey,
+}: QuickFiltersBarProps) {
   const { enabled, fieldKeys, visible, values, setValue } = useQuickFiltersStore();
 
   const fields = useMemo(() => {
@@ -327,9 +321,13 @@ export function QuickFiltersBar({ columns, rows, isDarkMode }: QuickFiltersBarPr
           column={col}
           allColumns={columns}
           rows={rows}
+          known={setFilterKnownByKey?.[col.key]}
           value={values[col.key]}
           isDarkMode={isDarkMode}
-          onChange={next => setValue(col.key, next)}
+          onChange={(next) => {
+            if (onFilterChange) onFilterChange(col.key, next);
+            else setValue(col.key, next);
+          }}
         />
       ))}
     </div>

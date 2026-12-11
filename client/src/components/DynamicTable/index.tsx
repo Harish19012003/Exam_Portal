@@ -24,6 +24,14 @@ import { TableToolbar } from './components/TableToolbar';
 import { useSummaryChipsStore, pruneSummaryChipsToColumnKeys } from '../DynamicData/summaryChipsStore';
 import { useQuickFiltersStore, pruneQuickFilterFieldsToColumnKeys } from '../DynamicData/quickFiltersStore';
 import {
+  absorbSetFilterValues,
+  columnUsesSetFilter,
+  countsRecordFromMemory,
+  optionsFromDistinctSet,
+  type SetFilterFieldMemory,
+  type SetFilterKnown,
+} from '../DynamicData/filterOptions';
+import {
   SummaryChipsChromeProvider,
 } from '../DynamicData/SummaryChipsChrome';
 import { DynamicTableSummaryStrip } from './components/DynamicTableSummaryStrip';
@@ -463,6 +471,53 @@ export function DynamicTable({
     quickFiltersStore.activeFilters,
   ]);
 
+  // Stable set-filter options + counts: absorb each row once; do not shrink after Apply.
+  const setFilterMemoryRef = useRef<Map<string, SetFilterFieldMemory>>(new Map());
+  const setFilterScopeRef = useRef(String(tableId || 'anon'));
+  const [setFilterGen, setSetFilterGen] = useState(0);
+  const setFilterScope = String(tableId || 'anon');
+  useEffect(() => {
+    if (setFilterScopeRef.current === setFilterScope) return;
+    setFilterScopeRef.current = setFilterScope;
+    setFilterMemoryRef.current = new Map();
+    setSetFilterGen((g) => g + 1);
+  }, [setFilterScope]);
+  useEffect(() => {
+    const keys = state.columns.filter(columnUsesSetFilter).map((c) => c.key);
+    if (absorbSetFilterValues(setFilterMemoryRef.current, state.rows, keys)) {
+      setSetFilterGen((g) => g + 1);
+    }
+  }, [state.rows, state.columns]);
+  const serverFilterFacets = serverPagination?.filterFacets;
+  const setFilterKnownByKey = useMemo(() => {
+    const out: Record<string, SetFilterKnown> = {};
+    const keys = new Set<string>([
+      ...setFilterMemoryRef.current.keys(),
+      ...Object.keys(serverFilterFacets || {}),
+    ]);
+    keys.forEach((key) => {
+      const mem = setFilterMemoryRef.current.get(key);
+      const selected = mergedFilters[key];
+      const extra =
+        selected?.op === 'in' && Array.isArray(selected.value)
+          ? (selected.value as string[])
+          : undefined;
+      const facetCounts = serverFilterFacets?.[key];
+      const useFacets =
+        facetCounts && typeof facetCounts === 'object' && Object.keys(facetCounts).length > 0;
+      const valueIter = useFacets
+        ? Object.keys(facetCounts)
+        : mem
+          ? mem.counts.keys()
+          : [];
+      out[key] = {
+        values: optionsFromDistinctSet(valueIter, extra),
+        counts: useFacets ? facetCounts : countsRecordFromMemory(mem),
+      };
+    });
+    return out;
+  }, [setFilterGen, mergedFilters, serverFilterFacets]);
+
   const handleClearAllSynced = useCallback(() => {
     state.handleClearAll();
     if (serverPagination?.onSearchChange) serverPagination.onSearchChange('');
@@ -860,6 +915,8 @@ export function DynamicTable({
           filteredRows={filteredRows}
           allRows={state.rows}
           isDarkMode={isDarkMode}
+          onQuickFilterChange={handleSyncedFilterChange}
+          setFilterKnownByKey={setFilterKnownByKey}
         />
         </SummaryChipsChromeProvider>
 
@@ -922,6 +979,7 @@ export function DynamicTable({
         filterAnchorRect={filterAnchorRect}
         displayFilters={displayFilters}
         handleSyncedFilterChange={handleSyncedFilterChange}
+        setFilterKnownByKey={setFilterKnownByKey}
         isDarkMode={isDarkMode}
         enableFeatureBuilder={enableFeatureBuilder}
         featureConfig={featureConfig}

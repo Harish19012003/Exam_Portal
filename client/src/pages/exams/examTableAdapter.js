@@ -156,6 +156,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
       required: Boolean(field.required) && !isAuto,
       filterable: true,
       sortable: true,
+      filterAsList: Boolean(field.filterAsList),
       options: options.length ? options : undefined,
       formula: field.formula,
       resultType: dataType === 'formula' ? field.resultType || 'text' : undefined,

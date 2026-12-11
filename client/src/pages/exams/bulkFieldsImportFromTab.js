@@ -30,16 +30,13 @@ export function runBulkFieldsImportFromTab({
     ? normalizeUniqueRowAggregates(result.uniqueRowAggregates)
     : null;
   const aggregatesForFocus = Array.isArray(nextUniqueAggregates) ? nextUniqueAggregates : [];
+  // Stage Unique import on the Bulk draft only. Persist on Bulk “Save changes” so
+  // fields + uniqueRowKeys/Aggregates land together (never features-only mid-import).
   if (nextUniqueKeys.length) setPendingUniqueRowKeys(nextUniqueKeys);
   if (aggregatesProvided) {
     setPendingUniqueRowAggregates(nextUniqueAggregates);
   }
-  if (nextUniqueKeys.length || aggregatesProvided) {
-    onUniqueImportChange?.({
-      ...(nextUniqueKeys.length ? { uniqueRowKeys: nextUniqueKeys } : {}),
-      ...(aggregatesProvided ? { uniqueRowAggregates: nextUniqueAggregates } : {}),
-    });
-  }
+  void onUniqueImportChange; // applied from Bulk Save via meta → onUniqueImportChange
   const uniqueLabel = nextUniqueKeys.length
     ? uniqueRowKeysLabel(
         [
@@ -115,8 +112,8 @@ export function runBulkFieldsImportFromTab({
     if (nextUniqueKeys.length || aggregatesForFocus.length || skippedIncomplete) {
       setNotice(
         examId
-          ? `Unique import active: ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}.`
-          : `Unique import set to ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}. Save the preset to keep it.`,
+          ? `Unique import ready: ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}. Click Save changes to apply.`
+          : `Unique import ready: ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}. Save the preset to keep it.`,
       );
       setTab('fields');
       return;
@@ -131,7 +128,7 @@ export function runBulkFieldsImportFromTab({
     additions,
     nextUniqueKeys.length
       ? examId
-        ? `Imported ${additions.length} field${additions.length === 1 ? '' : 's'} from ${sourceNotice} with unique key ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}${renameNotice}.`
+        ? `Imported ${additions.length} field${additions.length === 1 ? '' : 's'} from ${sourceNotice} with unique key ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}${renameNotice}. Save changes to apply.`
         : `Imported ${additions.length} field${additions.length === 1 ? '' : 's'} from ${sourceNotice} with unique key ${uniqueLabel || nextUniqueKeys.join(' · ')}${aggNotice}${renameNotice}. Save the preset to keep them.`
       : `Imported ${additions.length} field${additions.length === 1 ? '' : 's'} from ${sourceNotice}${renameNotice}. Save to keep them.`,
   );

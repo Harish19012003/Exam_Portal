@@ -24,7 +24,10 @@ import { SearchableSelect } from '../exams/SearchableSelect';
 import { loadExamFields } from '../exams/examFieldTypes';
 import { createExamPreset, updateExamPreset } from '../exams/examPresetApi';
 import { ensureFocusDateFields } from '../exams/dateShiftsConfig';
-import { focusDateTargetsFromAggregates } from '../exams/examUniqueRows';
+import {
+  focusDateTargetsFromAggregates,
+  normalizeUniqueRowAggregates,
+} from '../exams/examUniqueRows';
 import { apiErrorMessage } from '../exams/examTableApi';
 import { PresetSwitcher } from './PresetSwitcher';
 import { FIELD_GROUP_ALL, FIELD_GROUP_DETAILS } from '../exams/fieldGroups';
@@ -513,9 +516,26 @@ export const FieldPresetEditorPage = ({
           const nextFeatures = {
             ...plainFeatures(form.features),
             ...(payload?.uniqueRowKeys !== undefined ? { uniqueRowKeys: payload.uniqueRowKeys } : {}),
-            ...(payload?.uniqueRowAggregates !== undefined ? { uniqueRowAggregates: payload.uniqueRowAggregates } : {}),
+            ...(payload?.uniqueRowAggregates !== undefined
+              ? { uniqueRowAggregates: payload.uniqueRowAggregates }
+              : {}),
           };
-          const { countTargetKey, sumTargetKey } = focusDateTargetsFromAggregates(nextFeatures.uniqueRowAggregates);
+          // Same contract as exam pages: Write to must be a real column on this preset.
+          const pageKeys = new Set(
+            (form.fields || []).map((f) => String(f?.key || '').trim()).filter(Boolean),
+          );
+          const missingTargets = normalizeUniqueRowAggregates(nextFeatures.uniqueRowAggregates)
+            .map((r) => String(r?.targetKey || '').trim())
+            .filter((k) => k && !pageKeys.has(k));
+          if (missingTargets.length) {
+            setFormError(
+              `Unique import Write to needs columns on this preset first: ${missingTargets.join(', ')}.`,
+            );
+            return;
+          }
+          const { countTargetKey, sumTargetKey } = focusDateTargetsFromAggregates(
+            nextFeatures.uniqueRowAggregates,
+          );
           const { fields: nextFields, changed } = ensureFocusDateFields(form.fields || [], {
             countTargetKey,
             sumTargetKey,

@@ -71,6 +71,15 @@ export const queryKeys = {
       String(filtersSig || ''),
       String(slimForView || ''),
     ],
+    rowFacets: (examId, view = 'center-list', keysSig = '', search = '', filtersSig = '') => [
+      ...queryKeys.exams.all,
+      'row-facets',
+      String(examId || ''),
+      String(view || 'center-list'),
+      String(keysSig || ''),
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
     details: () => [...queryKeys.exams.all, 'detail'],
     detail: (examId) => [...queryKeys.exams.details(), String(examId || '')],
     table: (examId, view = 'center-list') => [
