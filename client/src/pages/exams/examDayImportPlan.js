@@ -53,6 +53,7 @@ export const getExamDayImportFieldPlan = ({
   );
   const items = [];
   const statusKeys = [];
+  const statusRollups = [];
 
   const examDateField = fieldMatchesExamDate(list);
   items.push({
@@ -98,7 +99,9 @@ export const getExamDayImportFieldPlan = ({
 
     const statusMatched = matchExamDayShiftStatusField(list, shift);
     const statusKey = statusMatched?.key || examDayShiftStatusKey(shift);
+    const countKey = matched?.key || shift.key;
     statusKeys.push(statusKey);
+    statusRollups.push({ statusKey, countKey });
     items.push({
       id: `shift_status_${shift.id}`,
       role: 'shiftStatus',
@@ -110,7 +113,7 @@ export const getExamDayImportFieldPlan = ({
       examDayShiftId: shift.id,
       present: Boolean(statusMatched),
       matchedKey: statusMatched?.key || '',
-      hint: `Auto · completed when Reached ≥ Requested for ${shift.label}`,
+      hint: `Auto · blank when Requested 0 (ignored by Max Status); else Reached vs Requested for ${shift.label}`,
     });
 
     const firstTMatched = matchExamDayShiftFirstTField(list, shift);
@@ -157,7 +160,7 @@ export const getExamDayImportFieldPlan = ({
   });
 
   const maxStatusField = matchMaxStatusField(list);
-  const maxStatusFormula = buildMaxStatusFormula(statusKeys);
+  const maxStatusFormula = buildMaxStatusFormula(statusRollups);
   items.push({
     id: 'max_status',
     role: 'maxStatus',
@@ -168,7 +171,7 @@ export const getExamDayImportFieldPlan = ({
     formula: maxStatusFormula,
     present: Boolean(maxStatusField),
     matchedKey: maxStatusField?.key || '',
-    hint: 'Read-only · completed / partial / pending from shift status columns',
+    hint: 'Read-only · rolls up active shifts only (Requested > 0); ignores zero-count shifts',
   });
 
   const missing = items.filter((it) => it.required && !it.present);
@@ -178,6 +181,7 @@ export const getExamDayImportFieldPlan = ({
     ready: missing.length === 0,
     shiftSuggestions,
     statusKeys,
+    statusRollups,
     maxStatusFormula,
   };
 };
@@ -228,11 +232,19 @@ export const buildMissingExamDayImportFields = ({
     });
   });
 
-  const statusKeys = plan.items
+  const statusRollups = plan.items
     .filter((it) => it.role === 'shiftStatus')
-    .map((it) => statusKeyByShiftId.get(it.examDayShiftId || it.id) || it.matchedKey || it.key)
+    .map((it) => {
+      const shiftId = it.examDayShiftId;
+      const statusKey = statusKeyByShiftId.get(shiftId) || it.matchedKey || it.key;
+      const countItem = plan.items.find(
+        (x) => x.role === 'shift' && x.examDayShiftId === shiftId,
+      );
+      const countKey = countItem?.matchedKey || countItem?.key || '';
+      return statusKey ? { statusKey, countKey } : null;
+    })
     .filter(Boolean);
-  const formula = buildMaxStatusFormula(statusKeys);
+  const formula = buildMaxStatusFormula(statusRollups);
 
   const maxInOut = out.find((d) => d.examDayImportRole === 'maxStatus');
   if (maxInOut) {

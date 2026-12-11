@@ -6,7 +6,6 @@ import {
   DEFAULT_EXAM_VIEW,
   OPERATOR_GUARD_CALLING_VIEW,
   callingNaturalKeyFromValues,
-  isSharedImportedField,
   normalizeCallingExpand,
   normalizeCallingLabel,
   planCallingTargetsForCenterRow,
@@ -17,6 +16,7 @@ import * as callingRepo from './exam-calling.repository.js';
 import { withMeta, requireTable, validationError } from './exam-table.service.shared.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
 import { invalidateExamTableCache } from './exam-table.cache.js';
+import { collectCallingLiveKeys } from './exam-table.calling-live.js';
 
 export const syncCallingRows = (examId, userId, options = {}) =>
   withMeta(async () => {
@@ -60,6 +60,10 @@ export const syncCallingRows = (examId, userId, options = {}) =>
 
     let legacy = { migrated: 0, deleted: 0 };
     let sortBackfilled = 0;
+    /** Plan total + gap — computed once on the first batch for the progress UI. */
+    let expectedRows = null;
+    let actualBefore = null;
+    let needCreate = null;
     if (isFirstBatch) {
       legacy = await callingRepo.migrateLegacyFromExamRows(
         examId,
@@ -73,6 +77,26 @@ export const syncCallingRows = (examId, userId, options = {}) =>
 
     const centerFields = await repo.listFields(table.id, DEFAULT_EXAM_VIEW);
     const centersTotal = await repo.countRowsForView(table.id, DEFAULT_EXAM_VIEW);
+
+    if (isFirstBatch && centersTotal > 0) {
+      const allCentersForPlan = await repo.listAllRowValuesForView(
+        table.id,
+        centerFields,
+        DEFAULT_EXAM_VIEW,
+      );
+      expectedRows = 0;
+      allCentersForPlan.forEach((centerRow) => {
+        expectedRows += planCallingTargetsForCenterRow({
+          centerRow,
+          centerFields,
+          dateShiftsConfig: dateShifts,
+          callingExpand: expand,
+          callingLabel: label,
+        }).length;
+      });
+      actualBefore = await callingRepo.countVisible(examId);
+      needCreate = Math.max(0, expectedRows - actualBefore);
+    }
     const centerRows = await repo.listAllRowValuesForView(
       table.id,
       centerFields,
@@ -82,15 +106,14 @@ export const syncCallingRows = (examId, userId, options = {}) =>
     const centersProcessed = Math.min(centersTotal, centerOffset + centerRows.length);
     const isLastBatch = centersProcessed >= centersTotal;
 
-    // Mid batches: only load calling rows for this chunk's centers (avoids re-reading 10k+ docs every request).
-    // Last batch: full load so orphan soft-hide can see every existing row.
-    const existingCalling = isLastBatch
-      ? await callingRepo.listAllLite(examId, callingFields)
-      : await callingRepo.listLiteByCenterRowIds(
-          examId,
-          callingFields,
-          centerRows.map((r) => r.id),
-        );
+    // Always scope create/update lookup to this chunk's centers.
+    // (Previously the last batch loaded every Calling row with a sorted find — that
+    // hit Mongo's 32MB sort limit and aborted before the final ~141 centers synced.)
+    const existingCalling = await callingRepo.listLiteByCenterRowIds(
+      examId,
+      callingFields,
+      centerRows.map((r) => r.id),
+    );
 
     const byKey = new Map();
     existingCalling.forEach((row) => {
@@ -99,15 +122,14 @@ export const syncCallingRows = (examId, userId, options = {}) =>
       if (key) byKey.set(key, row);
     });
 
+    // Snapshot shared BCL/BOL (+ combined part) keys onto Calling rows at sync time.
+    // List/get also live-overlay these from the linked Center row so the UI stays fresh.
+    const liveKeys = collectCallingLiveKeys(callingFields);
     const copyFromCenter = (centerValues, targetValues) => {
       const out = { ...targetValues };
-      callingFields.forEach((f) => {
-        if (!f?.key) return;
-        if (isSharedImportedField(f) && String(f.sharedFromView) === DEFAULT_EXAM_VIEW) {
-          if (Object.prototype.hasOwnProperty.call(centerValues, f.key)) {
-            out[f.key] = centerValues[f.key];
-          }
-        }
+      const bag = centerValues && typeof centerValues === 'object' ? centerValues : {};
+      liveKeys.forEach((key) => {
+        if (Object.prototype.hasOwnProperty.call(bag, key)) out[key] = bag[key];
       });
       return out;
     };
@@ -185,8 +207,8 @@ export const syncCallingRows = (examId, userId, options = {}) =>
       }
     }
 
-    // Soft-hide orphans only on the final batch (needs full desired set for processed centers).
-    // For correctness across chunks: on last batch, rebuild desired keys for ALL centers.
+    // Soft-hide orphans only on the final batch (needs full desired set for all centers).
+    let expectedVisible = null;
     if (isLastBatch && centersTotal > 0) {
       const allCenters = await repo.listAllRowValuesForView(
         table.id,
@@ -195,6 +217,7 @@ export const syncCallingRows = (examId, userId, options = {}) =>
       );
       const allDesired = new Set();
       const allManaged = new Set();
+      expectedVisible = 0;
       allCenters.forEach((centerRow) => {
         const targets = planCallingTargetsForCenterRow({
           centerRow,
@@ -203,6 +226,7 @@ export const syncCallingRows = (examId, userId, options = {}) =>
           callingExpand: expand,
           callingLabel: label,
         });
+        expectedVisible += targets.length;
         targets.forEach((t) => allDesired.add(t.key));
         (Array.isArray(dateShifts.dates) ? dateShifts.dates : []).forEach((d) => {
           const dateId = String(d?.id || '').trim();
@@ -211,7 +235,9 @@ export const syncCallingRows = (examId, userId, options = {}) =>
         });
       });
 
-      for (const row of existingCalling) {
+      // Unordered full load — sort is unnecessary for natural_key orphan checks.
+      const allCalling = await callingRepo.listAllLite(examId, callingFields);
+      for (const row of allCalling) {
         const bag = row.values || {};
         const centerRowId = String(
           row.centerRowId || bag[CALLING_CENTER_ROW_ID_KEY] || '',
@@ -247,6 +273,18 @@ export const syncCallingRows = (examId, userId, options = {}) =>
     // Per-chunk bump so UI refetch after a batch never reads a stale gen.
     await invalidateExamTableCache(examId);
 
+    let verify = null;
+    if (isLastBatch && expectedVisible != null) {
+      const actualVisible = await callingRepo.countVisible(examId);
+      const missing = Math.max(0, expectedVisible - actualVisible);
+      verify = {
+        expected: expectedVisible,
+        actual: actualVisible,
+        missing,
+        ok: missing === 0,
+      };
+    }
+
     return {
       view: callingView,
       collection: 'exam_calling_rows',
@@ -266,7 +304,11 @@ export const syncCallingRows = (examId, userId, options = {}) =>
       nextOffset: isLastBatch ? null : centersProcessed,
       done: isLastBatch,
       progress,
-      callingTotal: existingCalling.length + created,
+      callingTotal: created,
+      ...(expectedRows != null
+        ? { expectedRows, actualBefore, needCreate }
+        : {}),
+      ...(verify ? { verify } : {}),
     };
   });
 

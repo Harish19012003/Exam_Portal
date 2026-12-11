@@ -28,20 +28,39 @@ import { effectiveType } from './exam-table.repository.js';
 const DEFAULT_PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
 
-/** Default Calling list order: exam date → Center code → slot → created. */
-const CALLING_LIST_ORDER = {
-  date_id: 'ASC',
-  sort_center_code: 'ASC',
-  slot: 'ASC',
-  sys_created_at: 'ASC',
-};
-
-/** Aggregate $sort aligned with CALLING_LIST_ORDER / compound index. */
+/**
+ * Calling list / export sort — aligned with compound index
+ * (exam_id, hidden, date_id, sort_center_code, slot).
+ * Do NOT add sys_created_at here: that forces a 32MB in-memory sort on large exams.
+ */
 const CALLING_LIST_SORT = {
   date_id: 1,
   sort_center_code: 1,
   slot: 1,
-  sys_created_at: 1,
+};
+
+const callingCol = () => getDb().collection('exam_calling_rows');
+
+/**
+ * Full Calling reads (Excel export / sync lite). Prefer index-friendly find;
+ * fall back to aggregation with allowDiskUse when Mongo still needs external sort.
+ */
+const findCallingSortedAll = async (match) => {
+  const col = callingCol();
+  const filter = match || {};
+  try {
+    return await col
+      .find(filter)
+      .sort(CALLING_LIST_SORT)
+      .allowDiskUse(true)
+      .toArray();
+  } catch (err) {
+    const msg = String(err?.message || err || '');
+    if (!/allowDiskUse|memory limit|external sorting/i.test(msg)) throw err;
+    return col
+      .aggregate([{ $match: filter }, { $sort: CALLING_LIST_SORT }], { allowDiskUse: true })
+      .toArray();
+  }
 };
 
 const USER_LABEL_FIELDS = ['_id', 'first_name', 'last_name', 'email'];
@@ -63,22 +82,40 @@ const loadUsers = async (em, ids) => {
   return new Map(users.map((u) => [String(u._id), u]));
 };
 
-/** One Mongo round-trip: total count + page slice. */
-const countAndPageCallingRows = async (em, match, page, limit) => {
+/**
+ * Count + page slice. Never use $facet+$sort — inner facet sorts ignore allowDiskUse
+ * and blow the 32MB limit on deep pages (e.g. page 75).
+ */
+const countAndPageCallingRows = async (_em, match, page, limit) => {
+  const col = callingCol();
   const offset = (page - 1) * limit;
-  const [facet] = await em.aggregate(ExamCallingRow, [
-    { $match: match },
-    {
-      $facet: {
-        meta: [{ $count: 'total' }],
-        rows: [{ $sort: CALLING_LIST_SORT }, { $skip: offset }, { $limit: limit }],
-      },
-    },
-  ]);
-  return {
-    total: Number(facet?.meta?.[0]?.total) || 0,
-    raw: Array.isArray(facet?.rows) ? facet.rows : [],
-  };
+  const filter = match || {};
+  const total = await col.countDocuments(filter);
+  let raw;
+  try {
+    raw = await col
+      .find(filter)
+      .sort(CALLING_LIST_SORT)
+      .allowDiskUse(true)
+      .skip(offset)
+      .limit(limit)
+      .toArray();
+  } catch (err) {
+    const msg = String(err?.message || err || '');
+    if (!/allowDiskUse|memory limit|external sorting/i.test(msg)) throw err;
+    raw = await col
+      .aggregate(
+        [
+          { $match: filter },
+          { $sort: CALLING_LIST_SORT },
+          { $skip: offset },
+          { $limit: limit },
+        ],
+        { allowDiskUse: true },
+      )
+      .toArray();
+  }
+  return { total: Number(total) || 0, raw: Array.isArray(raw) ? raw : [] };
 };
 
 const decodeValues = (raw, fields, keepKeys = null) => {
@@ -203,8 +240,8 @@ export const listRows = async (examId, fields, options = {}) => {
         : null;
 
   const match = { exam_id: eid };
-  // $ne:true also matches missing/null (legacy rows); equality-only would drop those.
-  if (excludeHidden) match.hidden = { $ne: true };
+  // Equality (not $ne) so (exam_id, hidden, date_id, sort_center_code, slot) can cover sort.
+  if (excludeHidden) match.hidden = false;
 
   // Prefer Mongo-side filter + page so we never hydrate ~10k+ rows for a header filter.
   if (wantsQuery) {
@@ -234,7 +271,7 @@ export const listRows = async (examId, fields, options = {}) => {
         : mongoExtra;
       const fullMatch = combineMongoMatch(match, valuesMatch);
       if (fetchAll) {
-        const raw = await em.find(ExamCallingRow, fullMatch, { orderBy: CALLING_LIST_ORDER });
+        const raw = await findCallingSortedAll(fullMatch);
         const userMap = await loadUsers(
           em,
           raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
@@ -261,7 +298,7 @@ export const listRows = async (examId, fields, options = {}) => {
 
   // Full export / Unique-style `all` only — never hydrate the whole exam for a page.
   if (fetchAll) {
-    const raw = await em.find(ExamCallingRow, match, { orderBy: CALLING_LIST_ORDER });
+    const raw = await findCallingSortedAll(match);
     const matched = wantsQuery
       ? raw.filter((r) => rowMatchesQuery(decodeValues(r, fields), query))
       : raw;
@@ -316,14 +353,21 @@ export const findRowsByIds = async (examId, fields, rowIds) => {
 };
 
 /** Lite sync load — id + values / link fields, no user joins. */
+/**
+ * Sync lookup bag — order does not matter (keyed by natural_key).
+ * Avoid sorted full-table reads: that hit Mongo's 32MB sort cap and aborted the
+ * final Calling sync batch (~last 141 centers / ~2k slots on large exams).
+ */
 export const listAllLite = async (examId, fields) => {
-  const em = getEm();
-  const raw = await em.find(
-    ExamCallingRow,
-    { exam_id: String(examId) },
-    { orderBy: CALLING_LIST_ORDER },
-  );
+  const raw = await callingCol().find({ exam_id: String(examId) }).toArray();
   return raw.map((r) => mapRow(r, fields, null));
+};
+
+/** Visible Calling rows (not soft-hidden) — used for post-sync completeness checks. */
+export const countVisible = async (examId) => {
+  const eid = String(examId || '');
+  if (!eid) return 0;
+  return callingCol().countDocuments({ exam_id: eid, hidden: false });
 };
 
 /**

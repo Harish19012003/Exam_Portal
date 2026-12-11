@@ -147,39 +147,89 @@ export function useExamExploreImportOps({
       }
 
       const batchSize = 200;
-      let offset = 0;
-      let totals = { created: 0, updated: 0, hidden: 0 };
-      let last = null;
-      let done = false;
-      while (!done) {
-        const result = await syncCallingRows(examId, {
-          centerOffset: offset,
-          centerLimit: batchSize,
-        });
-        last = result;
-        totals = {
-          created: totals.created + (Number(result?.created) || 0),
-          updated: totals.updated + (Number(result?.updated) || 0),
-          hidden: totals.hidden + (Number(result?.hidden) || 0),
-        };
-        const centersTotal = Number(result?.centersTotal) || 0;
-        const centersProcessed = Number(result?.centersProcessed) || 0;
-        const progress = Number(result?.progress) || 0;
+      const runPass = async (passLabel = '', priorPlan = null) => {
+        let offset = 0;
+        let totals = { created: 0, updated: 0, hidden: 0 };
+        let last = null;
+        let done = false;
+        let plan = priorPlan;
+        while (!done) {
+          const result = await syncCallingRows(examId, {
+            centerOffset: offset,
+            centerLimit: batchSize,
+          });
+          last = result;
+          if (result?.expectedRows != null) {
+            plan = {
+              expectedRows: Number(result.expectedRows) || 0,
+              actualBefore: Number(result.actualBefore) || 0,
+              needCreate: Number(result.needCreate) || 0,
+            };
+          }
+          totals = {
+            created: totals.created + (Number(result?.created) || 0),
+            updated: totals.updated + (Number(result?.updated) || 0),
+            hidden: totals.hidden + (Number(result?.hidden) || 0),
+          };
+          const centersTotal = Number(result?.centersTotal) || 0;
+          const centersProcessed = Number(result?.centersProcessed) || 0;
+          const progress = Number(result?.progress) || 0;
+          const expected = plan?.expectedRows || 0;
+          const need = plan?.needCreate || 0;
+          const rowPlan =
+            expected > 0
+              ? need > 0
+                ? ` · target ${expected.toLocaleString()} rows · need ${need.toLocaleString()} new · +${totals.created.toLocaleString()} created`
+                : ` · target ${expected.toLocaleString()} rows · +${totals.created.toLocaleString()} created`
+              : ` · +${totals.created.toLocaleString()} created · ${totals.updated} updated`;
+          setCallingSyncJob({
+            status: 'running',
+            progress,
+            detail:
+              centersTotal > 0
+                ? `${passLabel}Centers ${centersProcessed.toLocaleString()} / ${centersTotal.toLocaleString()}${rowPlan}`
+                : `${passLabel}Syncing…`,
+            created: totals.created,
+            updated: totals.updated,
+            hidden: totals.hidden,
+            centersProcessed,
+            centersTotal,
+            expectedRows: expected || null,
+            actualBefore: plan?.actualBefore ?? null,
+            needCreate: need || null,
+            verify: result?.verify || null,
+          });
+          done = Boolean(result?.done) || result?.nextOffset == null;
+          if (!done) offset = Number(result.nextOffset) || offset + batchSize;
+        }
+        return { last, totals, plan };
+      };
+
+      let { last, totals, plan } = await runPass();
+      // If the completeness check finds missing slots, run one automatic repair pass.
+      const firstVerify = last?.verify;
+      if (firstVerify && !firstVerify.ok && Number(firstVerify.missing) > 0) {
         setCallingSyncJob({
           status: 'running',
-          progress,
-          detail:
-            centersTotal > 0
-              ? `Centers ${centersProcessed.toLocaleString()} / ${centersTotal.toLocaleString()} · +${totals.created} created · ${totals.updated} updated`
-              : 'Syncing…',
+          progress: 0,
+          detail: `Missing ${Number(firstVerify.missing).toLocaleString()} rows — repair pass…`,
           created: totals.created,
           updated: totals.updated,
           hidden: totals.hidden,
-          centersProcessed,
-          centersTotal,
+          centersProcessed: 0,
+          centersTotal: Number(last?.centersTotal) || 0,
+          expectedRows: plan?.expectedRows ?? firstVerify.expected ?? null,
+          needCreate: Number(firstVerify.missing) || null,
+          verify: firstVerify,
         });
-        done = Boolean(result?.done) || result?.nextOffset == null;
-        if (!done) offset = Number(result.nextOffset) || offset + batchSize;
+        const repaired = await runPass('Repair · ', plan);
+        last = repaired.last;
+        plan = repaired.plan || plan;
+        totals = {
+          created: totals.created + repaired.totals.created,
+          updated: totals.updated + repaired.totals.updated,
+          hidden: totals.hidden + repaired.totals.hidden,
+        };
       }
 
       await loadRows();
@@ -189,18 +239,34 @@ export function useExamExploreImportOps({
           : last?.mode === CALLING_EXPAND_MODES.CATEGORY_COUNTS
             ? 'category counts'
             : 'Max Day N';
+      const verify = last?.verify || null;
+      const incomplete = Boolean(verify && !verify.ok && Number(verify.missing) > 0);
+      const expected =
+        Number(verify?.expected) || Number(plan?.expectedRows) || 0;
+      const verifyDetail = verify
+        ? incomplete
+          ? ` · expected ${Number(verify.expected).toLocaleString()}, got ${Number(verify.actual).toLocaleString()} (missing ${Number(verify.missing).toLocaleString()})`
+          : ` · ${Number(verify.actual).toLocaleString()} / ${expected.toLocaleString()} rows verified`
+        : expected
+          ? ` · target ${expected.toLocaleString()} rows`
+          : '';
       setCallingSyncJob({
-        status: 'success',
+        status: incomplete ? 'incomplete' : 'success',
         progress: 100,
-        detail: `${modeLabel}: +${totals.created} created · ${totals.updated} updated · ${totals.hidden} hidden`,
+        detail: `${modeLabel}: +${totals.created} created · ${totals.updated} updated · ${totals.hidden} hidden${verifyDetail}`,
         created: totals.created,
         updated: totals.updated,
         hidden: totals.hidden,
         centersProcessed: last?.centersProcessed || 0,
         centersTotal: last?.centersTotal || 0,
+        expectedRows: expected || null,
+        needCreate: plan?.needCreate ?? verify?.missing ?? null,
+        verify,
       });
       setMessage(
-        `Calling synced (${modeLabel}): +${totals.created} created · ${totals.updated} updated · ${totals.hidden} hidden`,
+        incomplete
+          ? `Calling sync incomplete: missing ${Number(verify.missing).toLocaleString()} of ${Number(verify.expected).toLocaleString()} rows. Run Sync again.`
+          : `Calling synced (${modeLabel}): +${totals.created} created · ${totals.updated} updated · ${totals.hidden} hidden${verifyDetail}`,
       );
     } catch (err) {
       const msg = apiErrorMessage(err, 'Could not sync Op/Guard Calling from Center list');
@@ -507,7 +573,11 @@ export function useExamExploreImportOps({
     if (!callingSyncJob || callingSyncJob.status === 'running') return undefined;
     const t = window.setTimeout(
       () => setCallingSyncJob(null),
-      callingSyncJob.status === 'success' ? 5000 : 8000,
+      callingSyncJob.status === 'success'
+        ? 5000
+        : callingSyncJob.status === 'incomplete'
+          ? 12000
+          : 8000,
     );
     return () => window.clearTimeout(t);
   }, [callingSyncJob]);

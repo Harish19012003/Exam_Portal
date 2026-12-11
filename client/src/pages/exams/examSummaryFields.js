@@ -31,7 +31,48 @@ export const normalizeSummaryConfig = (raw) => {
 export const isSummaryField = (field) =>
   field?.dataType === 'summary' && Boolean(normalizeSummaryConfig(field.summary));
 
-/** Compare match cells even when one side is ISO and the other is d/m/y. */
+const MONTH_INDEX = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+const toIsoYear = (yRaw) => {
+  const y = Number(yRaw);
+  if (!Number.isFinite(y)) return null;
+  if (y >= 100) return y;
+  // 00–69 → 2000s, 70–99 → 1900s (sheet-style short years).
+  return y >= 70 ? 1900 + y : 2000 + y;
+};
+
+const isoDate = (year, month, day) => {
+  if (!year || !month || !day) return '';
+  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+};
+
+/** Compare match cells even when one side is ISO and the other is d/m/y or 12-Dec-26. */
 export const summaryMatchToken = (raw) => {
   if (raw == null || raw === '') return '';
   if (Array.isArray(raw)) {
@@ -41,17 +82,44 @@ export const summaryMatchToken = (raw) => {
   const s = String(raw).trim();
   if (!s) return '';
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const dmy = s.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})/);
+
+  // 12-Dec-26 / 12 Dec 2026 / 12-December-2026
+  const monDay = s.match(/^(\d{1,2})[/\s.-]+([A-Za-z]{3,9})[/\s.-]+(\d{2}|\d{4})$/);
+  if (monDay) {
+    const day = Number(monDay[1]);
+    const month = MONTH_INDEX[monDay[2].toLowerCase()];
+    const year = toIsoYear(monDay[3]);
+    const iso = isoDate(year, month, day);
+    if (iso) return iso;
+  }
+
+  // Dec-12-26 / December 12, 2026
+  const monFirst = s.match(/^([A-Za-z]{3,9})[/\s.-]+(\d{1,2})[,/\s.-]+(\d{2}|\d{4})$/);
+  if (monFirst) {
+    const month = MONTH_INDEX[monFirst[1].toLowerCase()];
+    const day = Number(monFirst[2]);
+    const year = toIsoYear(monFirst[3]);
+    const iso = isoDate(year, month, day);
+    if (iso) return iso;
+  }
+
+  const dmy = s.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2}|\d{4})$/);
   if (dmy) {
-    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = toIsoYear(dmy[3]);
+    const iso = isoDate(year, month, day);
+    if (iso) return iso;
   }
   return s.toLowerCase();
 };
 
 const matchToken = (values, keys) => {
   const parts = (keys || []).map((k) => summaryMatchToken(values?.[k]));
-  if (parts.some((p) => !p)) return '';
-  return parts.join('\0');
+  // All blank → no join. Individual blanks still join when both sides are blank
+  // (e.g. Client Code empty on Exam Day and Calling).
+  if (parts.every((p) => !p)) return '';
+  return parts.map((p) => p || '\x01').join('\0');
 };
 
 const sourceValues = (row) => ({

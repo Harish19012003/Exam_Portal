@@ -55,6 +55,8 @@ import {
   resolveUniqueImportFeaturesForSlim,
   uniqueImportNeedsDateShiftValues,
 } from './exam-table.display-deps.js';
+import { applyCallingLiveOverlay } from './exam-table.calling-live.js';
+import { buildExamDayDateActivityMatch } from './exam-table.exam-day-filter.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
 import * as examRepository from '../exams/exam.repository.js';
 import {
@@ -459,7 +461,8 @@ const loadListRows = async (examId, options = {}) => {
       ...(includeHidden ? {} : { excludeCallingHidden: true }),
       ...(valueKeepKeys ? { valueKeepKeys } : {}),
     });
-    return { ...result, fields };
+    const rows = await applyCallingLiveOverlay(table.id, callingFields, result.rows);
+    return { ...result, rows, fields };
   }
 
   // Slim list responses to the open tab’s columns (live view_configs).
@@ -519,6 +522,19 @@ const loadListRows = async (examId, options = {}) => {
     decodeFields = [...byKey.values()];
   }
 
+  // Exam Day date picker: page only centers that expand for that date (Max Day N > 0).
+  // Without this, early Center-list pages can be all zeros → empty Exam Day grid.
+  let extraMongoMatch = null;
+  const focusDateId = String(options.focusDateId || '').trim();
+  if (slimFor === EXAM_DAY_VIEW && focusDateId) {
+    const centerFeatures =
+      repo.readViewConfigs(table)?.[DEFAULT_EXAM_VIEW]?.features ?? table.features ?? null;
+    extraMongoMatch = buildExamDayDateActivityMatch(
+      centerFeatures?.dateShifts || null,
+      focusDateId,
+    );
+  }
+
   const uniqueKeys = normalizeUniqueRowKeys(slimFeatures?.uniqueRowKeys);
   const uniqueAggs = normalizeUniqueRowAggregates(slimFeatures?.uniqueRowAggregates);
   const serverUniqueRollup =
@@ -575,6 +591,7 @@ const loadListRows = async (examId, options = {}) => {
     examId: table.examId || examId,
     ...(valueKeepKeys ? { valueKeepKeys } : {}),
     ...(valueSlimExtras ? { valueSlimExtras } : {}),
+    ...(extraMongoMatch ? { extraMongoMatch } : {}),
   });
   return { ...result, fields };
 };
@@ -602,7 +619,11 @@ export const getRow = (examId, rowId) =>
     const { table, fields } = await tableAndAllFields(examId);
     // Prefer Calling collection when the id lives there.
     const calling = await callingRepo.findRow(examId, fields, rowId);
-    if (calling) return calling;
+    if (calling) {
+      const callingFields = await repo.listFields(table.id, OPERATOR_GUARD_CALLING_VIEW);
+      const [live] = await applyCallingLiveOverlay(table.id, callingFields, [calling]);
+      return live || calling;
+    }
     const row = await repo.findRow(table.id, fields, rowId);
     if (!row) throw notFound('Row not found');
     return row;

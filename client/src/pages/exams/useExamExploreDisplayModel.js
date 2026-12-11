@@ -21,7 +21,7 @@ import { buildExamTableColumns, buildExamTableRows } from './examTableAdapter';
 import {
   buildMaxStatusFormula,
   examDayFieldKeysForHiddenShifts,
-  examDayVisibleStatusKeys,
+  examDayVisibleStatusRollups,
   expandCenterRowsToExamDay,
   isExamDayDerivedRole,
   isExamDayLiveCountRole,
@@ -113,18 +113,15 @@ export function useExamExploreDisplayModel({
             hiddenShiftIds: hiddenExamDayShiftIds,
           })
         : null;
-    const visibleStatusKeys =
-      examDayLive && hiddenExamDayShiftIds.size
-        ? examDayVisibleStatusKeys({
-            fields,
-            centerListDateShifts,
-            hiddenShiftIds: hiddenExamDayShiftIds,
-          })
-        : null;
+    const statusRollups = examDayLive
+      ? examDayVisibleStatusRollups({
+          fields,
+          centerListDateShifts,
+          hiddenShiftIds: hiddenExamDayShiftIds,
+        })
+      : null;
     const maxStatusFormula =
-      visibleStatusKeys && visibleStatusKeys.length
-        ? buildMaxStatusFormula(visibleStatusKeys)
-        : null;
+      statusRollups && statusRollups.length ? buildMaxStatusFormula(statusRollups) : null;
     const mapped = cols
       .filter((c) => !hiddenKeys || !hiddenKeys.has(c.key))
       .map((c) => {
@@ -237,31 +234,20 @@ export function useExamExploreDisplayModel({
     return expanded;
   }, [examDayLive, tableRows, centerListDateShifts, fields, examDayDateFilterId]);
 
-  const summaryLiveRows = useMemo(() => {
-    const map = {};
-    if (examDayLive) {
-      map[EXAM_DAY_VIEW] = examDayPageRows;
-      map[DEFAULT_EXAM_VIEW] = tableRows;
-    } else if (uniqueImportActive) {
-      map[view] = uniqueAllRows;
-    }
-    return map;
-  }, [examDayLive, examDayPageRows, tableRows, uniqueImportActive, uniqueAllRows, view]);
+  // Base rows before summary paint (Exam Day = this Center page × dates).
+  const summaryBaseRows = examDayLive
+    ? examDayPageRows
+    : uniqueImportActive
+      ? uniqueAllRows
+      : tableRows;
 
-  const summaryInputRows = examDayLive ? examDayPageRows : uniqueImportActive ? uniqueAllRows : tableRows;
-  const rowsWithSummary = useSummaryDisplayRows(summaryInputRows, fields, {
-    examId,
-    liveRowsByView: summaryLiveRows,
-  });
-
-  // Unique import: search/filter the full derived set, then page in the UI.
-  // Server Unique rollup: search/filter/page already applied on the API.
-  // Exam Day: search/filters are server-side on Center list; date applied in expand.
+  // Unique import (Mock Day etc.): filter/search the full set first, then paint
+  // summary only on the visible page so Calling fetch stays scoped to those centers.
   const derivedFilteredRows = useMemo(() => {
-    if (examDayLive) return rowsWithSummary;
-    if (!uniqueImportActive) return rowsWithSummary;
-    if (serverUniqueRollup) return rowsWithSummary;
-    let next = rowsWithSummary;
+    if (examDayLive) return summaryBaseRows;
+    if (!uniqueImportActive) return summaryBaseRows;
+    if (serverUniqueRollup) return summaryBaseRows;
+    let next = summaryBaseRows;
     if (rowsSearch) next = applySearch(next, rowsSearch, tableColumns, {});
     if (rowsFilters && Object.keys(rowsFilters).length) {
       next = applyFilters(next, rowsFilters, tableColumns);
@@ -271,27 +257,47 @@ export function useExamExploreDisplayModel({
     uniqueImportActive,
     serverUniqueRollup,
     examDayLive,
-    rowsWithSummary,
+    summaryBaseRows,
     rowsSearch,
     rowsFilters,
     tableColumns,
   ]);
 
-  const displayTableRows = useMemo(() => {
-    if (examDayLive) return derivedFilteredRows;
-    if (!uniqueImportActive) return rowsWithSummary;
-    if (serverUniqueRollup) return rowsWithSummary;
+  const summaryPageRows = useMemo(() => {
+    if (examDayLive) return summaryBaseRows;
+    if (!uniqueImportActive) return summaryBaseRows;
+    if (serverUniqueRollup) return summaryBaseRows;
     const start = (rowsPage - 1) * rowsPageSize;
     return derivedFilteredRows.slice(start, start + rowsPageSize);
   }, [
+    examDayLive,
     uniqueImportActive,
     serverUniqueRollup,
-    examDayLive,
-    rowsWithSummary,
+    summaryBaseRows,
     derivedFilteredRows,
     rowsPage,
     rowsPageSize,
   ]);
+
+  const summaryLiveRows = useMemo(() => {
+    const map = {};
+    if (examDayLive) {
+      map[EXAM_DAY_VIEW] = examDayPageRows;
+      map[DEFAULT_EXAM_VIEW] = tableRows;
+    } else if (uniqueImportActive) {
+      // Page-scoped only — never hand the full Unique set to summary as “live”
+      // Calling source (that blocked a scoped fetch and blew the row cap).
+      map[view] = summaryPageRows;
+    }
+    return map;
+  }, [examDayLive, examDayPageRows, tableRows, uniqueImportActive, summaryPageRows, view]);
+
+  const rowsWithSummary = useSummaryDisplayRows(summaryPageRows, fields, {
+    examId,
+    liveRowsByView: summaryLiveRows,
+  });
+
+  const displayTableRows = rowsWithSummary;
 
   const examDayDateCount = useMemo(() => {
     const dates = centerListDateShifts?.dates;

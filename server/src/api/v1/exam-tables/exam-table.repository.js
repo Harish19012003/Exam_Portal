@@ -453,6 +453,13 @@ export const listRows = async (tableId, fields, options = {}) => {
       },
     ];
   }
+  // Exam Day date filter: only centers with Max Day N activity on that date.
+  if (options.extraMongoMatch && typeof options.extraMongoMatch === 'object') {
+    match.$and = [
+      ...(Array.isArray(match.$and) ? match.$and : []),
+      options.extraMongoMatch,
+    ];
+  }
 
   const pageOpts = () => ({
     page: normalizePage(options.page),
@@ -702,6 +709,28 @@ export const findRowsByIds = async (tableId, fields, rowIds) => {
   const rows = await em.find(ExamRow, { exam_id: examId, id: { $in: ids } });
   const userMap = await loadUsers(em, rows.flatMap((r) => [r.sys_created_by, r.sys_updated_by]));
   return rows.map((r) => mapRow(r, fields, userMap));
+};
+
+/**
+ * Lean id → values map for Calling live overlay (no user joins / field decode).
+ * Returns every stored key so BCL / BOL / combined parts are available.
+ */
+export const listRowValuesByIds = async (tableId, rowIds) => {
+  const em = getEm();
+  const examId = await resolveExamId(tableId);
+  const map = new Map();
+  if (!examId) return map;
+  const ids = [...new Set((rowIds || []).map(String).filter(Boolean))];
+  if (!ids.length) return map;
+  const rows = await em.find(ExamRow, { exam_id: examId, id: { $in: ids } }, {
+    fields: ['id', 'values'],
+  });
+  rows.forEach((r) => {
+    const id = String(r.id ?? r._id);
+    const values = r.values && typeof r.values === 'object' ? r.values : {};
+    map.set(id, values);
+  });
+  return map;
 };
 
 const mergeSystemValues = (encoded, values) => {

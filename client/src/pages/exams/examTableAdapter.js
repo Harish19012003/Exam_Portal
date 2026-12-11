@@ -1,4 +1,4 @@
-import { isSharedImportedField } from '@exam-view/shared';
+import { EXAM_DAY_STATUS_OPTIONS, isSharedImportedField } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import {
@@ -84,7 +84,12 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
       : toTableDataType(field);
     const isAuto =
       (field.autoFill && field.autoFill !== 'none') || field.dataType === 'sequence';
-    const options = userTagsField ? [] : resolveFieldOptions(field);
+    const isShiftStatus = String(field.examDayImportRole || '') === 'shiftStatus';
+    const options = userTagsField
+      ? []
+      : isShiftStatus
+        ? [...EXAM_DAY_STATUS_OPTIONS]
+        : resolveFieldOptions(field);
     const accentColor = resolveDateShiftFieldAccent(field, dateShifts);
     const dateShiftCol = isDateShiftField(field);
     return {
