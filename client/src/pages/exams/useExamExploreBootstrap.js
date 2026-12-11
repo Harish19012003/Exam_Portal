@@ -75,6 +75,8 @@ export function useExamExploreBootstrap({
   const saveTimerRef = useRef(null);
   /** Per-exam visited tab snapshots — instant restore on tab switch. */
   const viewCacheRef = useRef(new Map());
+  /** After first default, empty examDayDateFilterId means Show All (do not re-coerce). */
+  const examDayDateFilterReadyRef = useRef(false);
   /** Route view whose snapshot is currently painted — gates empty “Load preset” UI. */
   const [appliedView, setAppliedView] = useState(null);
 
@@ -133,6 +135,7 @@ export function useExamExploreBootstrap({
     setRowsSearchInput('');
     setRowsSearch('');
     setFocusDateId('');
+    examDayDateFilterReadyRef.current = false;
     setExamDayDateFilterId('');
     setColumnOrderOverride(null);
     // New exam — drop other exams' tab cache.
@@ -141,6 +144,7 @@ export function useExamExploreBootstrap({
 
   useEffect(() => {
     setRowsPage(1);
+    examDayDateFilterReadyRef.current = false;
     setExamDayDateFilterId('');
   }, [view, setRowsPage, setExamDayDateFilterId]);
 
@@ -171,9 +175,19 @@ export function useExamExploreBootstrap({
 
   useEffect(() => {
     if (!canFilterExamDayDate) {
+      examDayDateFilterReadyRef.current = false;
       if (examDayDateFilterId) setExamDayDateFilterId('');
       return;
     }
+    // First ready (or after exam/view reset): default to the first exam date.
+    if (!examDayDateFilterReadyRef.current) {
+      examDayDateFilterReadyRef.current = true;
+      const preferred = String(focusDateOptions[0]?.value || '');
+      if (examDayDateFilterId !== preferred) setExamDayDateFilterId(preferred);
+      return;
+    }
+    // Empty = Show All — keep it. Only coerce unknown non-empty ids.
+    if (examDayDateFilterId === '') return;
     const stillValid = focusDateOptions.some((o) => o.value === examDayDateFilterId);
     if (!stillValid) {
       setExamDayDateFilterId(String(focusDateOptions[0]?.value || ''));

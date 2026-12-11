@@ -356,7 +356,13 @@ export const ExamExplorePage = () => {
           // searchKeys only matter when searching — skip the huge key list on open.
           ...(rowsSearchTrimmed ? { searchKeys: rowSearchKeys } : {}),
           filters: rowsFilters,
-          ...(uniqueServerRollup && focusDateId ? { focusDateId } : {}),
+          // Unique-import focus date, or Exam Day date filter (centers with Max Day N > 0).
+          ...((uniqueServerRollup && focusDateId) ||
+          (examDayLive && examDayDateFilterId)
+            ? {
+                focusDateId: examDayLive ? examDayDateFilterId : focusDateId,
+              }
+            : {}),
         }),
     enabled: rowsQueryEnabled,
   });
@@ -381,6 +387,9 @@ export const ExamExplorePage = () => {
         limit: resolvedRowsPageSize || rowsPageSize,
         view: examDayLive ? DEFAULT_EXAM_VIEW : view,
         slimForView: rowsSlimForView,
+        ...(examDayLive && examDayDateFilterId
+          ? { focusDateId: examDayDateFilterId }
+          : {}),
       };
 
   // Set-filter DB facets (option lists + counts) — not the current page slice.
@@ -678,6 +687,9 @@ export const ExamExplorePage = () => {
         filters: rowsFilters,
         view: examDayLive ? DEFAULT_EXAM_VIEW : view,
         slimForView: rowsSlimForView,
+        ...(examDayLive && examDayDateFilterId
+          ? { focusDateId: examDayDateFilterId }
+          : {}),
       });
       const raw = Array.isArray(payload?.rows) ? payload.rows : [];
       built = buildExamTableRows(raw);

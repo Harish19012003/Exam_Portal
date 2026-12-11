@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, X } from 'lucide-react';
 
 export const ExamExploreMassEditChip = ({ job, isDarkMode, onDismiss }) => {
   if (!job) return null;
@@ -94,6 +94,8 @@ export const CallingSyncProgressModal = ({ job, isDarkMode, onDismiss }) => {
             <Loader2 className="mt-0.5 h-6 w-6 shrink-0 animate-spin text-[#5c43fa]" />
           ) : job.status === 'success' ? (
             <Check className="mt-0.5 h-6 w-6 shrink-0 text-[#13C296]" strokeWidth={2.5} />
+          ) : job.status === 'incomplete' ? (
+            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-500" strokeWidth={2.5} />
           ) : (
             <X className="mt-0.5 h-6 w-6 shrink-0 text-rose-500" strokeWidth={2.5} />
           )}
@@ -103,11 +105,64 @@ export const CallingSyncProgressModal = ({ job, isDarkMode, onDismiss }) => {
                 ? 'Syncing Op/Guard Calling'
                 : job.status === 'success'
                   ? 'Calling sync complete'
-                  : 'Calling sync failed'}
+                  : job.status === 'incomplete'
+                    ? 'Calling sync incomplete'
+                    : 'Calling sync failed'}
             </p>
             <p className={`mt-1 text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
               {job.detail || 'Working…'}
             </p>
+            {job.expectedRows ? (
+              <div
+                className={`mt-2 rounded-xl px-3 py-2 text-xs font-semibold tabular-nums ${
+                  isDarkMode ? 'bg-white/5 text-gray-200' : 'bg-gray-50 text-gray-800'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span>Target rows</span>
+                  <span>{Number(job.expectedRows).toLocaleString()}</span>
+                </div>
+                {job.needCreate != null && job.status === 'running' ? (
+                  <div
+                    className={`mt-1 flex items-center justify-between gap-2 ${
+                      isDarkMode ? 'text-gray-400' : 'text-gray-500'
+                    }`}
+                  >
+                    <span>Still need (before sync)</span>
+                    <span>{Number(job.needCreate).toLocaleString()}</span>
+                  </div>
+                ) : null}
+                {job.status === 'running' ? (
+                  <div
+                    className={`mt-1 flex items-center justify-between gap-2 ${
+                      isDarkMode ? 'text-gray-400' : 'text-gray-500'
+                    }`}
+                  >
+                    <span>Created this sync</span>
+                    <span>+{Number(job.created || 0).toLocaleString()}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {job.verify && job.status !== 'running' ? (
+              <p
+                className={`mt-2 text-xs font-semibold tabular-nums ${
+                  job.verify.ok
+                    ? isDarkMode
+                      ? 'text-emerald-400'
+                      : 'text-emerald-700'
+                    : isDarkMode
+                      ? 'text-amber-300'
+                      : 'text-amber-700'
+                }`}
+              >
+                Row check: {Number(job.verify.actual || 0).toLocaleString()} /{' '}
+                {Number(job.verify.expected || 0).toLocaleString()}
+                {job.verify.missing
+                  ? ` · missing ${Number(job.verify.missing).toLocaleString()}`
+                  : ' · OK'}
+              </p>
+            ) : null}
             <div className="mt-3 flex items-center justify-between gap-2 text-xs font-semibold tabular-nums">
               <span>{Math.min(100, Math.max(0, job.progress || 0))}% complete</span>
               {job.centersTotal > 0 ? (
@@ -122,7 +177,11 @@ export const CallingSyncProgressModal = ({ job, isDarkMode, onDismiss }) => {
             >
               <div
                 className={`h-full rounded-full transition-[width] duration-300 ${
-                  job.status === 'error' ? 'bg-rose-500' : 'bg-[#5c43fa]'
+                  job.status === 'error'
+                    ? 'bg-rose-500'
+                    : job.status === 'incomplete'
+                      ? 'bg-amber-500'
+                      : 'bg-[#5c43fa]'
                 }`}
                 style={{
                   width: `${Math.min(100, Math.max(0, job.progress || 0))}%`,

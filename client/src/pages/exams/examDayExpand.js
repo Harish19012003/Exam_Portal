@@ -7,7 +7,6 @@ import {
   CENTER_CODE_KEY,
   EXAM_DATE_KEY,
   EXAM_DAY_META_KEY,
-  EXAM_DAY_STATUS_OPTIONS,
   MAX_DAY_N_KEY,
   MAX_STATUS_KEY,
   isSharedImportedField,
@@ -132,22 +131,32 @@ export const examDayFieldKeysForHiddenShifts = ({
   return keys;
 };
 
-/** Status keys for shifts that are still visible on Center list (for Max Status formula). */
-export const examDayVisibleStatusKeys = ({
+/**
+ * Status + requested-count keys for visible Center shifts (Max Status ignores Requested ≤ 0).
+ */
+export const examDayVisibleStatusRollups = ({
   fields = [],
   centerListDateShifts = null,
   hiddenShiftIds = null,
 } = {}) => {
   const hidden = hiddenShiftIds instanceof Set ? hiddenShiftIds : new Set(hiddenShiftIds || []);
   const list = Array.isArray(fields) ? fields : [];
-  const keys = [];
+  const pairs = [];
   examDayShiftSuggestions(centerListDateShifts).forEach((shift) => {
     if (hidden.has(String(shift.id))) return;
-    const matched = matchExamDayShiftStatusField(list, shift);
-    keys.push(matched?.key || examDayShiftStatusKey(shift));
+    const statusMatched = matchExamDayShiftStatusField(list, shift);
+    const countMatched = matchExamDayShiftField(list, shift);
+    const statusKey = String(statusMatched?.key || examDayShiftStatusKey(shift) || '').trim();
+    const countKey = String(countMatched?.key || shiftBaseKey(shift) || '').trim();
+    if (!statusKey) return;
+    pairs.push({ statusKey, countKey });
   });
-  return keys.filter(Boolean);
+  return pairs;
 };
+
+/** Status keys for shifts that are still visible on Center list (for Max Status formula). */
+export const examDayVisibleStatusKeys = (args) =>
+  examDayVisibleStatusRollups(args).map((p) => p.statusKey);
 import {
   normalizeDateShiftsConfig,
   resolveDayAggregateFromRow,
@@ -289,14 +298,23 @@ export const examDayShiftReachedKey = (shift) => `${shiftBaseKey(shift)}_reached
 
 /**
  * Per-shift status from Requested (count) vs Reached.
- * Reached >= Requested → completed; empty Reached or shortfall → pending.
+ * - Requested 0 (or less) → blank (N/A; Max Status ignores this shift)
+ * - Reached empty → pending
+ * - Reached >= Requested → completed
+ * - Reached > 0 but < Requested → partial
+ * - Reached = 0 → pending
  */
 export const computeExamDayShiftStatus = (requested, reached) => {
+  const req = toShiftNumber(requested);
+  // Zero requested = no manpower for this shift — leave blank; Max Status skips it.
+  if (req != null && req <= 0) return '';
+
   const rch = toShiftNumber(reached);
   if (rch == null) return 'pending';
-  const req = toShiftNumber(requested);
-  if (req == null) return 'pending';
-  return rch >= req ? 'completed' : 'pending';
+  if (req == null) return rch > 0 ? 'partial' : 'pending';
+  if (rch >= req) return 'completed';
+  if (rch > 0) return 'partial';
+  return 'pending';
 };
 
 const shiftHintFromReachedField = (reachedField) => {
@@ -417,18 +435,44 @@ export const matchExamDayShiftStatusField = (fields, shift) => {
 };
 
 /**
- * Max Status formula: all completed → completed;
- * any completed (rest pending/blank) → partial; else pending.
+ * Max Status formula: shifts with Requested ≤ 0 are ignored.
+ * Among active shifts: all completed → completed; any completed/partial → partial; else pending.
+ *
+ * @param {Array<string|{statusKey:string,countKey?:string}>} statusKeysOrPairs
  */
-export const buildMaxStatusFormula = (statusKeys = []) => {
-  const keys = (Array.isArray(statusKeys) ? statusKeys : [])
-    .map((k) => String(k || '').trim())
+export const buildMaxStatusFormula = (statusKeysOrPairs = []) => {
+  const pairs = (Array.isArray(statusKeysOrPairs) ? statusKeysOrPairs : [])
+    .map((item) => {
+      if (item && typeof item === 'object') {
+        const statusKey = String(item.statusKey || item.status || '').trim();
+        const countKey = String(item.countKey || item.count || '').trim();
+        return statusKey ? { statusKey, countKey } : null;
+      }
+      const statusKey = String(item || '').trim();
+      return statusKey ? { statusKey, countKey: '' } : null;
+    })
     .filter(Boolean);
-  if (!keys.length) return '""';
-  const refs = keys.map((k) => `{${k}}`);
-  const allCompleted = refs.map((r) => `${r}==="completed"`).join('&&');
-  const anyCompleted = refs.map((r) => `${r}==="completed"`).join('||');
-  return `IFS(${allCompleted},"completed",${anyCompleted},"partial",true,"pending")`;
+  if (!pairs.length) return '""';
+
+  const allDone = pairs
+    .map(({ statusKey, countKey }) => {
+      const statusRef = `{${statusKey}}`;
+      if (!countKey) return `${statusRef}==="completed"`;
+      // Number cols empty → 0 in the formula engine, so ≤0 covers “no staff requested”.
+      return `(({${countKey}})<=0||${statusRef}==="completed")`;
+    })
+    .join('&&');
+
+  const anyActiveProgress = pairs
+    .map(({ statusKey, countKey }) => {
+      const statusRef = `{${statusKey}}`;
+      const progress = `(${statusRef}==="completed"||${statusRef}==="partial")`;
+      if (!countKey) return progress;
+      return `(({${countKey}})>0&&${progress})`;
+    })
+    .join('||');
+
+  return `IFS(${allDone},"completed",${anyActiveProgress},"partial",true,"pending")`;
 };
 
 export const matchMaxStatusField = (fields) => {

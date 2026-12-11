@@ -11,7 +11,7 @@ export const MAX_DAY_N_KEY = 'max_day_n';
 export const MAX_STATUS_KEY = 'max_status';
 
 /** Fixed options for per-shift Exam Day status (auto from Requested vs Reached). */
-export const EXAM_DAY_STATUS_OPTIONS = ['completed', 'pending'];
+export const EXAM_DAY_STATUS_OPTIONS = ['completed', 'partial', 'pending'];
 
 /** Default / legacy tab — existing exam tables map here. */
 export const DEFAULT_EXAM_VIEW = 'center-list';
