@@ -180,5 +180,5 @@ export const SECRET_MASK_TEXT = '••••••••';
 const SECRET_NAME_RE = /pass|token|secret|key|auth|credential/i;
 export const isSecretName = (name) => SECRET_NAME_RE.test(String(name || ''));
 export const isMaskedValue = (value) => String(value || '') === SECRET_MASK_TEXT;
-const VAR_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+export const VAR_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
 export const varsIn = (texts) => [...new Set(texts.flatMap((t) => [...String(t || '').matchAll(VAR_RE)].map((m) => m[1])))];

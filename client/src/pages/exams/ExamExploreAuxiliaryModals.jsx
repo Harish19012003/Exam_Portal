@@ -132,6 +132,13 @@ export function ExamExploreAuxiliaryModals({
               : {}),
           });
         }}
+        callingStatusCounts={features?.callingStatusCounts}
+        onCallingStatusCountsChange={(next) => {
+          handleSaveFeatures({
+            ...featuresRef.current,
+            callingStatusCounts: Array.isArray(next) ? next : [],
+          });
+        }}
       />
 
       {view === DEFAULT_EXAM_VIEW && isDateShiftsOpen && (

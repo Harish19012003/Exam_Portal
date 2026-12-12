@@ -46,6 +46,7 @@ import {
 } from './centerCsrMatchingColumns';
 import { DeviceApiModal } from './DeviceApiModal';
 import { deviceMasterViewMeta } from './deviceMasterViews';
+import { useCenterCsrDisplayRows } from './useCenterCsrDisplayRows';
 import './ExamsPage.css';
 import './ExamExplorePage.css';
 
@@ -78,6 +79,7 @@ export const CenterCsrMatchingPage = () => {
   const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateCenterCsrMatching(bioExamId);
   const rows = listQuery.data || [];
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
+  const displayRows = useCenterCsrDisplayRows(rows, customFields, { examId: bioExamId });
   const showSkeleton =
     !layoutReady ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
@@ -451,14 +453,33 @@ export const CenterCsrMatchingPage = () => {
     }
   };
 
+  const DELETE_CHUNK = 250;
+
+  const deleteIdsInChunks = async (ids) => {
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))];
+    let deleted = 0;
+    for (let i = 0; i < list.length; i += DELETE_CHUNK) {
+      const chunk = list.slice(i, i + DELETE_CHUNK);
+      const res = await apiClient.post('/center-csr-matching/delete', { ids: chunk });
+      deleted += Number(res?.data?.data?.deleted ?? res?.data?.deleted ?? chunk.length) || 0;
+    }
+    return deleted;
+  };
+
   const handleRowDelete = async (rowIds) => {
     const ids = Array.isArray(rowIds) ? rowIds : [rowIds];
     if (ids.length === 0) return;
 
     try {
-      await apiClient.post('/center-csr-matching/delete', { ids });
-      const idSet = new Set(ids.map(String));
-      setList((prev) => prev.filter((r) => !idSet.has(r.rowId)));
+      // Full-table wipe: one exam-scoped delete (avoids posting 3k+ ids).
+      if (bioExamId && ids.length > 500 && ids.length >= (rows?.length || 0) * 0.9) {
+        await apiClient.post('/center-csr-matching/delete', { all: true, examId: bioExamId });
+        setList(() => []);
+      } else {
+        await deleteIdsInChunks(ids);
+        const idSet = new Set(ids.map(String));
+        setList((prev) => prev.filter((r) => !idSet.has(r.rowId)));
+      }
       setSuccessMsg(ids.length === 1 ? 'Row deleted successfully.' : `${ids.length} rows deleted successfully.`);
       setErrorMsg('');
     } catch (err) {
@@ -466,6 +487,59 @@ export const CenterCsrMatchingPage = () => {
       await invalidateList();
     }
   };
+
+  /** Selected / Filtered / All against Mongo (not optimistic-only). */
+  const handleRowDeleteByScope = useCallback(
+    async ({ scope, selectedRowIds, targetRowIds, filters, search }) => {
+      if (!bioExamId) {
+        setErrorMsg('Select a bio exam before deleting Center-CSR-Matching rows.');
+        await invalidateList();
+        return;
+      }
+      try {
+        const hasFilter =
+          Boolean(String(search || '').trim()) ||
+          Object.values(filters || {}).some((f) => f != null && f !== '');
+        const wipeAll = scope === 'all' || (scope === 'filtered' && !hasFilter);
+
+        if (wipeAll) {
+          const res = await apiClient.post('/center-csr-matching/delete', {
+            all: true,
+            examId: bioExamId,
+          });
+          const deleted = Number(res?.data?.data?.deleted ?? res?.data?.deleted) || 0;
+          setList(() => []);
+          setSuccessMsg(
+            deleted === 1 ? 'Deleted 1 row.' : `Deleted ${deleted.toLocaleString()} rows.`,
+          );
+          setErrorMsg('');
+          await invalidateList();
+          return;
+        }
+
+        const ids =
+          scope === 'selected'
+            ? (selectedRowIds || []).map(String).filter(Boolean)
+            : (targetRowIds || []).map(String).filter(Boolean);
+        if (!ids.length) {
+          setErrorMsg('No rows to delete.');
+          return;
+        }
+        const deleted = await deleteIdsInChunks(ids);
+        const idSet = new Set(ids);
+        setList((prev) => prev.filter((r) => !idSet.has(r.rowId)));
+        setSuccessMsg(
+          deleted === 1 ? 'Deleted 1 row.' : `Deleted ${deleted.toLocaleString()} rows.`,
+        );
+        setErrorMsg('');
+      } catch (err) {
+        setErrorMsg(err.response?.data?.message || err.message || 'Failed to delete rows.');
+        await invalidateList();
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bioExamId, invalidateList, setList, setSuccessMsg, setErrorMsg],
+  );
 
   const importMatchKeys = useMemo(() => importMatchKeysFromFields(customFields), [customFields]);
   const importDefaultMatchKey = useMemo(
@@ -682,7 +756,7 @@ export const CenterCsrMatchingPage = () => {
             tableId={TABLE_IDS.CENTER_CSR_MATCHING}
             shareState={false}
             initialColumns={columns}
-            initialRows={rows}
+            initialRows={displayRows}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}
@@ -712,6 +786,7 @@ export const CenterCsrMatchingPage = () => {
             onRowUpdate={handleRowUpdate}
             onBulkUpdate={handleBulkUpdate}
             onRowDelete={handleRowDelete}
+            onRowDeleteByScope={handleRowDeleteByScope}
             onRefresh={refreshRows}
             onImportRows={handleImportRows}
             importMatchKeys={importMatchKeys}

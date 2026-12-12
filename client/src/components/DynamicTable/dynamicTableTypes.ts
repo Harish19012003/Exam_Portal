@@ -64,6 +64,8 @@ export interface DynamicTableProps {
   onRowDeleteByScope?: (payload: {
     scope: BulkDeleteScope;
     selectedRowIds: string[];
+    /** Loaded rows in scope (Selected / Filtered / All). Pages may prefer DB wipe for All. */
+    targetRowIds?: string[];
     filters: Record<string, unknown>;
     search: string;
     columns: ColumnConfig[];

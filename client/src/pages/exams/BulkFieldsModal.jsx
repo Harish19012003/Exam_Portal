@@ -69,6 +69,11 @@ import { BulkFieldsToolbar } from './BulkFieldsToolbar';
 import { BulkFieldsDateShiftsPanel } from './BulkFieldsDateShiftsPanel';
 import { BulkFieldsGrid } from './BulkFieldsGrid';
 import { BulkFieldsFooter } from './BulkFieldsFooter';
+import { CallingStatusCountsModal } from './CallingStatusCountsModal';
+import {
+  callingStatusCountsLabel,
+  normalizeCallingStatusCounts,
+} from './callingStatusCounts';
 import { buildUniqueRoleByKey } from './bulkFieldsUniqueRoleMap';
 import { buildUniqueImportSummary } from './bulkFieldsUniqueImportSummary';
 import { buildBulkFieldsSubmitPayload } from './bulkFieldsBuildSubmitPayload';
@@ -78,6 +83,8 @@ import {
   createBulkFieldsSummaryLookupHandlers,
   sharedBagFieldsForCombine,
 } from './bulkFieldsSummaryLookupHandlers';
+
+const isOpGuardListView = (view) => String(view || '').trim() === 'op-guard-list';
 
 export const BulkFieldsModal = ({
   fields,
@@ -110,6 +117,9 @@ export const BulkFieldsModal = ({
   uniqueRowAggregates = null,
   /** Apply unique keys / count / sum as soon as Import finishes (don’t wait for Bulk Save). */
   onUniqueImportChange = null,
+  /** Op List: Calling status → number column map (`features.callingStatusCounts`). */
+  callingStatusCounts = null,
+  onCallingStatusCountsChange = null,
   /** Apply a field delete to the parent draft immediately so reopen doesn’t bring it back. */
   onFieldRemoved = null,
   /** Date × shift column template stored on features.dateShifts. */
@@ -257,6 +267,7 @@ export const BulkFieldsModal = ({
   /** Composite unique row keys / aggregates from “Unique import” — applied on Save via meta. */
   const [pendingUniqueRowKeys, setPendingUniqueRowKeys] = useState(null);
   const [pendingUniqueRowAggregates, setPendingUniqueRowAggregates] = useState(null);
+  const [callingCountsOpen, setCallingCountsOpen] = useState(false);
   const hasUniqueImportConfig =
     (Array.isArray(uniqueRowKeys) && uniqueRowKeys.length > 0) ||
     (Array.isArray(pendingUniqueRowKeys) && pendingUniqueRowKeys.length > 0) ||
@@ -862,6 +873,11 @@ export const BulkFieldsModal = ({
           openImportModal={openImportModal}
           openSummaryModal={openSummaryModal}
           hasUniqueImportConfig={hasUniqueImportConfig}
+          showCallingStatusCounts={
+            isOpGuardListView(currentView) || typeof onCallingStatusCountsChange === 'function'
+          }
+          callingStatusCountsSummary={callingStatusCountsLabel(callingStatusCounts)}
+          openCallingStatusCounts={() => setCallingCountsOpen(true)}
           downloadSample={downloadSample}
           clearAll={clearAll}
           uniqueImportSummary={uniqueImportSummary}
@@ -1033,6 +1049,19 @@ export const BulkFieldsModal = ({
           setLookupEditRid(null);
         }}
         onLookupSave={handleLookupSave}
+      />
+      <CallingStatusCountsModal
+        open={callingCountsOpen}
+        pageFields={rows
+          .filter((r) => String(r.key || '').trim())
+          .map((r) => ({ key: r.key, label: r.label, dataType: r.dataType }))}
+        initialCounts={callingStatusCounts}
+        onClose={() => setCallingCountsOpen(false)}
+        onSave={(rules) => {
+          const next = normalizeCallingStatusCounts(rules) || [];
+          onCallingStatusCountsChange?.(next);
+          setCallingCountsOpen(false);
+        }}
       />
     </div>,
     document.body

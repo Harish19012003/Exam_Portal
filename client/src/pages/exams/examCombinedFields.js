@@ -94,8 +94,13 @@ export const applyCombinedDisplayValues = (rows, fields) => {
   return (rows || []).map((row) => {
     const rawBase = row.rawValues || row.values || {};
     const values = { ...(row.values || {}) };
+    // Prefer live `values` (e.g. BCL-joined parts) over the frozen rawBase snapshot.
+    const bag = { ...rawBase, ...values };
     combined.forEach((f) => {
-      values[f.key] = joinCombinedParts(rawBase, f.combine.keys, f.combine.separator);
+      const painted = joinCombinedParts(bag, f.combine.keys, f.combine.separator);
+      // Keep a non-empty prior value (server enrich) when parts are still missing.
+      if (painted) values[f.key] = painted;
+      else if (values[f.key] == null || values[f.key] === '') values[f.key] = '';
     });
     return { ...row, values, rawValues: rawBase };
   });

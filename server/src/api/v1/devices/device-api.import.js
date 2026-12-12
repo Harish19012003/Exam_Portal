@@ -27,7 +27,12 @@ import {
   stripDeviceReportFixedFields,
 } from './deviceReportFixedFields.js';
 import { validationError, normalizeView, cleanExamAadhaar, cleanAadhaarTypes, SAMPLE_ROWS } from './device-api.validate.js';
-import { callApi, propValueByNames, isCurrentShiftAll, TS_PARAM_ROW_KEY } from './device-api.fetch.js';
+import {
+  callApi,
+  propValueByNames,
+  isCurrentShiftAll,
+  TS_PARAM_ROW_KEY,
+} from './device-api.fetch.js';
 
 // ─── Response item extraction ─────────────────────────────────────────────────
 export const pickItems = (json, dataPath) => {
@@ -235,7 +240,11 @@ export const runSync = async (config, confirmReplace, examId, viewKey = 'devices
   const sourceKey = isEnrollmentSourceTab(key) ? resolveEnrollmentSourceKey(key) : null;
 
   const [apiResult, fields] = await Promise.all([
-    callApi(syncConfig, { examId: scopedExamId }),
+    callApi(syncConfig, {
+      examId: scopedExamId,
+      // Param only uses the single-call catalog path when `type` is a known catalog type.
+      paramCatalog: key === 'devices',
+    }),
     fieldsForSyncOrTest(key, syncConfig),
   ]);
   if (!fields.length) {

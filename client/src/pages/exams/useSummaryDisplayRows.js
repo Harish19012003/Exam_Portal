@@ -42,9 +42,12 @@ const buildSummarySourceFilters = (rows, matchKeys) => {
     'client_code',
     ...keys.filter((k) => k !== 'exam_date' && k !== 'center_code' && k !== 'client_code'),
   ];
+  // Keep GET `filters=` under typical header/URL limits (CSR can have 3k+ codes).
+  const MAX_IN = 80;
   for (const key of prefer) {
     const set = byKey[key];
     if (!set || !set.size) continue;
+    if (set.size > MAX_IN) return null;
     return { [key]: { op: 'in', value: [...set] } };
   }
   return null;

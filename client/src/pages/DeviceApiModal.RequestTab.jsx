@@ -138,7 +138,7 @@ export const DeviceApiRequestTab = ({
               : reportOnly
                 ? 'Inherits Param\u2019s currentshift by default (blank/bank on Param = all ES shifts; a shift id = that shift only). Add currentshift here to override for this report\u2019s manual fetch \u2014 blank/bank = all ES, or a shift id for one. Remove it to inherit Param again.'
                 : trustViewDownload
-                  ? 'token is sent as the token header. currentshift filters Stats Center / Oprsummary / Sync Pending / CSR (and similar): blank or bank = every Param ES shift; a shift id = that shift only. Report tabs inherit this unless they add their own currentshift.'
+                  ? 'Paste a TrustView token that works in their site (Network tab → exceldownload → request header token), then Save. To verify: set type=centre and shift (or currentshift) to a Param shift id (e.g. 66942), then Test request. Param shift rows themselves come from CSV Import — not type=currentshift (TrustView rejects that).'
                   : form.method === 'GET'
                     ? 'Filled values are sent as query parameters, or use {{name}} anywhere.'
                     : 'Use {{name}} in the URL, body or headers.'}

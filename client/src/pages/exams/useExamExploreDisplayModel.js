@@ -32,6 +32,8 @@ import {
   orderFocusDateColumns,
 } from './dateShiftsConfig';
 import { rollupRowsByUniqueKeys } from './examUniqueRows';
+import { callingStatusCountTargetKeys } from './callingStatusCounts';
+import { useCallingStatusCountRows } from './useCallingStatusCountRows';
 import { useAssigneeDisplayRows } from './useAssigneeLabels';
 import { useExamValueDisplayRows } from './useExamValueDisplayRows';
 import { useLookupDisplayRows } from './useLookupLabels';
@@ -59,6 +61,8 @@ import { loadExamFields } from './examFieldTypes';
  * @param {object[]} params.uniqueRowAggregates
  * @param {boolean}  params.canFocusExamDate
  * @param {string}   params.focusDateId
+ * @param {string}   [params.focusDateTitle]        — exam date title for Calling status counts
+ * @param {object[]|null|undefined} [params.callingStatusCounts] — features.callingStatusCounts
  * @param {object[]} params.rows                    — raw server rows
  * @param {object|null} params.exam                 — parent exam (for values mirror)
  * @param {string}   params.rowsSearch
@@ -88,6 +92,8 @@ export function useExamExploreDisplayModel({
   uniqueRowAggregates,
   canFocusExamDate,
   focusDateId,
+  focusDateTitle = '',
+  callingStatusCounts = undefined,
   rows,
   exam,
   rowsSearch,
@@ -105,6 +111,7 @@ export function useExamExploreDisplayModel({
       access,
     );
     const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
+    const callingCountKeys = callingStatusCountTargetKeys(fields, callingStatusCounts);
     const hiddenKeys =
       examDayLive && hiddenExamDayShiftIds.size
         ? examDayFieldKeysForHiddenShifts({
@@ -126,7 +133,9 @@ export function useExamExploreDisplayModel({
       .filter((c) => !hiddenKeys || !hiddenKeys.has(c.key))
       .map((c) => {
         let next = c;
-        if (aggregateTargetKeys.has(c.key)) next = { ...next, editable: false };
+        if (aggregateTargetKeys.has(c.key) || callingCountKeys.has(c.key)) {
+          next = { ...next, editable: false };
+        }
         // Exam Day live counts / derived status+timestamps / max come from Center list or Reached.
         if (examDayLive) {
           const field = fieldByKey.get(c.key);
@@ -166,6 +175,7 @@ export function useExamExploreDisplayModel({
     examDayLive,
     hiddenExamDayShiftIds,
     centerListDateShifts,
+    callingStatusCounts,
   ]);
 
   // Exam Day is a live Center-list view — do not offer row delete.
@@ -297,7 +307,17 @@ export function useExamExploreDisplayModel({
     liveRowsByView: summaryLiveRows,
   });
 
-  const displayTableRows = rowsWithSummary;
+  // Op/Guard List: tallies from Calling (biometric_calling_status), scoped by Exam date.
+  const opListCallingCounts =
+    String(view || '') === 'op-guard-list' && uniqueImportActive && uniqueRowKeys.length > 0;
+  const displayTableRows = useCallingStatusCountRows(rowsWithSummary, {
+    examId,
+    enabled: opListCallingCounts,
+    uniqueRowKeys,
+    fields,
+    focusDateTitle: canFocusExamDate ? focusDateTitle : '',
+    callingStatusCounts,
+  });
 
   const examDayDateCount = useMemo(() => {
     const dates = centerListDateShifts?.dates;

@@ -13,7 +13,7 @@ export const DEVICE_BULK_FETCH_TARGETS = [
     fetchType: '',
     tabLabel: 'Param',
     label: 'Param',
-    hint: 'Shift / Param rows (not a TrustView exceldownload type)',
+    hint: 'Shift list via CSV Import (Shift type, shift_code, date, indicate)',
     collection: 'device_param',
   },
   {

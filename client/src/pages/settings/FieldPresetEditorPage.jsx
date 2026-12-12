@@ -542,6 +542,15 @@ export const FieldPresetEditorPage = ({
           });
           patchForm({ features: nextFeatures, ...(changed ? { fields: nextFields } : {}) });
         }}
+        callingStatusCounts={form.features?.callingStatusCounts}
+        onCallingStatusCountsChange={(next) => {
+          patchForm({
+            features: {
+              ...plainFeatures(form.features),
+              callingStatusCounts: Array.isArray(next) ? next : [],
+            },
+          });
+        }}
         topSlot={
           <div className="fpp-meta fpe-meta">
             <div className="fpe-pane-head">

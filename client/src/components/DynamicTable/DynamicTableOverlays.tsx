@@ -365,6 +365,8 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
                 onRowDeleteByScope({
                   scope,
                   selectedRowIds,
+                  /** Rows the modal intends to delete (Selected / Filtered / All loaded). */
+                  targetRowIds: visibleTargets.map((r) => r.rowId),
                   filters: state.filters || {},
                   search: toolbarSearch || '',
                   columns: state.columns,

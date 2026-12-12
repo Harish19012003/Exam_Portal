@@ -46,6 +46,7 @@ import {
   SECRET_MASK_TEXT,
   splitInterval,
   unwrap,
+  VAR_RE,
   varsIn,
   withTrainingTypeFromExam,
 } from './DeviceApiModal.constants';
