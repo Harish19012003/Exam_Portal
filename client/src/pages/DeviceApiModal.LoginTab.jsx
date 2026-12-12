@@ -47,10 +47,10 @@ export const DeviceApiLoginTab = ({
       tip={
         <>
           Before each Test / Fetch / scheduled run, the server calls this login URL, reads the token from the
-          response, and saves it as the variable named below. The username and password you enter here fill{' '}
-          {'{{username}}'} / {'{{password}}'} in the login body and are hidden after saving. For TrustView
-          exceldownload the token is sent as a header named token. For other APIs, place {'{{token}}'} in the URL
-          or a header.
+          response, and saves it as the variable named below. TrustView’s browser login often uses a captcha, so
+          Login first may fail — in that case paste a fresh token from TrustView (Network → exceldownload →
+          header <code>token</code>) into Variables, then Save. Toggle Login first ON and Save if your login URL
+          works without captcha.
         </>
       }
       action={<Switch label="Login first" checked={auth.enabled} onChange={(enabled) => changeAuth({ enabled })} />}

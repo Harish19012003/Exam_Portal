@@ -11,7 +11,7 @@
  * Pure presentational; all state and handlers come from props.
  */
 import React from 'react';
-import { CalendarDays, Download, Info, Link2, ListPlus, Plus, Rows3, Search, Sparkles, X } from 'lucide-react';
+import { CalendarDays, Download, Info, Link2, ListPlus, PhoneCall, Plus, Rows3, Search, Sparkles, X } from 'lucide-react';
 import { BulkFieldsImportPanel } from './BulkFieldsImportPanel';
 
 export const BulkFieldsToolbar = ({
@@ -36,6 +36,9 @@ export const BulkFieldsToolbar = ({
   openImportModal,
   openSummaryModal,
   hasUniqueImportConfig,
+  showCallingStatusCounts = false,
+  callingStatusCountsSummary = '',
+  openCallingStatusCounts,
   downloadSample,
   clearAll,
   uniqueImportSummary,
@@ -145,6 +148,16 @@ export const BulkFieldsToolbar = ({
               <Link2 size={14} /> {hasUniqueImportConfig ? 'Edit unique import' : 'Unique import'}
             </button>
           )}
+          {showCallingStatusCounts ? (
+            <button
+              type="button"
+              className="exams-text-add-btn"
+              onClick={() => openCallingStatusCounts?.()}
+              title="Count Op/Guard Calling rows into number columns by calling status"
+            >
+              <PhoneCall size={14} /> Calling counts
+            </button>
+          ) : null}
           <button type="button" className="exams-text-add-btn" onClick={downloadSample}>
             <Download size={14} /> Sample file
           </button>
@@ -165,6 +178,20 @@ export const BulkFieldsToolbar = ({
       >
         <Link2 size={14} aria-hidden="true" />
         <span>{uniqueImportSummary}</span>
+        <span className="exams-bulk-unique-banner-hint">Edit</span>
+      </button>
+    ) : null}
+
+    {/* Full-width banner so it stays visible even when toolbar buttons overflow */}
+    {tab === 'fields' && showCallingStatusCounts ? (
+      <button
+        type="button"
+        className="exams-bulk-unique-banner"
+        onClick={() => openCallingStatusCounts?.()}
+        title="Count Op/Guard Calling rows into number columns by calling status"
+      >
+        <PhoneCall size={14} aria-hidden="true" />
+        <span>{callingStatusCountsSummary || 'Calling status counts'}</span>
         <span className="exams-bulk-unique-banner-hint">Edit</span>
       </button>
     ) : null}

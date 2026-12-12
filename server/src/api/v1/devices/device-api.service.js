@@ -261,6 +261,7 @@ export const testApiConfig = async (body, view = 'devices', examId = '') => {
     callApi(resolved, {
       examId,
       paramRowKey: viewKey === 'training' ? TS_PARAM_ROW_KEY : '',
+      paramCatalog: viewKey === 'devices',
     }),
     fieldsForSyncOrTest(viewKey, resolved),
   ]);

@@ -648,6 +648,8 @@ export const ExamExplorePage = () => {
     uniqueRowAggregates,
     canFocusExamDate,
     focusDateId,
+    focusDateTitle,
+    callingStatusCounts: features?.callingStatusCounts,
     rows,
     exam,
     rowsSearch,

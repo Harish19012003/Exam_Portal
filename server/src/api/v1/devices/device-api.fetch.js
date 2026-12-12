@@ -285,6 +285,8 @@ const callApiOnce = async (config) => {
   }
   let json;
   const raw = String(res.text ?? '').trim();
+  const invalidRequestHint =
+    ' Usually the token is expired — turn on Login first (or paste a fresh token), Save, then try again.';
   try {
     json = JSON.parse(raw);
   } catch {
@@ -292,6 +294,13 @@ const callApiOnce = async (config) => {
     if (records) json = records;
     else {
       const plain = raw && raw.length <= 300 && !/^\s*</.test(raw) ? raw.replace(/\s+/g, ' ') : '';
+      if (/invalid request/i.test(plain)) {
+        throw new AppError(
+          `The API answered: Invalid Request.${invalidRequestHint}`,
+          502,
+          ERROR_CODES.VALIDATION_ERROR,
+        );
+      }
       throw new AppError(
         plain ? `The API answered: ${plain}.` : 'The API response is not valid JSON or CSV',
         502,
@@ -303,7 +312,11 @@ const callApiOnce = async (config) => {
   if (json && typeof json === 'object' && !Array.isArray(json)) {
     const msg = errorReason(raw) || String(json.message || json.error || json.Message || '').trim();
     if (/invalid request/i.test(msg) || /invalid request/i.test(raw)) {
-      throw new AppError(`The API answered: ${msg || 'Invalid Request'}.`, 502, ERROR_CODES.VALIDATION_ERROR);
+      throw new AppError(
+        `The API answered: ${msg || 'Invalid Request'}.${invalidRequestHint}`,
+        502,
+        ERROR_CODES.VALIDATION_ERROR,
+      );
     }
   }
   return { status: res.status, json };
@@ -334,6 +347,13 @@ const ES_REPORT_TYPES = new Set(['centre', 'pending_sync_status', 'csr', 'operat
 
 /** Harry_DD sheet: blank/bank currentshift → first ES shift only (not every Param shift). */
 const FIRST_ES_ONLY_REPORT_TYPES = new Set(['datadownload']);
+
+/**
+ * Optional TrustView `type` values that return the full shift catalog in one CSV
+ * (no `shift=` loop). `currentshift` is NOT one of these — that name is the Param
+ * column for Shift type (ES/TS), and TrustView rejects type=currentshift.
+ */
+const PARAM_CATALOG_TYPES = new Set(['param', 'shiftlist', 'shift_list', 'shiftmaster']);
 
 /** Read a property value by any of the given names (case-insensitive). */
 export const propValueByNames = (properties, names) => {
@@ -440,6 +460,39 @@ const withoutCurrentShiftFilter = (config) => ({
   properties: (config.properties || []).filter((p) => !isCurrentShiftFilterName(p?.name)),
 });
 
+/** Catalog download must not send a shift id (list is the whole exam). */
+const withoutShiftQueryProperties = (config) => ({
+  ...config,
+  properties: (config.properties || []).filter((p) => !isShiftQueryParamName(p?.name)),
+});
+
+/** Ensure TrustView `type` is set (Param catalog defaults to currentshift). */
+const withReportType = (config, typeValue) => {
+  const want = String(typeValue || '').trim();
+  if (!want) return config;
+  const properties = (config.properties || []).filter(
+    (p) => String(p?.name || '').trim().toLowerCase() !== 'type',
+  );
+  properties.push({ name: 'type', value: want });
+  return { ...config, properties };
+};
+
+/**
+ * Prepare a Param catalog download: strip shift filters; keep the user's `type`
+ * only when it is a known catalog type.
+ */
+export const withParamShiftCatalog = (config) => {
+  let next = withoutCurrentShiftFilter(withoutShiftQueryProperties(config));
+  const existingType = propValueByNames(next.properties, ['type']);
+  if (existingType && isParamShiftCatalogType(existingType)) {
+    next = withReportType(next, existingType);
+  }
+  return next;
+};
+
+export const isParamShiftCatalogType = (type) =>
+  PARAM_CATALOG_TYPES.has(String(type || '').trim().toLowerCase());
+
 // ─── Concurrency helper ───────────────────────────────────────────────────────
 const mapPool = async (items, limit, fn) => {
   const out = new Array(items.length);
@@ -467,13 +520,28 @@ const mapPool = async (items, limit, fn) => {
  * Param's currentshift is the default; a report tab overrides when it owns the variable.
  * An explicit filled `shift` variable is a single download.
  *
- * @param {{ examId?: string, paramRowKey?: string }} [opts]
+ * @param {{ examId?: string, paramRowKey?: string, paramCatalog?: boolean }} [opts]
  *   `paramRowKey` — limit to Param Shift type (e.g. "ES", "TS"). Training uses "TS".
+ *   `paramCatalog` — Param tab: one TrustView call for the full shift list (no shift loop).
  */
-export const callApi = async (config, { examId = '', paramRowKey = '' } = {}) => {
+export const callApi = async (config, { examId = '', paramRowKey = '', paramCatalog = false } = {}) => {
   const authed = await applyAuth(config);
   if (String(authed.method || 'GET').toUpperCase() === 'GET' && isTrustViewExcelDownload(authed.url)) {
-    const reportType = propValueByNames(authed.properties, ['type']).toLowerCase();
+    const reportTypeRaw = propValueByNames(authed.properties, ['type']).toLowerCase();
+    // Param shift catalog: only when `type` is a known catalog download (not report types).
+    if ((paramCatalog || isParamShiftCatalogType(reportTypeRaw)) && isParamShiftCatalogType(reportTypeRaw)) {
+      return callApiOnce(withParamShiftCatalog(authed));
+    }
+    // Param tab with TrustView but no catalog type: do not invent type=currentshift (TrustView rejects it).
+    if (paramCatalog) {
+      throw new AppError(
+        'TrustView does not accept type=currentshift for a shift list. Param shifts are loaded by CSV Import on the Param table (columns: Shift type, shift_code, Date, Shift indicate). To check your token works, set type=centre and shift to a Param shift id, then use Test request.',
+        502,
+        ERROR_CODES.VALIDATION_ERROR,
+      );
+    }
+
+    const reportType = reportTypeRaw;
     const usesEsRows = ES_REPORT_TYPES.has(reportType);
     const shiftTypeKey = String(paramRowKey || '').trim().toUpperCase() || (usesEsRows ? ES_PARAM_ROW_KEY : '');
     const currentShiftFilter = propValueByNames(authed.properties, ['currentshift', 'current_shift']);

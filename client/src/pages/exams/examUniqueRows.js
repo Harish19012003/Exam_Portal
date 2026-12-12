@@ -51,6 +51,10 @@ export const uniqueRowComposite = (values, keys) => {
   return keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase()).join('\0');
 };
 
+/** Default Final Mock formula when Op List Where uses final_mock without a snapshot. */
+const DEFAULT_FINAL_MOCK_FORMULA =
+  'IF({mock_attendance}=="Yes","Yes",IF({mock_report}=="Yes","Yes",""))';
+
 const normalizeWhereClause = (raw = {}) => {
   const whereKey = String(raw.whereKey || '').trim();
   if (!whereKey) return null;
@@ -59,7 +63,10 @@ const normalizeWhereClause = (raw = {}) => {
     : 'eq';
   const whereValue = String(raw.whereValue ?? '').trim();
   if ((whereOp === 'eq' || whereOp === 'neq') && !whereValue) return null;
-  const whereFormula = String(raw.whereFormula || '').trim();
+  let whereFormula = String(raw.whereFormula || '').trim();
+  if (!whereFormula && (whereKey === 'final_mock' || /final_?mock/i.test(whereKey))) {
+    whereFormula = DEFAULT_FINAL_MOCK_FORMULA;
+  }
   return whereFormula
     ? { whereKey, whereOp, whereValue, whereFormula }
     : { whereKey, whereOp, whereValue };

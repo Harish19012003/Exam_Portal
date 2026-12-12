@@ -37,6 +37,13 @@ export const collectDisplayDependencyKeys = (fields = []) => {
   return keys;
 };
 
+/** Pull `{field_key}` refs out of a Unique-import whereFormula snapshot. */
+const addFormulaRefKeys = (set, formula) => {
+  const raw = String(formula || '');
+  if (!raw) return;
+  for (const m of raw.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) addKey(set, m[1]);
+};
+
 /**
  * Official Unique-import data contract for slim row payloads (every exam tab).
  *
@@ -59,6 +66,14 @@ export const collectUniqueImportDependencyKeys = (features = null) => {
     addKey(keys, rule.sourceKey);
     addKey(keys, rule.whereKey);
     addKey(keys, rule.targetKey);
+    // Where on a formula field (e.g. final_mock) needs the formula’s inputs in slim values.
+    addFormulaRefKeys(keys, rule.whereFormula);
+    const whereKey = String(rule.whereKey || '').trim();
+    if (whereKey === 'final_mock' || /final_?mock/i.test(whereKey)) {
+      addKey(keys, 'mock_attendance');
+      addKey(keys, 'mock_report');
+      addKey(keys, 'final_mock');
+    }
   });
   return keys;
 };

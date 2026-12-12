@@ -46,7 +46,7 @@ export const ExamExploreToolbar = ({
         <CalendarDays size={16} strokeWidth={2} aria-hidden="true" />
         <span className="exam-explore-focus-date-label">Exam date</span>
         <SearchableSelect
-          ariaLabel="Exam date — updates date Total Center and date Max All Day columns"
+          ariaLabel="Exam date — date totals / Max All Day, and Op List Calling status counts"
           value={focusDateId}
           onChange={setFocusDateId}
           options={focusDateOptions}

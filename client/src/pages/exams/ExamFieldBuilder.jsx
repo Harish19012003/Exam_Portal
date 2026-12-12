@@ -25,6 +25,7 @@ import { FIELD_GROUP_ALL, FIELD_GROUP_DETAILS, buildFieldGroups } from './fieldG
 
 import { isLinkedField, listLookupSources, humanizeGroup } from './tableLookupApi';
 import { BulkFieldsModal } from './BulkFieldsModal';
+import { CallingStatusCountsModal } from './CallingStatusCountsModal';
 import { ColumnGroupsModal } from './ColumnGroupsModal';
 import { ExamFieldEditorForm } from './ExamFieldEditorForm';
 import { ExamFieldListPanel } from './ExamFieldListPanel';
@@ -32,6 +33,10 @@ import { EfbPageRail } from './EfbPageRail';
 import { ensureFocusDateFields } from './dateShiftsConfig';
 import { focusDateTargetsFromAggregates } from './examUniqueRows';
 import { createExamFieldSaveHandler } from './examFieldBuilderSave';
+import { normalizeCallingStatusCounts } from './callingStatusCounts';
+
+const showCallingStatusCountsForView = (view, onChangeCb) =>
+  String(view || '').trim() === 'op-guard-list' || typeof onChangeCb === 'function';
 
 
 export const ExamFieldBuilder = ({
@@ -71,6 +76,8 @@ export const ExamFieldBuilder = ({
   /** Composite unique row keys from Bulk add → Unique import (`features.uniqueRowKeys`). */
   uniqueRowKeys = null,
   uniqueRowAggregates = null,
+  callingStatusCounts = null,
+  onCallingStatusCountsChange = null,
   onUniqueRowKeysChange = null,
   /** Apply unique keys + count/sum as soon as Import finishes (Field presets). */
   onUniqueImportChange = null,
@@ -110,6 +117,7 @@ export const ExamFieldBuilder = ({
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkAutoImport, setBulkAutoImport] = useState(false);
   const [bulkImportPresetId, setBulkImportPresetId] = useState('');
+  const [callingCountsOpen, setCallingCountsOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [lookupSources, setLookupSources] = useState([]);
   const [fieldSearch, setFieldSearch] = useState('');
@@ -801,6 +809,11 @@ export const ExamFieldBuilder = ({
                   openCreate={openCreate}
                   openEdit={openEdit}
                   openBulk={openBulk}
+                  showCallingStatusCounts={showCallingStatusCountsForView(
+                    currentView,
+                    onCallingStatusCountsChange,
+                  )}
+                  openCallingStatusCounts={() => setCallingCountsOpen(true)}
                   openAddMenu={openAddMenu}
                   setGroupsOpen={setGroupsOpen}
                   openImportFromPreset={openImportFromPreset}
@@ -847,6 +860,8 @@ export const ExamFieldBuilder = ({
           uniqueRowKeys={uniqueRowKeys}
           uniqueRowAggregates={uniqueRowAggregates}
           onUniqueImportChange={onUniqueImportChange}
+          callingStatusCounts={callingStatusCounts}
+          onCallingStatusCountsChange={onCallingStatusCountsChange}
           workingContext={bulkWorkingContext || bulkModalProps?.workingContext || ''}
           onClose={closeBulk}
           onAdd={handleBulkAdd}
@@ -861,6 +876,17 @@ export const ExamFieldBuilder = ({
           }}
         />
       )}
+      <CallingStatusCountsModal
+        open={callingCountsOpen}
+        pageFields={fields}
+        initialCounts={callingStatusCounts}
+        onClose={() => setCallingCountsOpen(false)}
+        onSave={(rules) => {
+          const next = normalizeCallingStatusCounts(rules) || [];
+          onCallingStatusCountsChange?.(next);
+          setCallingCountsOpen(false);
+        }}
+      />
     </>
   );
 };

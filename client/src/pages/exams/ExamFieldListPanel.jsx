@@ -26,6 +26,7 @@ import {
   Code2,
   Mail,
   Phone,
+  PhoneCall,
   Hash,
   Calendar,
   Clock,
@@ -160,6 +161,8 @@ export const ExamFieldListPanel = ({
   openCreate,
   openEdit,
   openBulk,
+  showCallingStatusCounts = false,
+  openCallingStatusCounts,
   openAddMenu,
   setGroupsOpen,
   openImportFromPreset,
@@ -244,6 +247,17 @@ export const ExamFieldListPanel = ({
                 <ListPlus size={13} />
                 {activeImportPresetId ? 'Import more' : 'Bulk add'}
               </button>
+              {showCallingStatusCounts ? (
+                <button
+                  type="button"
+                  className="exams-text-add-btn"
+                  onClick={() => openCallingStatusCounts?.()}
+                  title="Count Op/Guard Calling rows into Going / Reject / Pending columns"
+                >
+                  <PhoneCall size={13} />
+                  Calling counts
+                </button>
+              ) : null}
               <button type="button" className="exams-text-add-btn" onClick={() => setGroupsOpen(true)}>
                 <Link2 size={13} />
                 Groups
