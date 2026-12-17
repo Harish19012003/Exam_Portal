@@ -11,6 +11,7 @@ import {
   MISSING_LABEL,
   groupSyncPatch,
   isLinkedField,
+  isPhoneLookupField,
   isTableSourceField,
   linkedFieldsOf,
   lookupText,
@@ -168,16 +169,21 @@ export const useLookupDisplayRows = (rows, fields) => {
           values[l.key] = override;
           return;
         }
+        const src = (fields || []).find((f) => f.key === l.linkedFrom.fieldKey);
         const [id] = idsOf(row.values?.[l.linkedFrom.fieldKey]);
         if (!id) {
           values[l.key] = '';
           return;
         }
         if (!isLikelyLookupId(id)) {
-          // Source cell still holds a label; linked value waits for id restore.
+          // Phone match stores the number (not a row id). Linked values were written on
+          // a successful match; if the cell merely echoes the phone, treat as no match.
+          if (isPhoneLookupField(src)) {
+            const linkedVal = String(values[l.key] ?? '').trim();
+            if (!linkedVal || linkedVal === String(id).trim()) values[l.key] = '';
+          }
           return;
         }
-        const src = (fields || []).find((f) => f.key === l.linkedFrom.fieldKey);
         const seeded = getLookupSeed(src?.tableSource?.table, id);
         if (seeded && l.linkedFrom.column in seeded) {
           values[l.key] = seeded[l.linkedFrom.column] ?? '';
@@ -200,10 +206,23 @@ export const useLookupDisplayRows = (rows, fields) => {
  */
 export const restoreLookupIds = (updatedValues, originalValues, fields, rowId) => {
   const next = { ...updatedValues };
+  const phoneLookupKeys = new Set((fields || []).filter(isPhoneLookupField).map((f) => f.key));
+  const phoneUpdated = [...phoneLookupKeys].some((k) => Object.prototype.hasOwnProperty.call(next, k));
+
   const keep = (key) => {
     // Only fields that are part of this edit. Copying every linked field back into each save
     // (from a possibly stale row copy) would overwrite values saved a moment earlier.
     if (!(key in next)) return;
+    // Phone match already filled or cleared linked columns in this patch — do not revive stale SeqView values.
+    if (phoneUpdated) {
+      const link = (fields || []).find((f) => f.key === key);
+      if (
+        isLinkedField(link) &&
+        phoneLookupKeys.has(String(link.linkedFrom?.fieldKey || ''))
+      ) {
+        return;
+      }
+    }
     if (originalValues && key in originalValues) next[key] = originalValues[key];
     else delete next[key];
   };
@@ -216,6 +235,16 @@ export const restoreLookupIds = (updatedValues, originalValues, fields, rowId) =
     else picked.push([f.key, id]);
   });
   picked.forEach(([key, id]) => {
+    const field = (fields || []).find((f) => f.key === key);
+    if (isPhoneLookupField(field)) {
+      // Keep the typed phone from the editor. Only real SeqView ids sync to group siblings.
+      if (isLikelyLookupId(id)) {
+        Object.assign(next, groupSyncPatch(fields, key, id));
+      } else {
+        Object.assign(next, groupSyncPatch(fields, key, ''));
+      }
+      return;
+    }
     next[key] = id;
     Object.assign(next, groupSyncPatch(fields, key, id));
   });

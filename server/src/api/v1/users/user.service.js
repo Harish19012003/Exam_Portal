@@ -9,6 +9,7 @@ import { User, UserTag } from '../../../database/entities/index.js';
 import { deleteSetting } from '../settings/settings.repository.js';
 import { getPlatformSettings } from '../settings/platform-settings.service.js';
 import { sendTemplatedEmail } from '../../../services/templated-email.js';
+import { invalidateAuthUserCache } from '../auth/auth-user.cache.js';
 import { logger } from '../../../core/logger.js';
 
 const MAX_TAGS_PER_USER = 30;
@@ -750,7 +751,8 @@ export const bulkUpdateUsers = async (usersList, actorUser) => {
 };
 
 export const deleteUser = async (targetId, currentActor) => {
-  const targetUser = await userRepository.findById(targetId);
+  const id = String(targetId || '').trim();
+  const targetUser = await userRepository.findById(id);
   if (!targetUser) {
     throw new AppError('User not found', 404, ERROR_CODES.NOT_FOUND);
   }
@@ -765,7 +767,7 @@ export const deleteUser = async (targetId, currentActor) => {
   }
 
   // Cannot delete own account
-  if (currentActor?.id === targetId) {
+  if (String(currentActor?.id || '') === id) {
     throw new AppError('You cannot delete your own account.', 400, ERROR_CODES.VALIDATION_ERROR);
   }
 
@@ -778,7 +780,11 @@ export const deleteUser = async (targetId, currentActor) => {
     );
   }
 
-  await userRepository.delete(targetId);
+  const removed = await userRepository.delete(id);
+  if (!removed) {
+    throw new AppError('User not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+  await invalidateAuthUserCache(id);
   invalidateAccessCache();
   return { success: true, message: 'User deleted successfully' };
 };

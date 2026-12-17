@@ -42,6 +42,8 @@ import {
   blankPasteGrid,
   downloadTemplate,
   normalizeRow,
+  clipboardRowLooksLikeHeader,
+  matchImportColumnKey,
   normalizeMatchValue,
   readDraft,
   rowHasData,
@@ -223,8 +225,10 @@ export function ImportDataModal({
   };
 
   /**
-   * Spreadsheet-style paste: clipboard text is parsed in a Web Worker, then the
-   * block lands at the focused cell and spreads right/down (extra rows added).
+   * Paste Table Data (not Upload File):
+   * - Data-only: columns align left→right with the paste grid from the clicked cell.
+   *   Auto columns (Max All Day) still take a slot so TAB/FPS/shifts do not shift.
+   * - If the first clipboard row is clearly headers, map by column name instead.
    */
   const handlePasteOnGrid = (
     e: ClipboardEvent,
@@ -253,30 +257,21 @@ export function ImportDataModal({
           return;
         }
 
-        const first = grid[0].map((c) => c.trim().toLowerCase());
-        const looksLikeHeader =
-          startColIdx === 0 &&
-          first.some((h) =>
-            colsSnapshot.some(
-              (c) => c.label.toLowerCase() === h || c.key.toLowerCase() === h,
-            ),
-          );
-
+        const first = grid[0].map((c) => String(c ?? '').trim());
+        const looksLikeHeader = clipboardRowLooksLikeHeader(first, colsSnapshot);
         let dataLines = grid;
         let headerMap: (string | null)[] | null = null;
 
         if (looksLikeHeader) {
           dataLines = grid.slice(1);
-          headerMap = first.map((h) => {
-            const col = colsSnapshot.find(
-              (c) => c.label.toLowerCase() === h || c.key.toLowerCase() === h,
-            );
-            return col && !col.skip ? col.key : null;
-          });
+          headerMap = first.map((h) => matchImportColumnKey(h, colsSnapshot));
         }
 
+        dataLines = dataLines.filter((cells) =>
+          (cells || []).some((c) => String(c ?? '').trim() !== ''),
+        );
         if (!dataLines.length) {
-          setError('Nothing to paste — copy cells from Excel/Sheets and try again.');
+          setError('Nothing to paste — copy data rows and try again.');
           return;
         }
 
@@ -289,7 +284,7 @@ export function ImportDataModal({
               }),
             );
         if (!canWrite) {
-          setError('Nothing to paste — copy cells from Excel/Sheets and try again.');
+          setError('Nothing to paste — click a writable starting cell (e.g. Center Code).');
           return;
         }
 
@@ -307,6 +302,7 @@ export function ImportDataModal({
                 row[key] = cells[i] ?? '';
               });
             } else {
+              // Keep grid column positions — skip/auto cols consume a slot but are not written.
               cells.forEach((val, ci) => {
                 const col = colsSnapshot[startColIdx + ci];
                 if (!col || col.skip) return;

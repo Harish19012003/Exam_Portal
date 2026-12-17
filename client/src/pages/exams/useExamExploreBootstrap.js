@@ -179,11 +179,11 @@ export function useExamExploreBootstrap({
       if (examDayDateFilterId) setExamDayDateFilterId('');
       return;
     }
-    // First ready (or after exam/view reset): default to the first exam date.
+    // First ready: Show All so centers with activity on any date appear
+    // (first date alone looks blank when that day is all zeros but later days have counts).
     if (!examDayDateFilterReadyRef.current) {
       examDayDateFilterReadyRef.current = true;
-      const preferred = String(focusDateOptions[0]?.value || '');
-      if (examDayDateFilterId !== preferred) setExamDayDateFilterId(preferred);
+      if (examDayDateFilterId !== '') setExamDayDateFilterId('');
       return;
     }
     // Empty = Show All — keep it. Only coerce unknown non-empty ids.

@@ -9,6 +9,7 @@ import {
   CALLING_HIDDEN_KEY,
   CALLING_SHIFT_ID_KEY,
   CALLING_SLOT_KEY,
+  CALLING_SORT_SLOT_KEY,
   CALLING_SYSTEM_KEYS,
   CENTER_CODE_KEY,
   normalizeSortCenterCode,
@@ -197,13 +198,17 @@ const encodeValues = (fields, values) => {
 
 const linkFromValues = (values, naturalKey) => {
   const bag = values && typeof values === 'object' ? values : {};
+  // Prefer global sort slot (category expand: Male block then Female) over per-category slot.
+  const sortRaw = bag[CALLING_SORT_SLOT_KEY];
   const slotRaw = bag[CALLING_SLOT_KEY];
+  const sortNum = sortRaw == null || sortRaw === '' ? null : Number(sortRaw);
   const slotNum = slotRaw == null || slotRaw === '' ? null : Number(slotRaw);
+  const listSlot = Number.isFinite(sortNum) ? sortNum : Number.isFinite(slotNum) ? slotNum : null;
   const sortCenter = normalizeSortCenterCode(bag[CENTER_CODE_KEY]);
   return {
     center_row_id: String(bag[CALLING_CENTER_ROW_ID_KEY] || '').trim() || null,
     date_id: String(bag[CALLING_DATE_ID_KEY] || '').trim() || null,
-    slot: Number.isFinite(slotNum) ? slotNum : null,
+    slot: listSlot,
     shift_id: String(bag[CALLING_SHIFT_ID_KEY] || '').trim() || null,
     sort_center_code: sortCenter || null,
     natural_key: String(naturalKey || '').trim(),
@@ -532,7 +537,13 @@ export const updateRowsIndividual = async (
         $set.center_row_id = link.center_row_id;
       }
       if (link.date_id != null || values[CALLING_DATE_ID_KEY] != null) $set.date_id = link.date_id;
-      if (link.slot != null || values[CALLING_SLOT_KEY] != null) $set.slot = link.slot;
+      if (
+        link.slot != null ||
+        values[CALLING_SLOT_KEY] != null ||
+        values[CALLING_SORT_SLOT_KEY] != null
+      ) {
+        $set.slot = link.slot;
+      }
       if (link.shift_id != null || values[CALLING_SHIFT_ID_KEY] != null) {
         $set.shift_id = link.shift_id;
       }
