@@ -6,17 +6,19 @@ import {
   DEFAULT_EXAM_VIEW,
   OPERATOR_GUARD_CALLING_VIEW,
   callingNaturalKeyFromValues,
-  normalizeCallingExpand,
-  normalizeCallingLabel,
   planCallingTargetsForCenterRow,
   resolveCallingExpandForLabel,
+  resolveCallingLabelConfig,
 } from '@exam-view/shared';
 import * as repo from './exam-table.repository.js';
 import * as callingRepo from './exam-calling.repository.js';
+import * as presetRepo from '../exam-presets/exam-preset.repository.js';
 import { withMeta, requireTable, validationError } from './exam-table.service.shared.js';
 import { writableViewFields } from './exam-table.writable-fields.js';
 import { invalidateExamTableCache } from './exam-table.cache.js';
 import { collectCallingLiveKeys } from './exam-table.calling-live.js';
+import { getEm } from '../../../database/connection.js';
+import { Exam } from '../../../database/entities/index.js';
 
 export const syncCallingRows = (examId, userId, options = {}) =>
   withMeta(async () => {
@@ -29,9 +31,18 @@ export const syncCallingRows = (examId, userId, options = {}) =>
 
     const configs = table.viewConfigs || {};
     const callingFeatures = configs[callingView]?.features || null;
-    const label = normalizeCallingLabel(callingFeatures?.callingLabel);
+    const em = getEm();
+    const exam = await em.findOne(Exam, { _id: String(examId) }, { fields: ['values'] });
+    const serviceValue = String(exam?.values?.service || '').trim();
+    const callingPreset = serviceValue
+      ? await presetRepo.findByServiceAndView(serviceValue, callingView)
+      : null;
+    const label = resolveCallingLabelConfig(
+      callingFeatures?.callingLabel,
+      callingPreset?.features?.callingLabel,
+    );
     const expand = resolveCallingExpandForLabel(
-      callingFeatures?.callingExpand,
+      callingFeatures?.callingExpand ?? callingPreset?.features?.callingExpand,
       label,
     );
     const centerFeatures =

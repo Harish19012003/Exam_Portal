@@ -203,8 +203,9 @@ export function PhoneEditor({
       });
       if (gen !== commitGen.current) return;
       if (!hit) {
-        // Keep the typed number; clear any previous SeqView link and dependents.
-        setLookupPick(rowId, column.key, trimmed);
+        // Keep the typed number; clear the SeqView pick id so dependents stay blank
+        // (never use the phone digits as a lookup id — that echoed into linked columns).
+        setLookupPick(rowId, column.key, '');
         const patch = clearLinkedPatch();
         patch[column.key] = trimmed;
         const displayPatch: Record<string, string> = {};

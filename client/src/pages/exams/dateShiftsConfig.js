@@ -377,6 +377,7 @@ export const resolveDayAggregateFromRow = (values, dateShiftsConfig, dateId) => 
   if (!keys.length) return null;
   const bag = values && typeof values === 'object' ? values : {};
   const nums = keys.map((k) => toShiftNumber(bag[k])).filter((n) => n != null);
+  if (!nums.length) return null;
   const result = aggregateShiftValues(type, nums);
   return typeof result === 'number' && Number.isFinite(result) ? result : null;
 };
@@ -487,20 +488,77 @@ export const dateShiftsConfigEqual = (a, b) =>
 export const hasDateShiftTemplate = (input) => normalizeDateShiftsConfig(input).shifts.length > 0;
 
 /**
+ * Rebuild shift columns from Center-list field defs when features.dateShifts.shifts
+ * was wiped (Exam Day expand needs shifts; columns can still exist as fields).
+ */
+export const recoverShiftsFromDateShiftFields = (fields = []) => {
+  const byId = new Map();
+  (Array.isArray(fields) ? fields : []).forEach((f) => {
+    if (String(f?.dateShift?.kind || '') !== 'shift') return;
+    const id = String(f.dateShift?.shiftId || '').trim();
+    if (!id || byId.has(id)) return;
+    let label = String(f.dateShift?.shiftLabel || '').trim();
+    if (!label) {
+      const parts = String(f.label || '').split('·');
+      label = String(parts[parts.length - 1] || '').trim();
+    }
+    if (!label) label = id;
+    byId.set(id, {
+      id,
+      label,
+      color: normalizeColumnColor(f.color),
+      width: null,
+      maxEnabled: false,
+    });
+  });
+  return [...byId.values()];
+};
+
+/** Rebuild exam dates from Center-list shift/summary field meta when dates[] is empty. */
+export const recoverDatesFromDateShiftFields = (fields = []) => {
+  const byId = new Map();
+  (Array.isArray(fields) ? fields : []).forEach((f) => {
+    const kind = String(f?.dateShift?.kind || '');
+    if (kind !== 'shift' && kind !== 'summary') return;
+    const id = String(f.dateShift?.dateId || '').trim();
+    if (!id || byId.has(id)) return;
+    const title =
+      String(f.dateShift?.dateTitle || '').trim() ||
+      String(f.label || '').split('·')[0]?.trim() ||
+      id;
+    byId.set(id, { id, title });
+  });
+  return [...byId.values()];
+};
+
+/**
  * Prefer this exam’s saved dateShifts; if it has no shift template yet, use the
  * Field preset’s template (dates still come from the exam when present).
+ * `centerFields` recovers shifts/dates from persisted column meta when features were cleared.
  */
-export const resolveDateShiftsConfig = (examDateShifts, presetDateShifts) => {
+export const resolveDateShiftsConfig = (examDateShifts, presetDateShifts, centerFields = null) => {
   const exam = normalizeDateShiftsConfig(examDateShifts);
-  if (hasDateShiftTemplate(exam)) return exam;
-  const preset = normalizeDateShiftsConfig(presetDateShifts);
-  if (!hasDateShiftTemplate(preset)) return exam;
-  return {
-    ...preset,
-    dates: exam.dates,
-    // Hide prefs are per-exam (chip toggles), never from the preset template.
-    hiddenColumnKeys: exam.hiddenColumnKeys,
-  };
+  let cfg = exam;
+  if (!hasDateShiftTemplate(exam)) {
+    const preset = normalizeDateShiftsConfig(presetDateShifts);
+    if (hasDateShiftTemplate(preset)) {
+      cfg = {
+        ...preset,
+        dates: exam.dates.length ? exam.dates : preset.dates,
+        // Hide prefs are per-exam (chip toggles), never from the preset template.
+        hiddenColumnKeys: exam.hiddenColumnKeys,
+      };
+    }
+  }
+  if (!cfg.shifts.length) {
+    const recovered = recoverShiftsFromDateShiftFields(centerFields);
+    if (recovered.length) cfg = { ...cfg, shifts: recovered };
+  }
+  if (!cfg.dates.length) {
+    const recoveredDates = recoverDatesFromDateShiftFields(centerFields);
+    if (recoveredDates.length) cfg = { ...cfg, dates: recoveredDates };
+  }
+  return cfg;
 };
 
 /**

@@ -17,6 +17,11 @@ interface ModalProps {
   /** Keep one constant height (tabs of different length don't resize the dialog); the body scrolls. */
   fixedHeight?: boolean
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' | 'screen'
+  /**
+   * When true (default), a press on the dimmed backdrop closes the dialog.
+   * Turn off for long forms (template composer) so leaving an input/dropdown doesn't dismiss the window.
+   */
+  closeOnBackdrop?: boolean
 }
 
 const sizeMap = {
@@ -41,9 +46,13 @@ const CloseIcon = () => (
 /** Dialog shell used by the template composer and its focus view. Capped to 92vw × 90vh and scrolls inside. */
 export const Modal = ({
   open, onClose, title, children, footer, header, footerJustify = 'justify-end', compact = false, fixedHeight = false, size = 'md',
+  closeOnBackdrop = true,
 }: ModalProps) => {
   const overlayRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  // mousedown+mouseup both on backdrop — avoids closing when a drag starts in a field
+  // or when a portaled dropdown dismisses onto the dimmed area mid-click.
+  const backdropPressRef = useRef(false)
 
   // Close on ESC. Only the top-most dialog reacts, so a focus view opened over the composer closes alone.
   useEffect(() => {
@@ -85,7 +94,13 @@ export const Modal = ({
     <div
       ref={overlayRef}
       className="ct-modal-overlay fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4"
-      onMouseDown={(e) => { if (e.target === overlayRef.current) onClose() }}
+      onMouseDown={(e) => {
+        backdropPressRef.current = closeOnBackdrop && e.target === overlayRef.current
+      }}
+      onMouseUp={(e) => {
+        if (backdropPressRef.current && closeOnBackdrop && e.target === overlayRef.current) onClose()
+        backdropPressRef.current = false
+      }}
     >
       <div
         role="dialog"

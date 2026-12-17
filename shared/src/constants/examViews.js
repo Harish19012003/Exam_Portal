@@ -39,6 +39,8 @@ export const EXAM_DAY_META_KEY = '__exam_day';
 export const CALLING_CENTER_ROW_ID_KEY = 'calling_center_row_id';
 export const CALLING_DATE_ID_KEY = 'calling_date_id';
 export const CALLING_SLOT_KEY = 'calling_slot';
+/** Global list order within center×date (category expand: male block then female…). */
+export const CALLING_SORT_SLOT_KEY = 'calling_sort_slot';
 export const CALLING_SHIFT_ID_KEY = 'calling_shift_id';
 export const CALLING_HIDDEN_KEY = 'calling_hidden';
 
@@ -105,6 +107,7 @@ export const CALLING_SYSTEM_KEYS = Object.freeze([
   CALLING_CENTER_ROW_ID_KEY,
   CALLING_DATE_ID_KEY,
   CALLING_SLOT_KEY,
+  CALLING_SORT_SLOT_KEY,
   CALLING_SHIFT_ID_KEY,
   CALLING_HIDDEN_KEY,
 ]);

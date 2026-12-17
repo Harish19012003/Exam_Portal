@@ -5,6 +5,78 @@ export const PREVIEW_PAGE_SIZE = 100;
 
 export const normalizeMatchValue = (raw: unknown) => String(raw ?? '').trim().toLowerCase();
 
+/** Header match token: "ID CARD" / "id_card" / "Id-Card" → "idcard". */
+export const normalizeHeaderToken = (raw: unknown) =>
+  String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+
+const columnHeaderMatches = (header: string, token: string, c: ImportColumn) => {
+  const label = String(c.label || '').trim().toLowerCase();
+  const key = String(c.key || '').trim().toLowerCase();
+  if (label === header || key === header) return true;
+  if (token && (normalizeHeaderToken(label) === token || normalizeHeaderToken(key) === token)) {
+    return true;
+  }
+  return false;
+};
+
+/**
+ * Resolve a pasted/uploaded header to a column key (label or key, loose match).
+ * `allowSkip: true` counts read-only/auto columns for header-row detection only.
+ */
+export const matchImportColumnKey = (
+  header: unknown,
+  cols: ImportColumn[],
+  { allowSkip = false }: { allowSkip?: boolean } = {},
+): string | null => {
+  const raw = String(header ?? '').trim().toLowerCase();
+  if (!raw) return null;
+  const token = normalizeHeaderToken(raw);
+  const list = Array.isArray(cols) ? cols : [];
+
+  // Prefer writable columns first so "Center Code" never binds a skip placeholder.
+  const writable = list.find((c) => !c?.skip && columnHeaderMatches(raw, token, c));
+  if (writable?.key) return writable.key;
+  if (!allowSkip) return null;
+  const skipped = list.find((c) => c?.skip && columnHeaderMatches(raw, token, c));
+  return skipped?.key || null;
+};
+
+/** True when the first clipboard row looks like column headers for this grid. */
+export const clipboardRowLooksLikeHeader = (
+  cells: unknown[],
+  cols: ImportColumn[],
+): boolean => {
+  const first = (Array.isArray(cells) ? cells : []).map((c) => String(c ?? '').trim());
+  const nonEmpty = first.filter(Boolean);
+  if (!nonEmpty.length) return false;
+  let hits = 0;
+  nonEmpty.forEach((h) => {
+    if (matchImportColumnKey(h, cols, { allowSkip: true })) hits += 1;
+  });
+  // Majority of non-empty cells match a known column (Center Code, materials, shifts, …).
+  return hits > 0 && hits >= Math.ceil(nonEmpty.length / 2);
+};
+
+/**
+ * Writable paste targets from a start column (skips Max All Day / formula placeholders
+ * so data-only paste stays aligned: Center Code → … → TAB → FPS → OP S1).
+ */
+export const writablePasteColumnsFrom = (
+  cols: ImportColumn[],
+  startColKey?: string,
+): ImportColumn[] => {
+  const list = Array.isArray(cols) ? cols : [];
+  let start = 0;
+  if (startColKey) {
+    const idx = list.findIndex((c) => c.key === startColKey);
+    start = idx >= 0 ? idx : 0;
+  }
+  return list.slice(start).filter((c) => c && !c.skip);
+};
+
 // Browser storage holds only the unsaved paste draft; the import itself goes through the API.
 const draftStorageKey = (draftKey: string) => `table_import_draft_v1:${draftKey}`;
 
@@ -115,13 +187,9 @@ export function normalizeRow(
   raw: Record<string, string>,
   cols: ImportColumn[],
 ): Record<string, string> {
-  const byLabel = new Map(cols.map((c) => [c.label.trim().toLowerCase(), c.key]));
-  const byKey = new Map(cols.map((c) => [c.key.trim().toLowerCase(), c.key]));
   const out = emptyRow(cols);
   Object.entries(raw || {}).forEach(([header, value]) => {
-    const h = String(header || '').trim().toLowerCase();
-    if (!h) return;
-    const key = byKey.get(h) || byLabel.get(h);
+    const key = matchImportColumnKey(header, cols);
     if (!key) return;
     out[key] = value == null ? '' : String(value);
   });

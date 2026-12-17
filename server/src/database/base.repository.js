@@ -62,10 +62,10 @@ export class BaseRepository {
   async delete(id) {
     const em = this.em();
     const where = this.idField === 'id' ? { id: String(id) } : { _id: String(id) };
-    const entity = await em.findOne(this.entity, where);
-    if (!entity) return false;
-    await em.remove(entity).flush();
-    return true;
+    // nativeDelete is reliable for Mongo string PKs; remove()+flush can no-op if the
+    // entity was never managed in this fork.
+    const deleted = await em.nativeDelete(this.entity, where);
+    return Number(deleted) > 0;
   }
 
   /** Serialize entity for API (string id, strip internals). */

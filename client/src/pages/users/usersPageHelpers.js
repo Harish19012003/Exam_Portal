@@ -74,16 +74,17 @@ export const USER_COLUMNS = [
       { field: 'phone_number', role: 'tertiary' },
     ],
   },
-  { key: 'role', label: 'Role', dataType: 'dropdown', options: Object.values(ROLE_LABELS), order: 2, visible: true, width: 150, editable: false, filterable: true, sortable: true },
-  { key: 'user_code', label: 'User Code', dataType: 'text', order: 3.5, visible: true, width: 120, editable: false, filterable: true, sortable: true },
-  { key: 'status', label: 'Status', dataType: 'status', options: Object.values(STATUS_LABELS), order: 4, visible: true, width: 130, editable: false, filterable: true, sortable: true },
+  // editable: true → available in Mass Edit (inline cell edit stays off via enableCellEditing: false)
+  { key: 'role', label: 'Role', dataType: 'dropdown', options: Object.values(ROLE_LABELS), order: 2, visible: true, width: 150, editable: true, filterable: true, sortable: true },
+  { key: 'user_code', label: 'User Code', dataType: 'text', order: 3.5, visible: true, width: 120, editable: true, filterable: true, sortable: true },
+  { key: 'status', label: 'Status', dataType: 'status', options: Object.values(STATUS_LABELS), order: 4, visible: true, width: 130, editable: true, filterable: true, sortable: true },
   { key: 'two_fa', label: '2FA Security', dataType: 'status', options: ['2FA ON', '2FA OFF'], order: 5, visible: true, width: 140, editable: false, filterable: true, sortable: true },
-  { key: 'timezone', label: 'Timezone', dataType: 'text', order: 6, visible: true, width: 170, editable: false, filterable: true, sortable: true },
+  { key: 'timezone', label: 'Timezone', dataType: 'dropdown', options: TIMEZONES.map((t) => t.value), order: 6, visible: true, width: 170, editable: true, filterable: true, sortable: true },
   { key: 'last_active_at', label: 'Last Activity', dataType: 'datetime', order: 7, visible: true, width: 200, editable: false, filterable: true, sortable: true },
   { key: 'avatar', label: 'Avatar', dataType: 'image', order: 8, visible: false, width: 60, editable: false },
   { key: 'full_name', label: 'Name', dataType: 'text', order: 9, visible: false, width: 180, editable: false, filterable: true, sortable: true },
   { key: 'email', label: 'Email', dataType: 'email', order: 10, visible: false, width: 220, editable: false, filterable: true, sortable: true },
-  { key: 'phone_number', label: 'Phone', dataType: 'text', order: 11, visible: false, width: 150, editable: false, filterable: true, sortable: true },
+  { key: 'phone_number', label: 'Phone', dataType: 'text', order: 11, visible: false, width: 150, editable: true, filterable: true, sortable: true },
   { key: 'primary_tag', label: 'Primary Tag', dataType: 'text', order: 12, visible: false, width: 110, editable: false },
 ];
 
@@ -129,11 +130,19 @@ export const buildUserColumns = (tags) => [
     order: 3,
     visible: true,
     width: 240,
-    editable: false,
+    editable: true,
     filterable: true,
     sortable: false,
   },
 ];
+
+/** Map Mass Edit display labels back to API role / status keys. */
+export const ROLE_VALUE_FROM_LABEL = Object.fromEntries(
+  Object.entries(ROLE_LABELS).map(([value, label]) => [label, value]),
+);
+export const STATUS_VALUE_FROM_LABEL = Object.fromEntries(
+  Object.entries(STATUS_LABELS).map(([value, label]) => [label, value]),
+);
 
 // ── Feature Builder defaults ──────────────────────────────────────────────────
 /** What the table shows until an admin changes it in the Feature Builder. */
