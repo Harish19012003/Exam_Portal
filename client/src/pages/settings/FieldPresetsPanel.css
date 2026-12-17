@@ -645,6 +645,11 @@
   box-sizing: border-box;
 }
 
+.fpe-loading {
+  padding: clamp(10px, 2vw, 16px);
+  box-sizing: border-box;
+}
+
 .fpe-head {
   display: flex;
   align-items: center;

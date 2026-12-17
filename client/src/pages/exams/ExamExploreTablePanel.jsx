@@ -78,6 +78,7 @@ export const ExamExploreTablePanel = ({
   rowsFilters,
   setRowsFilters,
   filterFacets,
+  onCenterInfoOpen = null,
 }) => (
   <div className="exams-table-panel">
     {pageLoading ||
@@ -206,6 +207,7 @@ export const ExamExploreTablePanel = ({
             filterFacets:
               filterFacets && typeof filterFacets === 'object' ? filterFacets : undefined,
           }}
+          onCenterInfoOpen={onCenterInfoOpen || undefined}
         />
       </div>
     )}

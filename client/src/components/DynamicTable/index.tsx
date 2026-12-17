@@ -49,6 +49,8 @@ import { DEFAULT_FEATURES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_
 import type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
 export type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
 
+import { CenterInfoClickContext } from './CenterInfoClickContext';
+
 export { TableSkeleton } from './components/TableSkeleton';
 
 export function DynamicTable({
@@ -96,6 +98,7 @@ export function DynamicTable({
   getExportRows,
   visibilityApiRef,
   onVisibilityApiReady,
+  onCenterInfoOpen = null,
 }: DynamicTableProps) {
   const allow = (key: keyof TablePermissions) => permissions?.[key] !== false;
   const onImportRows = allow('import') ? onImportRowsProp : undefined;
@@ -835,6 +838,7 @@ export function DynamicTable({
     (showActionsCol ? 1 : 0);
 
   return (
+    <CenterInfoClickContext.Provider value={onCenterInfoOpen || null}>
     <div
       className={isFullScreen ? `fixed inset-0 z-[9999] flex flex-col ${isDarkMode ? 'bg-gray-950' : 'bg-transparent'}` : `flex-1 flex flex-col overflow-hidden print:overflow-visible print:h-auto print:block bg-transparent gap-2 sm:gap-3`}
     >
@@ -1035,5 +1039,6 @@ export function DynamicTable({
         showSuccess={showSuccess}
       />
     </div>
+    </CenterInfoClickContext.Provider>
   );
 }

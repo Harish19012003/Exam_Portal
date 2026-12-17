@@ -160,6 +160,11 @@ export interface DynamicTableProps {
   visibilityApiRef?: MutableRefObject<DynamicTableVisibilityApi | null>;
   /** Fired after `visibilityApiRef.current` is attached (and cleared on unmount). */
   onVisibilityApiReady?: () => void;
+  /** Exam Explore: open Center Code info popover for a row (columns with openCenterInfo). */
+  onCenterInfoOpen?: (
+    row: DataRow,
+    anchor: Pick<DOMRect, 'top' | 'left' | 'bottom' | 'right' | 'width' | 'height'>,
+  ) => void;
 }
 
 export interface DynamicTableVisibilityApi {

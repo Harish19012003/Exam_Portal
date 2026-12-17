@@ -102,3 +102,60 @@ export const TemplatesSkeleton = () => (
     </div>
   </div>
 );
+
+/** Field preset editor: left rail + field rows (matches ExamFieldBuilder page layout). */
+export const FieldPresetEditorSkeleton = ({ rows = 10 } = {}) => (
+  <div className="fpe-skeleton sk-root" aria-hidden="true">
+    <div className="fpe-skeleton-split">
+      <aside className="fpe-skeleton-rail">
+        <Bar w="48%" h={10} />
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={`f-${i}`} className="fpe-skeleton-rail-item">
+            <Bar w={18} h={18} r={6} className="sk-bar--static-w" />
+            <Bar w={`${58 + (i % 3) * 10}%`} h={12} />
+            <Bar w={28} h={18} r={999} className="sk-bar--static-w" />
+          </div>
+        ))}
+        <Bar w="56%" h={10} />
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={`d-${i}`} className="fpe-skeleton-rail-item">
+            <Bar w={18} h={18} r={6} className="sk-bar--static-w" />
+            <Bar w={`${50 + (i % 4) * 8}%`} h={12} />
+            <Bar w={24} h={18} r={999} className="sk-bar--static-w" />
+          </div>
+        ))}
+      </aside>
+      <div className="fpe-skeleton-main">
+        <div className="fpe-skeleton-toolbar">
+          <Bar w="min(100%, 220px)" h={36} r={8} />
+          <div className="fpe-skeleton-toolbar-actions">
+            <Bar w={64} h={32} r={8} className="sk-bar--static-w" />
+            <Bar w={72} h={32} r={8} className="sk-bar--static-w" />
+            <Bar w={56} h={32} r={8} className="sk-bar--static-w" />
+          </div>
+        </div>
+        <ul className="fpe-skeleton-rows">
+          {Array.from({ length: rows }, (_, i) => (
+            <li key={i} className="fpe-skeleton-row">
+              <Bar w={14} h={18} r={4} className="sk-bar--static-w" />
+              <Bar w={22} h={22} r={6} className="sk-bar--static-w" />
+              <div className="sk-stack">
+                <Bar w={`${42 + (i % 5) * 7}%`} h={14} />
+                <Bar w={`${28 + (i % 4) * 6}%`} h={11} />
+              </div>
+              <Bar w={28} h={28} r={8} className="sk-bar--static-w" />
+              <Bar w={28} h={28} r={8} className="sk-bar--static-w" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+    <div className="fpe-skeleton-foot">
+      <Bar w={140} h={14} />
+      <div className="fpe-skeleton-foot-actions">
+        <Bar w={88} h={36} r={8} className="sk-bar--static-w" />
+        <Bar w={120} h={36} r={8} className="sk-bar--static-w" />
+      </div>
+    </div>
+  </div>
+);

@@ -70,6 +70,11 @@ import { useExamExploreCreateForm } from './exams/useExamExploreCreateForm.jsx';
 import { useExamExploreBootstrap } from './exams/useExamExploreBootstrap';
 import { useExamExploreFieldAndFeatures } from './exams/useExamExploreFieldAndFeatures';
 import { ExamExploreAuxiliaryModals } from './exams/ExamExploreAuxiliaryModals';
+import { CenterInfoModal } from './exams/CenterInfoModal';
+import {
+  isCenterInfoPopupActive,
+  normalizeCenterInfoPopup,
+} from './exams/centerInfoPopup';
 
 export const ExamExplorePage = () => {
   const confirm = useConfirm();
@@ -112,6 +117,8 @@ export const ExamExplorePage = () => {
   const [presets, setPresets] = useState([]);
   const [message, setMessage] = useState('');
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  /** Center Code popover: row + cell anchor for positioning. */
+  const [centerInfo, setCenterInfo] = useState(null);
   const [isDateShiftsOpen, setIsDateShiftsOpen] = useState(false);
   const [isSavingDateShifts, setIsSavingDateShifts] = useState(false);
   /** Bumped when date×shift template widths/colors save — forces table remount. */
@@ -126,6 +133,22 @@ export const ExamExplorePage = () => {
 
   const featuresRef = useRef(features);
   featuresRef.current = features;
+
+  const centerInfoPopup = useMemo(
+    () => normalizeCenterInfoPopup(features?.centerInfoPopup),
+    [
+      features?.centerInfoPopup,
+      features?.centerInfoPopup?.layout,
+      features?.centerInfoPopup?.fieldKeys,
+      features?.centerInfoPopup?.fullRowKeys,
+      features?.centerInfoPopup?.enabled,
+    ],
+  );
+  const centerInfoPopupActive = isCenterInfoPopupActive(features);
+
+  useEffect(() => {
+    setCenterInfo(null);
+  }, [view, examId]);
 
   // Shared by service + tab (all Bio-Metric Center lists share one layout). Extra
   // exam-only columns stay on that exam; missing keys in the shared layout are ignored.
@@ -650,6 +673,7 @@ export const ExamExplorePage = () => {
     focusDateId,
     focusDateTitle,
     callingStatusCounts: features?.callingStatusCounts,
+    centerInfoPopupActive,
     rows,
     exam,
     rowsSearch,
@@ -1057,6 +1081,23 @@ export const ExamExplorePage = () => {
         rowsFilters={rowsFilters}
         setRowsFilters={setRowsFilters}
         filterFacets={filterFacets}
+        onCenterInfoOpen={
+          centerInfoPopupActive
+            ? (row, anchor) => setCenterInfo({ row, anchor })
+            : null
+        }
+      />
+
+      <CenterInfoModal
+        open={Boolean(centerInfo?.row)}
+        row={centerInfo?.row}
+        anchor={centerInfo?.anchor}
+        fields={fields}
+        fieldKeys={centerInfoPopup.fieldKeys}
+        layout={centerInfoPopup.layout}
+        fullRowKeys={centerInfoPopup.fullRowKeys}
+        isDarkMode={isDarkMode}
+        onClose={() => setCenterInfo(null)}
       />
 
       <ExamExploreAuxiliaryModals

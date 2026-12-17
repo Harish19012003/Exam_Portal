@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { useBlocker } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, ChevronRight, LayoutTemplate, Save } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ChevronRight, Save } from 'lucide-react';
+import { FieldPresetEditorSkeleton } from '../../components/ui/SettingsSkeletons';
 import {
   CALLING_EXPAND_MODES,
   CALLING_LABEL_DEFAULT_TARGET_KEY,
@@ -20,6 +21,7 @@ import { queryKeys } from '../../api/queryKeys';
 import { useToast } from '../../components/ui/Toast';
 import { InfoTip } from '../../components/PageHeading';
 import { ExamFieldBuilder } from '../exams/ExamFieldBuilder';
+import { CenterInfoPopupPanel } from '../exams/CenterInfoPopupPanel';
 import { SearchableSelect } from '../exams/SearchableSelect';
 import { loadExamFields } from '../exams/examFieldTypes';
 import { createExamPreset, updateExamPreset } from '../exams/examPresetApi';
@@ -356,15 +358,19 @@ export const FieldPresetEditorPage = ({
             <span>Service preset</span>
           </button>
         </div>
-        <div className="fpe-state" role={missing ? 'alert' : 'status'}>
-          {missing ? <AlertCircle size={22} aria-hidden="true" /> : <LayoutTemplate size={22} aria-hidden="true" />}
-          <p>{missing ? 'This preset no longer exists. It may have been deleted.' : 'Loading preset…'}</p>
-          {missing && (
+        {missing ? (
+          <div className="fpe-state" role="alert">
+            <AlertCircle size={22} aria-hidden="true" />
+            <p>This preset no longer exists. It may have been deleted.</p>
             <button type="button" className="exams-btn secondary compact" onClick={exit}>
               Back to Service preset
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="fpe-loading" role="status" aria-live="polite" aria-label="Loading preset">
+            <FieldPresetEditorSkeleton />
+          </div>
+        )}
       </div>
     );
   }
@@ -933,6 +939,14 @@ export const FieldPresetEditorPage = ({
                 </div>
               );
             })()}
+
+            <CenterInfoPopupPanel
+              fields={form.fields}
+              value={form.features?.centerInfoPopup}
+              onChange={(centerInfoPopup) =>
+                patchForm({ features: { ...plainFeatures(form.features), centerInfoPopup } })
+              }
+            />
           </div>
         }
         footer={
