@@ -3,6 +3,11 @@ import * as preferencesRepository from './preferences.repository.js';
 import { syncFieldColumns, migrateLegacyJsonRows } from '../exams/exam.repository.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
+import {
+  cachedExamTableConfig,
+  invalidateExamTableConfigCache,
+} from './exam-table-config.cache.js';
+import { cachedTableLayout, invalidateTableLayoutCache } from './table-layout.cache.js';
 
 export const EXAM_TABLE_CONFIG_KEY = 'exam_table_config';
 
@@ -48,6 +53,13 @@ const normalizeTableLayout = (input) => {
   if (typeof input.density === 'string' && input.density) {
     layout.density = input.density;
   }
+  // Rows-per-page footer control (shared with personal / org layout).
+  {
+    const pageSize = Number(input.pageSize);
+    if (Number.isFinite(pageSize) && pageSize > 0 && pageSize <= 500) {
+      layout.pageSize = Math.round(pageSize);
+    }
+  }
   // Footer totals that differ from the page's defaults. `null` means "removed". An empty object is kept:
   // it says "nothing differs", which is a real saved state.
   if (input.columnAggregations && typeof input.columnAggregations === 'object' && !Array.isArray(input.columnAggregations)) {
@@ -91,42 +103,34 @@ const assertTableId = (tableId) => {
   return tableId;
 };
 
-/** Resolve layout: user override → org default → null */
-export const getTableLayout = async (tableId, userId) => {
+/**
+ * Resolve layout: org default only (shared for every user).
+ * Per-user overrides are ignored so the whole portal sees one layout.
+ * Redis/L1 cached — preset layout ids (e.g. exam_svc_bio-metric_center-list_v1), not per exam.
+ */
+export const getTableLayout = async (tableId, _userId) => {
   const id = assertTableId(tableId);
-  const userRow = userId
-    ? await preferencesRepository.getUserPreference(userId, tableLayoutUserKey(id))
-    : null;
-  const userLayout = normalizeTableLayout(parseJsonValue(userRow?.pref_value));
+  return cachedTableLayout(id, async () => {
+    const orgRow = await settingsRepository.getSetting(tableLayoutDefaultKey(id));
+    const orgLayout = normalizeTableLayout(parseJsonValue(orgRow?.setting_value));
 
-  const orgRow = await settingsRepository.getSetting(tableLayoutDefaultKey(id));
-  const orgLayout = normalizeTableLayout(parseJsonValue(orgRow?.setting_value));
-
-  if (userLayout) {
+    if (orgLayout) {
+      return {
+        layout: orgLayout,
+        source: 'org',
+        hasUserOverride: false,
+        hasOrgDefault: true,
+        orgDefault: orgLayout,
+      };
+    }
     return {
-      layout: userLayout,
-      source: 'user',
-      hasUserOverride: true,
-      hasOrgDefault: Boolean(orgLayout),
-      orgDefault: orgLayout,
-    };
-  }
-  if (orgLayout) {
-    return {
-      layout: orgLayout,
-      source: 'org',
+      layout: null,
+      source: 'none',
       hasUserOverride: false,
-      hasOrgDefault: true,
-      orgDefault: orgLayout,
+      hasOrgDefault: false,
+      orgDefault: null,
     };
-  }
-  return {
-    layout: null,
-    source: 'none',
-    hasUserOverride: false,
-    hasOrgDefault: false,
-    orgDefault: null,
-  };
+  });
 };
 
 export const saveUserTableLayout = async (tableId, userId, payload) => {
@@ -165,6 +169,7 @@ export const saveOrgTableLayoutDefault = async (tableId, userId, payload) => {
     `Org default table layout for ${id}`,
     userId,
   );
+  await invalidateTableLayoutCache();
   return getTableLayout(id, userId);
 };
 
@@ -186,7 +191,6 @@ const DEFAULT_EXAM_TABLE_FEATURES = {
   enableAddColumn: false,
   enableAddRow: false,
   enableSubRows: false,
-  enableTranspose: false,
   enableSettings: false,
   enableOpenDetail: true,
   summaryChips: [],
@@ -255,7 +259,7 @@ const normalizeExamTableConfig = (input) => {
   };
 };
 
-export const getExamTableConfig = async () => {
+const loadExamTableConfigFromDb = async () => {
   const row = await settingsRepository.getSetting(EXAM_TABLE_CONFIG_KEY);
   if (!row) {
     return {
@@ -271,6 +275,9 @@ export const getExamTableConfig = async () => {
     updatedBy: row.updated_by || null,
   };
 };
+
+/** Shared schema + schedule roles — Redis/L1 cached (Explore gate + settings UI). */
+export const getExamTableConfig = async () => cachedExamTableConfig(loadExamTableConfigFromDb);
 
 export const saveExamTableConfig = async (payload, userId) => {
   const normalized = normalizeExamTableConfig(payload);
@@ -288,6 +295,8 @@ export const saveExamTableConfig = async (payload, userId) => {
   } catch {
     // Table may be mid-migrate; create/list will retry sync
   }
+
+  await invalidateExamTableConfigCache();
 
   return {
     ...normalized,

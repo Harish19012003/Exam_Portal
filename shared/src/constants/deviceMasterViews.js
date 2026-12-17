@@ -35,6 +35,7 @@ export const DEVICE_MASTER_VIEWS = [
   {
     key: 'training',
     label: 'Training',
+    /** Per-shift centre summaries (not raw enrollment lines). */
     collection: 'device_training',
     examScoped: true,
   },
@@ -52,6 +53,12 @@ export const DEVICE_MASTER_VIEWS = [
   },
   { key: 'csr', label: 'CSR', collection: 'device_csr', examScoped: true },
   {
+    key: 'scan-but-not-enroll',
+    label: 'Scan but not Enroll',
+    collection: 'device_scan_but_not_enroll',
+    examScoped: true,
+  },
+  {
     key: 'center-csr-matching',
     label: 'Center-CSR-Matching',
     collection: 'device_center_csr_matching',
@@ -63,6 +70,7 @@ export const DEVICE_MASTER_VIEWS = [
     key: 'aadhaar-failed-reason',
     label: 'Aadhaar Failed Reason',
     collection: 'device_aadhaar_failed_reason',
+    examScoped: true,
   },
 ];
 

@@ -10,6 +10,8 @@ import { testConnection, closeOrm } from './database/connection.js';
 import { initializeSocket } from './core/socket.js';
 import { startSeqViewSyncJob, stopSeqViewSyncJob } from './jobs/seq-view-sync.job.js';
 import { startDeviceSyncJob, stopDeviceSyncJob } from './jobs/device-sync.job.js';
+import { closeRedis } from './core/cache/index.js';
+import { warmTableCaches } from './api/v1/exam-tables/exam-table.service.js';
 
 const PORT = env.PORT;
 
@@ -32,6 +34,11 @@ async function bootstrap() {
     // 4. Background jobs
     startSeqViewSyncJob();
     startDeviceSyncJob();
+
+    // 5. Prefetch Today / Last-7 table + rows into Redis (CACHE_WARM_ON_BOOT)
+    warmTableCaches().catch((err) => {
+      logger.warn('[cache] warm on boot failed', { errMessage: err?.message });
+    });
   } catch (error) {
     logger.error('Failed to start server', error);
     process.exit(1);
@@ -54,6 +61,11 @@ const shutdown = (signal) => {
 
   httpServer.close(async () => {
     logger.info('[server] HTTP server closed');
+    try {
+      await closeRedis();
+    } catch {
+      // ignore
+    }
     try {
       await closeOrm();
     } catch {

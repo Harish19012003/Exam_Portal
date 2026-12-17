@@ -1,0 +1,529 @@
+/* =========================================================
+   7. RESPONSIVE BREAKPOINTS (AGENTS.md Compliance)
+   ========================================================= */
+
+@media (max-width: 1024px) {
+  .msg-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+
+  /* Title and the tab dropdown share a row; they only wrap when the title is too long */
+  .settings-top-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  /* Tighter spacing between and inside the Settings blocks */
+  .settings-page {
+    gap: 6px;
+  }
+
+  .config-section-panel .fpp-grid,
+  .fpp-grid--compact {
+    gap: 6px;
+  }
+
+  .config-section-panel:has(.fpp-grid) .fpp-grid {
+    padding-top: 0;
+  }
+
+  .fpp-grid--compact .fpp-card {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .fpp-grid--compact .fpp-card-head {
+    gap: 8px;
+  }
+
+  .fpp-filters {
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .msg-templates-container {
+    gap: 6px;
+  }
+
+  /* One spacing unit on phones: every gap between rows, buttons and cards is 6px */
+  .settings-top-toolbar {
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    gap: 6px;
+  }
+
+  .settings-toolbar-right {
+    gap: 6px;
+  }
+
+  .config-tab {
+    gap: 6px;
+  }
+
+  .config-toolbar,
+  .config-toolbar-actions {
+    gap: 6px;
+  }
+
+  /* Phones: the tab dropdown is the heading. It fills the whole row and already names the tab,
+     so the duplicate title and its (i) button are hidden. */
+  .settings-top-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .settings-toolbar-left {
+    display: none;
+  }
+
+  .settings-toolbar-right {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-left: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .settings-toolbar-right .settings-dropdown-wrapper {
+    flex: 1 1 100%;
+    min-width: 0;
+    order: -1;
+  }
+
+  .settings-toolbar-right .settings-pill-trigger {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
+    border-radius: 10px;
+    /* squared-off like the other controls, not a pill */
+  }
+
+  .settings-toolbar-right .pill-title {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .settings-toolbar-right .pill-chevron {
+    margin-left: auto;
+  }
+
+  /* Config: section tabs and the action icons share one row */
+  .config-toolbar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .config-section-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .config-add-btn {
+    width: 100%;
+  }
+
+  .config-section-tab {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 0;
+  }
+
+  /* 44px touch targets (restored: these were dropped by an earlier edit) */
+  .config-add-btn,
+  .config-icon-btn,
+  .config-drawer-close,
+  .config-btn {
+    min-height: 44px;
+  }
+
+  .config-icon-btn {
+    width: 44px;
+    min-width: 44px;
+  }
+
+  .config-drawer-close {
+    width: 44px;
+    min-width: 44px;
+  }
+
+  /* Section switch uses the same button format as the action buttons: separate 44px squares,
+     1px border, 6px corners, 6px gap. The active one is filled purple. Name stays as tooltip + aria-label. */
+  .config-toolbar .config-section-tabs {
+    flex: 0 0 auto;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  [data-theme='dark'] .config-toolbar .config-section-tabs {
+    background: transparent;
+    border: 0;
+  }
+
+  .config-toolbar .config-section-tab {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    gap: 0;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 6px;
+    background: var(--bg-card, #ffffff);
+  }
+
+  [data-theme='dark'] .config-toolbar .config-section-tab {
+    background: var(--bg-card, #111827);
+    border-color: var(--border-color, #1f2937);
+  }
+
+  .config-toolbar .config-section-tab.active,
+  [data-theme='dark'] .config-toolbar .config-section-tab.active {
+    background: var(--primary-color, #5f6af7);
+    border-color: var(--primary-color, #5f6af7);
+    color: #ffffff;
+  }
+
+  .config-toolbar .config-section-tab span {
+    display: none;
+  }
+
+  /* Config actions are icon-only on phones (label stays as tooltip + aria-label) */
+  .config-toolbar-actions {
+    flex: 0 0 auto;
+    width: auto;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .config-toolbar-actions .config-add-btn {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .config-toolbar-actions .config-add-btn span {
+    display: none;
+  }
+
+  /* Empty state: Import is an icon, the main action keeps its text */
+  .config-empty-actions {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .config-empty-actions .config-add-btn {
+    width: auto;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .config-empty-actions .config-add-btn.secondary {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .config-empty-actions .config-add-btn.secondary span {
+    display: none;
+  }
+
+  .config-empty-actions .config-add-btn.primary {
+    flex: 1 1 auto;
+  }
+
+  .config-bulk-option-btn,
+  .config-add-option-btn {
+    min-height: 44px;
+    padding: 6px 14px;
+  }
+
+  .config-bulk-footer {
+    flex-direction: column-reverse;
+  }
+
+  .config-bulk-footer .config-btn {
+    width: 100%;
+  }
+
+  .config-modal-card {
+    width: 95vw;
+    max-height: 92vh;
+  }
+
+  .config-drawer {
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .config-drawer-footer {
+    flex-direction: column-reverse;
+  }
+
+  .config-btn {
+    width: 100%;
+  }
+
+  .config-dropdown-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .config-options-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .config-options-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .config-bulk-option-btn,
+  .config-add-option-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .settings-pill-trigger {
+    padding: 8px 14px;
+    font-size: 13.5px;
+  }
+
+  .settings-shortcut-btn {
+    display: none;
+  }
+}
+
+/* Users tab: same outer padding + flex height chain as Exams / Vendors tables. */
+.settings-page--fill {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-page--fill>.settings-tab-viewport,
+.settings-panel-view--fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-panel-view--fill>.users-page,
+.settings-panel-view--fill>.ps-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-panel-view--fill > .ps-layout {
+  display: grid;
+}
+
+/* Section tabs of the active tab (e.g. Config) sit on the title row, between title and actions */
+.settings-toolbar-tabs {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 8px;
+}
+
+.settings-toolbar-tabs:empty {
+  display: none;
+}
+
+/* In the title row the Config buttons show only their icon (the label stays as tooltip / aria-label) */
+.config-icon-actions {
+  display: contents;
+}
+
+.config-icon-actions .config-toolbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.config-icon-actions .config-add-btn {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.config-icon-actions .config-add-btn span {
+  display: none;
+}
+
+/* Config header row: tabs/actions fit the same height as other page headings. */
+.settings-toolbar-tabs .config-section-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  height: 32px;
+  padding: 2px;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.settings-toolbar-tabs .config-section-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-toolbar-tabs .config-section-tab {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.settings-toolbar-tabs .config-section-tab.active {
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #030712);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Preset editor: keep Config (i) visible; breadcrumb + preset dropdown sit to its right. */
+.settings-toolbar-tabs:has(.fpe-inline-title) {
+  margin-left: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-toolbar-tabs .fpe-inline-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  height: var(--page-heading-min-h, 2.75rem);
+  max-height: var(--page-heading-min-h, 2.75rem);
+  max-width: 100%;
+  padding-left: 14px;
+  margin-left: 4px;
+  border-left: 1px solid var(--border-color, #e5e7eb);
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .settings-toolbar-tabs .fpe-inline-title {
+  border-left-color: var(--border-color, #1f2937);
+}
+
+.settings-toolbar-tabs .fpe-inline-title-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(58%, 28rem);
+  /* Visible so the preset trigger isn't clipped; menu is portaled to body. */
+  overflow: visible;
+}
+
+.settings-toolbar-tabs .fpe-inline-title .page-title {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: visible;
+}
+
+.settings-toolbar-tabs .fpe-inline-title .fpe-preset-switcher,
+.settings-toolbar-tabs .fpe-inline-title .fpe-switch-trigger {
+  width: auto;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.settings-toolbar-tabs .fpe-inline-title .fpe-switch-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(48vw, 28rem);
+}
+
+.settings-toolbar-tabs .fpe-inline-meta {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+  max-width: min(52%, 36rem);
+  margin-left: auto;
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-secondary, #6b7280);
+  text-align: right;
+  align-self: center;
+}
+
+.config-icon-actions .config-toolbar-actions {
+  align-items: center;
+  height: 32px;
+}
+
+.config-icon-actions .config-add-btn {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+}
+
+.settings-toolbar-actions:has(.config-toolbar-actions) {
+  align-self: center;
+}
+
+.settings-main-title {
+  font-family: var(--font-display);
+}
+

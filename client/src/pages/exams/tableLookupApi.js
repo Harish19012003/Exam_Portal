@@ -71,10 +71,12 @@ export const resolveLookupRows = async ({ table, column, detailColumn, columns, 
     }),
   );
 
-/** Table-column lookup, or a phone field that exact-matches a source column then fills linked values. */
+/** Table-column lookup / Smart pick, or a phone field that exact-matches a source column then fills linked values. */
 export const isTableSourceField = (field) =>
   Boolean(field?.tableSource?.table && field.tableSource?.column) &&
-  (field?.optionsSource === 'table' || field?.dataType === 'phone');
+  (field?.dataType === 'smartPick' ||
+    field?.optionsSource === 'table' ||
+    field?.dataType === 'phone');
 
 /** Phone field configured to exact-match a source table column (usually SeqView). */
 export const isPhoneLookupField = (field) =>

@@ -13,7 +13,7 @@ import {
   CENTER_CODE_KEY,
   normalizeSortCenterCode,
 } from '@exam-view/shared';
-import { getEm } from '../../../database/connection.js';
+import { getDb, getEm } from '../../../database/connection.js';
 import { ExamCallingRow, ExamRow, User } from '../../../database/entities/index.js';
 import { encodeCellValue, decodeCellValue } from '../exams/exam.repository.js';
 import {
@@ -21,19 +21,49 @@ import {
   combineMongoMatch,
   hasActiveQuery,
   rowMatchesQuery,
+  safeSearchKeysFromFields,
 } from './rowFilterMatch.js';
 import { effectiveType } from './exam-table.repository.js';
 
 const DEFAULT_PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
 
-/** Default Calling list order: exam date → Center code → slot → created. */
-const CALLING_LIST_ORDER = {
-  date_id: 'ASC',
-  sort_center_code: 'ASC',
-  slot: 'ASC',
-  sys_created_at: 'ASC',
+/**
+ * Calling list / export sort — aligned with compound index
+ * (exam_id, hidden, date_id, sort_center_code, slot).
+ * Do NOT add sys_created_at here: that forces a 32MB in-memory sort on large exams.
+ */
+const CALLING_LIST_SORT = {
+  date_id: 1,
+  sort_center_code: 1,
+  slot: 1,
 };
+
+const callingCol = () => getDb().collection('exam_calling_rows');
+
+/**
+ * Full Calling reads (Excel export / sync lite). Prefer index-friendly find;
+ * fall back to aggregation with allowDiskUse when Mongo still needs external sort.
+ */
+const findCallingSortedAll = async (match) => {
+  const col = callingCol();
+  const filter = match || {};
+  try {
+    return await col
+      .find(filter)
+      .sort(CALLING_LIST_SORT)
+      .allowDiskUse(true)
+      .toArray();
+  } catch (err) {
+    const msg = String(err?.message || err || '');
+    if (!/allowDiskUse|memory limit|external sorting/i.test(msg)) throw err;
+    return col
+      .aggregate([{ $match: filter }, { $sort: CALLING_LIST_SORT }], { allowDiskUse: true })
+      .toArray();
+  }
+};
+
+const USER_LABEL_FIELDS = ['_id', 'first_name', 'last_name', 'email'];
 
 const normalizePage = (page) => Math.max(1, Number(page) || 1);
 const normalizeLimit = (limit) => {
@@ -48,18 +78,62 @@ const userLabel = (first, last, email) =>
 const loadUsers = async (em, ids) => {
   const unique = [...new Set(ids.filter(Boolean).map(String))];
   if (!unique.length) return new Map();
-  const users = await em.find(User, { _id: { $in: unique } });
+  const users = await em.find(User, { _id: { $in: unique } }, { fields: USER_LABEL_FIELDS });
   return new Map(users.map((u) => [String(u._id), u]));
 };
 
-const decodeValues = (raw, fields) => {
+/**
+ * Count + page slice. Never use $facet+$sort — inner facet sorts ignore allowDiskUse
+ * and blow the 32MB limit on deep pages (e.g. page 75).
+ */
+const countAndPageCallingRows = async (_em, match, page, limit) => {
+  const col = callingCol();
+  const offset = (page - 1) * limit;
+  const filter = match || {};
+  const total = await col.countDocuments(filter);
+  let raw;
+  try {
+    raw = await col
+      .find(filter)
+      .sort(CALLING_LIST_SORT)
+      .allowDiskUse(true)
+      .skip(offset)
+      .limit(limit)
+      .toArray();
+  } catch (err) {
+    const msg = String(err?.message || err || '');
+    if (!/allowDiskUse|memory limit|external sorting/i.test(msg)) throw err;
+    raw = await col
+      .aggregate(
+        [
+          { $match: filter },
+          { $sort: CALLING_LIST_SORT },
+          { $skip: offset },
+          { $limit: limit },
+        ],
+        { allowDiskUse: true },
+      )
+      .toArray();
+  }
+  return { total: Number(total) || 0, raw: Array.isArray(raw) ? raw : [] };
+};
+
+const decodeValues = (raw, fields, keepKeys = null) => {
   const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
+  const stored = raw.values || {};
+  const keep = keepKeys instanceof Set && keepKeys.size ? keepKeys : null;
   const values = {};
-  const keys = new Set([...(fields || []).map((f) => f.key), ...Object.keys(raw.values || {})]);
+  const keys = keep
+    ? new Set([...keep, ...CALLING_SYSTEM_KEYS])
+    : new Set([...(fields || []).map((f) => f.key), ...Object.keys(stored)]);
   keys.forEach((key) => {
     const field = fieldByKey.get(key);
-    if (field) values[key] = decodeCellValue(raw.values?.[key], effectiveType(field));
-    else if (Object.prototype.hasOwnProperty.call(raw.values || {}, key)) values[key] = raw.values[key];
+    if (field) {
+      if (!Object.prototype.hasOwnProperty.call(stored, key)) return;
+      values[key] = decodeCellValue(stored[key], effectiveType(field));
+    } else if (Object.prototype.hasOwnProperty.call(stored, key)) {
+      values[key] = stored[key];
+    }
   });
   // Mirror top-level link fields into values for API/client compatibility.
   if (raw.center_row_id != null && values[CALLING_CENTER_ROW_ID_KEY] == null) {
@@ -80,7 +154,7 @@ const decodeValues = (raw, fields) => {
   return values;
 };
 
-const mapRow = (raw, fields, userMap) => {
+const mapRow = (raw, fields, userMap, keepKeys = null) => {
   const created = userMap?.get(String(raw.sys_created_by || ''));
   const updated = userMap?.get(String(raw.sys_updated_by || ''));
   const createdLabel = created
@@ -88,7 +162,7 @@ const mapRow = (raw, fields, userMap) => {
     : '';
   return {
     id: String(raw.id ?? raw._id),
-    values: decodeValues(raw, fields),
+    values: decodeValues(raw, fields, keepKeys),
     createdAt: raw.sys_created_at,
     updatedAt: raw.sys_updated_at,
     createdByLabel: createdLabel,
@@ -145,7 +219,11 @@ export const listRows = async (examId, fields, options = {}) => {
   }
 
   const search = typeof options.search === 'string' ? options.search : '';
-  const searchKeys = Array.isArray(options.searchKeys) ? options.searchKeys.map(String) : undefined;
+  let searchKeys = Array.isArray(options.searchKeys) ? options.searchKeys.map(String) : undefined;
+  // Auto-derive searchable keys from field defs so free-text search stays Mongo-side.
+  if (search.trim() && (!searchKeys || !searchKeys.length)) {
+    searchKeys = safeSearchKeysFromFields(fields);
+  }
   const filters =
     options.filters && typeof options.filters === 'object' && !Array.isArray(options.filters)
       ? options.filters
@@ -154,9 +232,16 @@ export const listRows = async (examId, fields, options = {}) => {
   const wantsQuery = hasActiveQuery(query);
   const fetchAll = Boolean(options.all);
   const excludeHidden = Boolean(options.excludeCallingHidden);
+  const keepKeys =
+    options.valueKeepKeys instanceof Set && options.valueKeepKeys.size
+      ? options.valueKeepKeys
+      : Array.isArray(options.valueKeepKeys) && options.valueKeepKeys.length
+        ? new Set(options.valueKeepKeys.map(String).filter(Boolean))
+        : null;
 
   const match = { exam_id: eid };
-  if (excludeHidden) match.hidden = { $ne: true };
+  // Equality (not $ne) so (exam_id, hidden, date_id, sort_center_code, slot) can cover sort.
+  if (excludeHidden) match.hidden = false;
 
   // Prefer Mongo-side filter + page so we never hydrate ~10k+ rows for a header filter.
   if (wantsQuery) {
@@ -186,28 +271,23 @@ export const listRows = async (examId, fields, options = {}) => {
         : mongoExtra;
       const fullMatch = combineMongoMatch(match, valuesMatch);
       if (fetchAll) {
-        const raw = await em.find(ExamCallingRow, fullMatch, { orderBy: CALLING_LIST_ORDER });
+        const raw = await findCallingSortedAll(fullMatch);
         const userMap = await loadUsers(
           em,
           raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
         );
-        const rows = raw.map((r) => mapRow(r, fields, userMap));
+        const rows = raw.map((r) => mapRow(r, fields, userMap, keepKeys));
         return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
       }
-      const total = await em.count(ExamCallingRow, fullMatch);
       const page = normalizePage(options.page);
       const limit = normalizeLimit(options.limit);
-      const raw = await em.find(ExamCallingRow, fullMatch, {
-        orderBy: CALLING_LIST_ORDER,
-        limit,
-        offset: (page - 1) * limit,
-      });
+      const { total, raw } = await countAndPageCallingRows(em, fullMatch, page, limit);
       const userMap = await loadUsers(
         em,
         raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
       );
       return {
-        rows: raw.map((r) => mapRow(r, fields, userMap)),
+        rows: raw.map((r) => mapRow(r, fields, userMap, keepKeys)),
         total,
         page,
         limit,
@@ -216,52 +296,29 @@ export const listRows = async (examId, fields, options = {}) => {
     }
   }
 
-  if (wantsQuery || fetchAll) {
-    // Fallback: scan in memory, but only join users for the returned page.
-    const raw = await em.find(ExamCallingRow, match, { orderBy: CALLING_LIST_ORDER });
+  // Full export / Unique-style `all` only — never hydrate the whole exam for a page.
+  if (fetchAll) {
+    const raw = await findCallingSortedAll(match);
     const matched = wantsQuery
       ? raw.filter((r) => rowMatchesQuery(decodeValues(r, fields), query))
       : raw;
-    const total = matched.length;
-    if (fetchAll) {
-      const userMap = await loadUsers(
-        em,
-        matched.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
-      );
-      const rows = matched.map((r) => mapRow(r, fields, userMap));
-      return { rows, total, page: 1, limit: total, totalPages: 1 };
-    }
-    const page = normalizePage(options.page);
-    const limit = normalizeLimit(options.limit);
-    const offset = (page - 1) * limit;
-    const pageRaw = matched.slice(offset, offset + limit);
     const userMap = await loadUsers(
       em,
-      pageRaw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
+      matched.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
     );
-    return {
-      rows: pageRaw.map((r) => mapRow(r, fields, userMap)),
-      total,
-      page,
-      limit,
-      totalPages: Math.max(1, Math.ceil(total / limit) || 1),
-    };
+    const rows = matched.map((r) => mapRow(r, fields, userMap, keepKeys));
+    return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
   }
 
-  const total = await em.count(ExamCallingRow, match);
   const page = normalizePage(options.page);
   const limit = normalizeLimit(options.limit);
-  const rows = await em.find(ExamCallingRow, match, {
-    orderBy: CALLING_LIST_ORDER,
-    limit,
-    offset: (page - 1) * limit,
-  });
+  const { total, raw } = await countAndPageCallingRows(em, match, page, limit);
   const userMap = await loadUsers(
     em,
-    rows.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
+    raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
   );
   return {
-    rows: rows.map((r) => mapRow(r, fields, userMap)),
+    rows: raw.map((r) => mapRow(r, fields, userMap, keepKeys)),
     total,
     page,
     limit,
@@ -296,14 +353,21 @@ export const findRowsByIds = async (examId, fields, rowIds) => {
 };
 
 /** Lite sync load — id + values / link fields, no user joins. */
+/**
+ * Sync lookup bag — order does not matter (keyed by natural_key).
+ * Avoid sorted full-table reads: that hit Mongo's 32MB sort cap and aborted the
+ * final Calling sync batch (~last 141 centers / ~2k slots on large exams).
+ */
 export const listAllLite = async (examId, fields) => {
-  const em = getEm();
-  const raw = await em.find(
-    ExamCallingRow,
-    { exam_id: String(examId) },
-    { orderBy: CALLING_LIST_ORDER },
-  );
+  const raw = await callingCol().find({ exam_id: String(examId) }).toArray();
   return raw.map((r) => mapRow(r, fields, null));
+};
+
+/** Visible Calling rows (not soft-hidden) — used for post-sync completeness checks. */
+export const countVisible = async (examId) => {
+  const eid = String(examId || '');
+  if (!eid) return 0;
+  return callingCol().countDocuments({ exam_id: eid, hidden: false });
 };
 
 /**
@@ -314,27 +378,38 @@ export const backfillSortCenterCodes = async (examId, { chunkSize = 1000 } = {})
   const em = getEm();
   const eid = String(examId || '');
   if (!eid) return 0;
-  // null matches missing field in Mongo; also catch empty string leftovers.
-  const missing = await em.find(ExamCallingRow, {
-    exam_id: eid,
-    $or: [{ sort_center_code: null }, { sort_center_code: '' }],
-  });
+  // Only fields needed to derive sort_center_code — not full Calling docs.
+  const missing = await em.find(
+    ExamCallingRow,
+    {
+      exam_id: eid,
+      $or: [{ sort_center_code: null }, { sort_center_code: '' }],
+    },
+    { fields: ['id', 'values', 'sort_center_code'] },
+  );
   if (!missing.length) return 0;
   const size = Math.max(50, Math.min(2000, Number(chunkSize) || 1000));
+  const col = getDb().collection('exam_calling_rows');
   let touched = 0;
   for (let i = 0; i < missing.length; i += size) {
     const slice = missing.slice(i, i + size);
+    const ops = [];
     for (const row of slice) {
       const bag = row.values && typeof row.values === 'object' ? row.values : {};
       const next = normalizeSortCenterCode(bag[CENTER_CODE_KEY]);
       if (!next) continue;
       if (String(row.sort_center_code || '') === next) continue;
-      em.assign(row, { sort_center_code: next });
-      touched += 1;
+      ops.push({
+        updateOne: {
+          filter: { exam_id: eid, id: String(row.id ?? row._id) },
+          update: { $set: { sort_center_code: next } },
+        },
+      });
     }
-    await em.flush();
+    if (!ops.length) continue;
+    const res = await col.bulkWrite(ops, { ordered: false });
+    touched += Number(res?.modifiedCount || res?.matchedCount || ops.length) || ops.length;
   }
-  em.clear();
   return touched;
 };
 
@@ -431,36 +506,52 @@ export const updateRowsIndividual = async (
   userId,
   { chunkSize = 500 } = {},
 ) => {
-  const em = getEm();
+  const eid = String(examId || '');
   const list = Array.isArray(patches) ? patches.filter((p) => p?.id) : [];
-  if (!list.length) return 0;
+  if (!eid || !list.length) return 0;
   const size = Math.max(50, Math.min(2000, Number(chunkSize) || 500));
-  let touched = 0;
   const now = new Date();
+  const col = getDb().collection('exam_calling_rows');
+  let touched = 0;
+
   for (let i = 0; i < list.length; i += size) {
     const slice = list.slice(i, i + size);
-    const ids = slice.map((p) => String(p.id));
-    const rows = await em.find(ExamCallingRow, {
-      exam_id: String(examId),
-      id: { $in: ids },
-    });
-    const byId = new Map(rows.map((r) => [String(r.id ?? r._id), r]));
-    slice.forEach((patch) => {
-      const row = byId.get(String(patch.id));
-      if (!row) return;
-      const encoded = encodeValues(fields, patch.values);
-      const link = linkFromValues(patch.values, patch.naturalKey || row.natural_key);
-      em.assign(row, {
-        ...link,
-        natural_key: link.natural_key || row.natural_key,
-        values: encoded,
+    const ops = slice.map((patch) => {
+      const values = patch.values && typeof patch.values === 'object' ? patch.values : {};
+      const encoded = encodeValues(fields, values);
+      const link = linkFromValues(values, patch.naturalKey);
+      // Dotted $set merges into values — never replace the whole bag (would drop other columns).
+      const $set = {
         sys_updated_by: userId || null,
         sys_updated_at: now,
+      };
+      Object.entries(encoded).forEach(([key, val]) => {
+        $set[`values.${key}`] = val;
       });
-      touched += 1;
+      if (link.center_row_id != null || values[CALLING_CENTER_ROW_ID_KEY] != null) {
+        $set.center_row_id = link.center_row_id;
+      }
+      if (link.date_id != null || values[CALLING_DATE_ID_KEY] != null) $set.date_id = link.date_id;
+      if (link.slot != null || values[CALLING_SLOT_KEY] != null) $set.slot = link.slot;
+      if (link.shift_id != null || values[CALLING_SHIFT_ID_KEY] != null) {
+        $set.shift_id = link.shift_id;
+      }
+      if (link.sort_center_code != null || values[CENTER_CODE_KEY] != null) {
+        $set.sort_center_code = link.sort_center_code;
+      }
+      if (Object.prototype.hasOwnProperty.call(values, CALLING_HIDDEN_KEY)) {
+        $set.hidden = link.hidden;
+      }
+      if (link.natural_key) $set.natural_key = link.natural_key;
+      return {
+        updateOne: {
+          filter: { exam_id: eid, id: String(patch.id) },
+          update: { $set },
+        },
+      };
     });
-    await em.flush();
-    em.clear();
+    const res = await col.bulkWrite(ops, { ordered: false });
+    touched += Number(res?.matchedCount || res?.modifiedCount || ops.length) || ops.length;
   }
   return touched;
 };
@@ -494,7 +585,7 @@ export const migrateLegacyFromExamRows = async (examId, fields, userId) => {
   });
   if (!legacy.length) return { migrated: 0, deleted: 0 };
 
-  const existing = await em.find(ExamCallingRow, { exam_id: eid });
+  const existing = await em.find(ExamCallingRow, { exam_id: eid }, { fields: ['natural_key'] });
   const have = new Set(existing.map((r) => String(r.natural_key || '')));
 
   const toInsert = [];

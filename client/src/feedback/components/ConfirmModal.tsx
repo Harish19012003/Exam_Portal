@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { isCustomConfirm } from '../confirmPresets';
 import { ICON_VARIANT_TOKENS, modalActionButtonClass } from '../feedbackTokens';
@@ -13,8 +14,10 @@ interface ConfirmModalProps {
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary-color,#5c43fa)]/40 focus-visible:ring-offset-1';
 const BUTTON = `min-h-[44px] flex-1 rounded-[10px] px-4 py-2.5 text-[13px] font-semibold transition-colors ${FOCUS}`;
 const CANCEL_BUTTON = `${BUTTON} border border-[var(--border-color,#e6e8eb)] bg-[var(--bg-card,#ffffff)] text-[var(--text-primary,#1e2022)] hover:bg-[var(--primary-light,#f0edff)]`;
-const PRIMARY_BUTTON = `${BUTTON} bg-[var(--primary-color,#5c43fa)] text-white hover:bg-[var(--primary-hover,#4e39d4)]`;
-const DANGER_BUTTON = `${BUTTON} bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500/40`;
+const PRIMARY_BUTTON = `${BUTTON} bg-[var(--primary-color,#5c43fa)] text-white hover:bg-[var(--primary-hover,#4e39d4)] disabled:opacity-45 disabled:pointer-events-none`;
+const DANGER_BUTTON = `${BUTTON} bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-500/40 disabled:opacity-45 disabled:pointer-events-none`;
+const INPUT =
+  `mt-1.5 w-full min-h-[44px] rounded-[10px] border border-[var(--border-color,#e6e8eb)] bg-[var(--bg-card,#ffffff)] px-3 py-2 text-[13px] text-[var(--text-primary,#1e2022)] placeholder:text-[var(--text-secondary,#747980)] ${FOCUS}`;
 
 export function ConfirmModal({ confirm, isDarkMode, onDismiss }: ConfirmModalProps) {
   const styles = ICON_VARIANT_TOKENS[confirm.variant];
@@ -22,6 +25,15 @@ export function ConfirmModal({ confirm, isDarkMode, onDismiss }: ConfirmModalPro
   const Icon = isDelete ? Trash2 : styles.icon;
   const isCustom = isCustomConfirm(confirm.name);
   const customActions = confirm.actions?.length ? confirm.actions : null;
+  const challenge = String(confirm.confirmText || '').trim();
+  const [typed, setTyped] = useState('');
+  const challengeOk = useMemo(() => {
+    if (!challenge) return true;
+    return typed.trim() === challenge;
+  }, [challenge, typed]);
+  const challengeLabel =
+    confirm.confirmTextLabel?.trim() ||
+    (challenge ? `Type ${challenge} to confirm` : '');
 
   const handleCancel = () => {
     confirm.onCancel?.();
@@ -29,6 +41,7 @@ export function ConfirmModal({ confirm, isDarkMode, onDismiss }: ConfirmModalPro
   };
 
   const handleConfirm = () => {
+    if (!challengeOk) return;
     confirm.onConfirm?.();
     onDismiss();
   };
@@ -83,6 +96,34 @@ export function ConfirmModal({ confirm, isDarkMode, onDismiss }: ConfirmModalPro
             {confirm.tertiary ?? confirm.description}
           </p>
         )}
+        {challenge ? (
+          <div className="mt-3">
+            <label
+              htmlFor={`confirm-text-${confirm.id}`}
+              className="block text-[12px] font-medium text-[var(--text-primary,#1e2022)]"
+            >
+              {challengeLabel}
+            </label>
+            <input
+              id={`confirm-text-${confirm.id}`}
+              type="text"
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && challengeOk) {
+                  e.preventDefault();
+                  handleConfirm();
+                }
+              }}
+              placeholder={challenge}
+              className={INPUT}
+              aria-required="true"
+            />
+          </div>
+        ) : null}
       </div>
 
       <div
@@ -106,10 +147,20 @@ export function ConfirmModal({ confirm, isDarkMode, onDismiss }: ConfirmModalPro
           ))
         ) : (
           <>
-            <button type="button" autoFocus onClick={handleCancel} className={CANCEL_BUTTON}>
+            <button
+              type="button"
+              autoFocus={!challenge}
+              onClick={handleCancel}
+              className={CANCEL_BUTTON}
+            >
               {confirm.cancelLabel ?? 'Cancel'}
             </button>
-            <button type="button" onClick={handleConfirm} className={confirmBtnClass}>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={!challengeOk}
+              className={confirmBtnClass}
+            >
               {confirm.confirmLabel ?? 'Confirm'}
             </button>
           </>

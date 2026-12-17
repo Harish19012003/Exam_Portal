@@ -32,4 +32,10 @@ export const UserSchema = new EntitySchema({
     created_at: { type: 'Date', onCreate: () => new Date() },
     updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
+  indexes: [
+    /** Assignee picker: tag membership + status filter. */
+    { properties: ['tag_ids', 'status'] },
+    { properties: ['status'] },
+    { properties: ['role'] },
+  ],
 });

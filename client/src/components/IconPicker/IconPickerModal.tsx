@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { X, Search, Check, WifiOff, Sparkles, Loader2 } from 'lucide-react';
 import { DynamicIcon } from './DynamicIcon';
 import { ICON_PICKER_CATEGORIES, POPULAR_OFFLINE_ICONS } from './popularOfflineIcons';
+import { ensureIcons } from '../../icons/setupIconify';
 
 const GRID_COLS = 7;
 const VISIBLE_ROWS = 6;
@@ -54,6 +55,11 @@ export function IconPickerModal({
   useEffect(() => {
     iconifyCountRef.current = iconifyResults.length;
   }, [iconifyResults.length]);
+
+  // One batched Iconify load for the search grid (not one CDN call per tile remount).
+  useEffect(() => {
+    if (iconifyResults.length) ensureIcons(iconifyResults);
+  }, [iconifyResults]);
 
   useEffect(() => {
     setSelectedIcon(currentIconName);

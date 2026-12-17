@@ -28,12 +28,12 @@
 
 .user-group-tab:hover {
   color: var(--text-primary, #030712);
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .user-group-tab.active {
-  background: var(--primary-color, #5c43fa);
-  border-color: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
+  border-color: var(--primary-color, #5f6af7);
   color: #ffffff;
 }
 
@@ -81,7 +81,7 @@
 
 .user-group-add {
   border-style: dashed;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
 }
 
 /* Group editor modal */
@@ -156,7 +156,7 @@
 
 .user-group-input:focus {
   outline: none;
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
 }
 
 .user-group-members {

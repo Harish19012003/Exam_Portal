@@ -24,7 +24,9 @@ export const ACCESS_PAGES = Object.freeze([
   { id: 'exam_day', label: 'Exam Day', path: '/exam-day' },
   { id: 'device_master', label: 'Device Master', path: '/device-master' },
   { id: 'vendors', label: 'Vendor Data', path: '/vendors' },
+  { id: 'consignees', label: 'Consignee DB', path: '/consignees' },
   { id: 'seq_view', label: 'SeqView', path: '/seq-view' },
+  { id: 'locations', label: 'Location DB', path: '/locations' },
   { id: 'tables', label: 'Dynamic Tables', path: '/tables' },
   { id: 'settings', label: 'Settings', path: '/settings' },
   { id: 'users', label: 'User Management', path: '/settings?tab=users' },
@@ -34,6 +36,7 @@ export const ACCESS_TABLES = Object.freeze([
   { id: 'exams', label: 'Exams', page: 'exams' },
   { id: 'exam_rows', label: 'Center list', page: 'exams' },
   { id: 'vendors', label: 'Vendors', page: 'vendors' },
+  { id: 'consignees', label: 'Consignees', page: 'consignees' },
   { id: 'devices', label: 'Param', page: 'device_master' },
   { id: 'device_stats_center', label: 'Stats Center', page: 'device_master' },
   { id: 'device_oprsummary', label: 'Oprsummary', page: 'device_master' },
@@ -43,11 +46,13 @@ export const ACCESS_TABLES = Object.freeze([
   { id: 'device_non_aadhaar_enrollments', label: 'Non Aadhaar Enrollments', page: 'device_master' },
   { id: 'device_aadhaar_enrollments', label: 'Aadhaar Enrollments', page: 'device_master' },
   { id: 'device_csr', label: 'CSR', page: 'device_master' },
+  { id: 'device_scan_but_not_enroll', label: 'Scan but not Enroll', page: 'device_master' },
   { id: 'center_csr_matching', label: 'Center-CSR-Matching', page: 'device_master' },
   { id: 'device_modality_report', label: 'Modality Report', page: 'device_master' },
   { id: 'device_modality_summary', label: 'Modality Summary', page: 'device_master' },
   { id: 'device_aadhaar_failed_reason', label: 'Aadhaar Failed Reason', page: 'device_master' },
   { id: 'seq_views', label: 'SeqView', page: 'seq_view' },
+  { id: 'locations', label: 'Locations', page: 'locations' },
 ]);
 
 export const TABLE_ACTIONS = Object.freeze([

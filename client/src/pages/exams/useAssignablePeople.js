@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../api/queryKeys';
 import { ASSIGNABLE_PAGE_SIZE, listAssignableUsersPage } from './assigneeApi';
@@ -88,20 +88,56 @@ export const useAssignablePeople = (tagIds = [], { enabled = true, search = '' }
   };
 };
 
-/** Prefetch first page (empty search) so the first cell open feels instant. */
+/** In-flight / done sigs — avoids StrictMode double prefetch for the same tag set. */
+const assignablePrefetchInflight = new Map();
+
+/**
+ * Prefetch first page(s) for assignee pickers.
+ * Pass one tagId[] (single field) or tagId[][] (many fields — deduped by signature).
+ * Skips sets already cached or already fetching.
+ */
 export const usePrefetchAssignablePeople = () => {
   const queryClient = useQueryClient();
-  return (tagIds = []) => {
-    const ids = [...new Set((tagIds || []).map(String).filter(Boolean))];
-    if (!ids.length) return;
-    const sig = tagSig(ids);
-    void queryClient.prefetchInfiniteQuery({
-      queryKey: queryKeys.assignableUsersPage(sig, ''),
-      queryFn: ({ pageParam = 1, signal }) =>
-        listAssignableUsersPage(ids, { search: '', page: pageParam, limit: ASSIGNABLE_PAGE_SIZE, signal }),
-      initialPageParam: 1,
-      getNextPageParam: (last) => (last?.hasMore ? Number(last.page || 1) + 1 : undefined),
-      staleTime: 5 * 60 * 1000,
+  return useCallback((tagIdsOrSets = []) => {
+    const raw = Array.isArray(tagIdsOrSets) ? tagIdsOrSets : [];
+    const asSets =
+      raw.length > 0 && Array.isArray(raw[0])
+        ? raw
+        : raw.length
+          ? [raw]
+          : [];
+    const unique = new Map();
+    asSets.forEach((tagIds) => {
+      const ids = [...new Set((tagIds || []).map(String).filter(Boolean))];
+      if (!ids.length) return;
+      const sig = tagSig(ids);
+      if (!unique.has(sig)) unique.set(sig, ids);
     });
-  };
+
+    unique.forEach((ids, sig) => {
+      const key = queryKeys.assignableUsersPage(sig, '');
+      if (queryClient.getQueryData(key)) return;
+      if (assignablePrefetchInflight.has(sig)) return;
+      const pending = queryClient
+        .prefetchInfiniteQuery({
+          queryKey: key,
+          queryFn: ({ pageParam = 1, signal }) =>
+            listAssignableUsersPage(ids, {
+              search: '',
+              page: pageParam,
+              limit: ASSIGNABLE_PAGE_SIZE,
+              signal,
+            }),
+          initialPageParam: 1,
+          getNextPageParam: (last) =>
+            last?.hasMore ? Number(last.page || 1) + 1 : undefined,
+          staleTime: 5 * 60 * 1000,
+        })
+        .catch(() => {})
+        .finally(() => {
+          assignablePrefetchInflight.delete(sig);
+        });
+      assignablePrefetchInflight.set(sig, pending);
+    });
+  }, [queryClient]);
 };

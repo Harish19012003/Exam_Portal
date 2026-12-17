@@ -358,65 +358,77 @@ export const SummaryColumnModal = ({
     }
   };
 
+  const dismissOverlay = (e) => {
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onClose?.();
+  };
+
   return createPortal(
-    <div className="import-fields-overlay" onClick={onClose} role="presentation">
+    <div
+      className="import-fields-overlay"
+      onMouseDown={dismissOverlay}
+      role="presentation"
+    >
       <div
-        className="import-fields-modal"
+        className="import-fields-modal summary-column-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="summary-column-title"
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
       >
-        <header className="import-fields-header">
-          <h2 id="summary-column-title" className="import-fields-title">
-            {initial?.key ? 'Edit summary column' : 'Summary column'}
-          </h2>
+        <header className="import-fields-header summary-column-header">
+          <div>
+            <h2 id="summary-column-title" className="import-fields-title summary-column-title">
+              {initial?.key ? 'Edit summary column' : 'Summary column'}
+            </h2>
+            <p className="summary-column-sub">
+              Read-only cell that joins matching rows from a source page.
+            </p>
+          </div>
           <button type="button" className="import-fields-close" onClick={onClose} aria-label="Close">
-            <X size={18} />
+            <X size={16} />
           </button>
         </header>
 
         <div className="summary-column-body">
-          <p className="summary-column-hint">
-            The cell is read-only. It redraws when the source values change. You choose every column and both join symbols.
-          </p>
+          <div className="summary-column-grid summary-column-grid--top">
+            <label className="import-fields-source summary-column-field">
+              <span>Column name</span>
+              <input
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Bio name and number"
+                maxLength={120}
+              />
+            </label>
 
-          <label className="import-fields-source">
-            <span>Column name</span>
-            <input
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. Bio name and number"
-              maxLength={120}
-            />
-          </label>
-
-          <div className="import-fields-source">
-            <span>Source page</span>
-            <SearchableSelect
-              ariaLabel="Source page"
-              value={sourceId}
-              portal
-              onChange={(next) => {
-                setSourceId(next);
-                setMatchKeys([]);
-                setValueKeys([]);
-              }}
-              options={sourceOptions}
-              searchPlaceholder="Search pages…"
-            />
+            <div className="import-fields-source summary-column-field">
+              <span>Source page</span>
+              <SearchableSelect
+                ariaLabel="Source page"
+                value={sourceId}
+                portal
+                onChange={(next) => {
+                  setSourceId(next);
+                  setMatchKeys([]);
+                  setValueKeys([]);
+                }}
+                options={sourceOptions}
+                searchPlaceholder="Search pages…"
+              />
+            </div>
           </div>
 
           {loading ? <p className="summary-column-hint">Loading columns…</p> : null}
-          {error ? <p className="summary-column-hint" role="alert">{error}</p> : null}
+          {error ? <p className="summary-column-hint summary-column-error" role="alert">{error}</p> : null}
 
           <div className="summary-column-grid">
             <section className="summary-column-card" aria-labelledby="summary-match-heading">
               <h3 id="summary-match-heading">Match columns</h3>
-              <p className="summary-column-hint">
-                Rows match when every selected column is the same. Only columns on both pages are listed.
-              </p>
+              <p className="summary-column-hint">Same keys on both pages decide which rows join.</p>
               <SearchableSelect
                 ariaLabel="Add match column"
                 value=""
@@ -440,9 +452,7 @@ export const SummaryColumnModal = ({
 
             <section className="summary-column-card" aria-labelledby="summary-value-heading">
               <h3 id="summary-value-heading">Value columns</h3>
-              <p className="summary-column-hint">
-                These are joined for each matching row, in the order you set.
-              </p>
+              <p className="summary-column-hint">Joined in this order for each matching row.</p>
               <SearchableSelect
                 ariaLabel="Add value column"
                 value=""
@@ -489,16 +499,18 @@ export const SummaryColumnModal = ({
           ) : null}
         </div>
 
-        <footer className="import-fields-footer">
+        <footer className="import-fields-footer summary-column-foot">
           <span className="import-fields-count">
             {matchKeys.length} match · {valueKeys.length} value
           </span>
-          <button type="button" className="import-fields-btn secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="import-fields-btn primary" onClick={handleSave}>
-            {initial?.key ? 'Save summary column' : 'Add summary column'}
-          </button>
+          <div className="summary-column-foot-actions">
+            <button type="button" className="import-fields-btn secondary" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="import-fields-btn primary" onClick={handleSave}>
+              {initial?.key ? 'Save' : 'Add column'}
+            </button>
+          </div>
         </footer>
       </div>
     </div>,

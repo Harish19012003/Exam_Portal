@@ -3,11 +3,10 @@ import { Navigate, Outlet } from 'react-router-dom';
 
 /**
  * AuthGuard component wraps routes that require authentication.
- * Checks for token, server-session or cached user session,
- * and ensures offline refreshes or server restarts never cause unwanted logouts.
+ * Auth tokens live in HTTP-only cookies; localStorage only holds a
+ * non-secret session flag + cached user profile for routing/UI.
  */
 export const AuthGuard = ({ requireAuth = true, allowedRoles = [] }) => {
-  const token = localStorage.getItem('accessToken');
   const sessionActive = localStorage.getItem('sessionActive') === 'true';
   let user = null;
   let userRole = 'admin';
@@ -22,8 +21,7 @@ export const AuthGuard = ({ requireAuth = true, allowedRoles = [] }) => {
     // ignore json parse error
   }
 
-  // Session is valid if token exists, sessionActive flag is set, or user is cached in local session
-  const isAuthenticated = Boolean(token || sessionActive || user);
+  const isAuthenticated = Boolean(sessionActive || user);
 
   // If route requires auth and user is definitely not logged in
   if (requireAuth && !isAuthenticated) {

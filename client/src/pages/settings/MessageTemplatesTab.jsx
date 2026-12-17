@@ -40,6 +40,13 @@ const errorText = (err, fallback) => err?.response?.data?.message || err?.messag
 const fillSample = (text, sample) =>
   String(text || '').replace(/\{([a-z_]+)\}/g, (match, key) => (sample && key in sample ? sample[key] : match));
 
+/** Drop script tags / inline handlers so the sandboxed preview iframe does not try to execute them. */
+const stripScriptsForPreview = (html) =>
+  String(html || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<script\b[^>]*\/>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
 export const MessageTemplatesTab = ({ actionsSlot = null }) => {
   const queryClient = useQueryClient();
   const { data: templates = [], isLoading, isError, refetch } = useQuery({
@@ -153,7 +160,7 @@ export const MessageTemplatesTab = ({ actionsSlot = null }) => {
   };
 
   const previewDoc = useMemo(
-    () => (current ? fillSample(current.body, current.sample) : ''),
+    () => (current ? stripScriptsForPreview(fillSample(current.body, current.sample)) : ''),
     [current?.body, current?.sample], // eslint-disable-line react-hooks/exhaustive-deps
   );
 

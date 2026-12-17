@@ -1,6 +1,7 @@
 import type { AggregationType, ColumnConfig, SavedView, Density, ConditionalFormatRule } from '../types';
 
-export const TABLE_PREFS_KEY = 'dynamic_table_prefs_v7';
+/** Legacy global key (factory reset only). Per-table drafts use getStorageKey(). */
+export const TABLE_PREFS_KEY = 'dynamic_table_prefs_v8';
 
 export interface TablePrefs {
   columns?: ColumnConfig[];
@@ -13,6 +14,8 @@ export interface TablePrefs {
   recentFormatColors?: string[];
   /** Footer totals that differ from the page schema (`null` = removed). Part of the saved layout. */
   columnAggregations?: Record<string, AggregationType | null>;
+  /** Rows-per-page footer control — part of personal/org layout (Save / Discard). */
+  pageSize?: number;
   /**
    * Browser draft only: signature of the SAVED layout this draft was made from. If the saved layout
    * has changed since (e.g. saved from another device), the draft is stale and ignored.
@@ -21,12 +24,18 @@ export interface TablePrefs {
 }
 
 export function getStorageKey(tableId?: string): string {
-  return tableId ? `dynamic_table_prefs_${tableId}_v7` : TABLE_PREFS_KEY;
+  // Layout drafts are always per-table — never fall back to a global key (that leaked
+  // Vendor ↔ Consignee density / page size when tableId was briefly missing).
+  if (!tableId) return '';
+  // v8: stop restoring sticky drafts written while the table was actually clean.
+  return `dynamic_table_prefs_${tableId}_v8`;
 }
 
 export function loadTablePrefs(tableId?: string): TablePrefs | null {
   try {
-    const saved = localStorage.getItem(getStorageKey(tableId));
+    const key = getStorageKey(tableId);
+    if (!key) return null;
+    const saved = localStorage.getItem(key);
     if (!saved) return null;
     return JSON.parse(saved) as TablePrefs;
   } catch {
@@ -36,9 +45,22 @@ export function loadTablePrefs(tableId?: string): TablePrefs | null {
 
 export function saveTablePrefs(prefs: TablePrefs, tableId?: string): void {
   try {
-    localStorage.setItem(getStorageKey(tableId), JSON.stringify(prefs));
+    const key = getStorageKey(tableId);
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify(prefs));
   } catch {
     // Ignore quota / private-mode failures
+  }
+}
+
+/** Drop the browser layout draft for this table (clean / Discard / after Save). */
+export function clearTablePrefs(tableId?: string): void {
+  try {
+    const key = getStorageKey(tableId);
+    if (!key) return;
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore private-mode failures
   }
 }
 
@@ -131,6 +153,9 @@ export function mergeColumnVisibility(
   schemaKeys.forEach((key) => {
     if (saved && Object.prototype.hasOwnProperty.call(saved, key)) {
       next[key] = Boolean(saved[key]);
+    } else if (isAuditColumnKey(key)) {
+      // Created by / Modify by / Created at / Updated at: off until turned on in column visibility.
+      next[key] = false;
     } else {
       next[key] = schemaDefaults[key] !== false;
     }
@@ -153,5 +178,30 @@ export function pickLayoutSlice(prefs: Partial<TablePrefs> | null | undefined): 
     slice.columnAggregations = prefs.columnAggregations;
   }
   if (Array.isArray(prefs.conditionalFormats)) slice.conditionalFormats = prefs.conditionalFormats;
+  const pageSize = Number(prefs.pageSize);
+  if (Number.isFinite(pageSize) && pageSize > 0) slice.pageSize = Math.round(pageSize);
   return slice;
+}
+
+/** Aggregation footer expand/collapse — UI chrome only (not part of layout Save/Discard). Default: hidden. */
+export function getAggFooterExpandedKey(tableId?: string): string {
+  return tableId ? `dt_agg_footer_expanded_${tableId}` : 'dt_agg_footer_expanded';
+}
+
+export function readAggFooterExpanded(tableId?: string): boolean {
+  try {
+    const raw = localStorage.getItem(getAggFooterExpandedKey(tableId));
+    if (raw === null) return false;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeAggFooterExpanded(expanded: boolean, tableId?: string): void {
+  try {
+    localStorage.setItem(getAggFooterExpandedKey(tableId), expanded ? '1' : '0');
+  } catch {
+    // Ignore quota / private-mode failures
+  }
 }

@@ -5,7 +5,7 @@ import {
   EXAM_DAY_META_KEY,
   EXAM_DAY_VIEW,
 } from '@exam-view/shared';
-import { getEm } from '../../../database/connection.js';
+import { getDb, getEm } from '../../../database/connection.js';
 import { Exam, ExamTable, ExamRow, User } from '../../../database/entities/index.js';
 import { encodeCellValue, decodeCellValue } from '../exams/exam.repository.js';
 import {
@@ -13,7 +13,13 @@ import {
   combineMongoMatch,
   hasActiveQuery,
   rowMatchesQuery,
+  safeSearchKeysFromFields,
 } from './rowFilterMatch.js';
+
+const SAFE_VALUE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+/** Must match client FILTER_BLANK_VALUE / rowFilterMatch. */
+const FILTER_BLANK_VALUE = '__dt_blank__';
+const MAX_FACET_KEYS = 24;
 
 export const SYSTEM_COLUMNS = ['id', 'sys_created_by', 'sys_updated_by', 'sys_created_at', 'sys_updated_at'];
 
@@ -34,6 +40,29 @@ export const rowViewMatch = (view = DEFAULT_EXAM_VIEW) => {
 
 /** Calling no longer persists into exam_rows. */
 export const persistRowView = (_view = DEFAULT_EXAM_VIEW) => null;
+
+/** Rows without a `sort_order` (legacy) sort after every numbered row. */
+const CENTER_ORDER_LAST = Number.MAX_SAFE_INTEGER;
+
+/** Next free Center-list position for an exam (after the highest numbered row). */
+const nextSortOrder = async (em, examId) => {
+  const top = await em.findOne(
+    ExamRow,
+    { exam_id: examId, sort_order: { $ne: null } },
+    { orderBy: { sort_order: 'DESC' } },
+  );
+  return Number.isFinite(top?.sort_order) ? top.sort_order + 1 : 0;
+};
+
+/** Center-list order: numbered rows ascending, then legacy rows newest first. */
+const compareCenterRows = (a, b) => {
+  const ao = Number.isFinite(a?.sort_order) ? a.sort_order : CENTER_ORDER_LAST;
+  const bo = Number.isFinite(b?.sort_order) ? b.sort_order : CENTER_ORDER_LAST;
+  if (ao !== bo) return ao < bo ? -1 : 1;
+  const at = new Date(a?.sys_created_at).getTime() || 0;
+  const bt = new Date(b?.sys_created_at).getTime() || 0;
+  return bt - at;
+};
 
 export const isSafeColumnName = (name) => /^[a-z][a-z0-9_]{0,39}$/.test(String(name || ''));
 export const isReservedKey = (key) => key === 'id' || String(key).startsWith('sys_');
@@ -67,6 +96,8 @@ export const effectiveType = (def) => {
   if (def?.optionsSource === 'userTags') {
     return def.dataType === 'multiselect' || def.dataType === 'tags' ? 'multiselect' : 'text';
   }
+  // Smart pick stores a source-row id like a single-select dropdown.
+  if (def?.dataType === 'smartPick') return 'dropdown';
   return (def?.dataType === 'dropdown' || def?.dataType === 'status') && def?.allowMultiple
     ? 'multiselect'
     : def?.dataType || 'text';
@@ -117,15 +148,12 @@ export const createTable = async (examId, userId) => {
 
 export const dropTable = async (tableId) => {
   const em = getEm();
-  const table = await em.findOne(ExamTable, { id: String(tableId) });
-  if (!table) {
-    // try by ObjectId string via serialized id already covered; also try _id
-    const byPk = await em.findOne(ExamTable, { _id: tableId });
-    if (!byPk) return;
-    await em.nativeDelete(ExamRow, { exam_id: byPk.exam_id });
-    await em.remove(byPk).flush();
-    return;
-  }
+  const tid = String(tableId);
+  // Single lookup: serialized id or raw ObjectId string.
+  const table =
+    (await em.findOne(ExamTable, { id: tid })) ||
+    (await em.findOne(ExamTable, { _id: tableId }));
+  if (!table) return;
   await em.nativeDelete(ExamRow, { exam_id: table.exam_id });
   await em.remove(table).flush();
 };
@@ -141,20 +169,13 @@ export const dropTableForExam = async (examId) => {
   }
 };
 
-export const listFields = async (tableId, view = DEFAULT_EXAM_VIEW) => {
-  const em = getEm();
-  const table = await em.findOne(ExamTable, { id: String(tableId) });
-  if (!table) return [];
-  const configs = readViewConfigs(table);
-  return normalizeFieldList(configs[view]?.fields);
-};
+/** Field defs for one view from an already-loaded table snapshot (no DB). */
+export const fieldsForViewFromTableSnapshot = (table, view = DEFAULT_EXAM_VIEW) =>
+  normalizeFieldList(table?.viewConfigs?.[view]?.fields);
 
-/** Union of field defs across every tab (first occurrence wins for type decode). */
-export const listAllFields = async (tableId) => {
-  const em = getEm();
-  const table = await em.findOne(ExamTable, { id: String(tableId) });
-  if (!table) return [];
-  const configs = readViewConfigs(table);
+/** Union of field defs across every tab from a table snapshot (no DB). */
+export const allFieldsFromTableSnapshot = (table) => {
+  const configs = table?.viewConfigs || {};
   const byKey = new Map();
   Object.values(configs).forEach((cfg) => {
     normalizeFieldList(cfg?.fields).forEach((f) => {
@@ -162,6 +183,21 @@ export const listAllFields = async (tableId) => {
     });
   });
   return [...byKey.values()];
+};
+
+export const listFields = async (tableId, view = DEFAULT_EXAM_VIEW) => {
+  const em = getEm();
+  const table = await em.findOne(ExamTable, { id: String(tableId) });
+  if (!table) return [];
+  return fieldsForViewFromTableSnapshot({ viewConfigs: readViewConfigs(table) }, view);
+};
+
+/** Union of field defs across every tab (first occurrence wins for type decode). */
+export const listAllFields = async (tableId) => {
+  const em = getEm();
+  const table = await em.findOne(ExamTable, { id: String(tableId) });
+  if (!table) return [];
+  return allFieldsFromTableSnapshot({ viewConfigs: readViewConfigs(table) });
 };
 
 /** Field keys used by any tab other than `view`. */
@@ -217,24 +253,17 @@ export const stripUnusedKeysFromRows = async (examId, keys) => {
   const drop = (keys || []).map(String).filter(Boolean);
   if (!drop.length) return 0;
   const em = getEm();
-  const rows = await em.find(ExamRow, { exam_id: String(examId) });
-  let touched = 0;
-  rows.forEach((row) => {
-    const values = { ...(row.values || {}) };
-    let changed = false;
-    drop.forEach((key) => {
-      if (Object.prototype.hasOwnProperty.call(values, key)) {
-        delete values[key];
-        changed = true;
-      }
-    });
-    if (changed) {
-      em.assign(row, { values, sys_updated_at: new Date() });
-      touched += 1;
-    }
+  const unset = {};
+  drop.forEach((key) => {
+    unset[`values.${key}`] = '';
   });
-  if (touched) await em.flush();
-  return touched;
+  // Only rows that actually store one of the dropped keys (same as the old in-memory path).
+  const hasKey = drop.map((key) => ({ [`values.${key}`]: { $exists: true } }));
+  return em.nativeUpdate(
+    ExamRow,
+    { exam_id: String(examId), $or: hasKey },
+    { $unset: unset, $set: { sys_updated_at: new Date() } },
+  );
 };
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -243,41 +272,102 @@ const MAX_PAGE_SIZE = 500;
 const userLabel = (first, last, email) =>
   [first, last].filter(Boolean).join(' ').trim() || email || '';
 
+const USER_LABEL_FIELDS = ['_id', 'first_name', 'last_name', 'email'];
+
 const loadUsers = async (em, ids) => {
   const unique = [...new Set(ids.filter(Boolean).map(String))];
   if (!unique.length) return new Map();
-  const users = await em.find(User, { _id: { $in: unique } });
+  const users = await em.find(User, { _id: { $in: unique } }, { fields: USER_LABEL_FIELDS });
   return new Map(users.map((u) => [String(u._id), u]));
 };
 
-const decodeRowValues = (raw, fields) => {
-  const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
+const EMPTY_USER_MAP = new Map();
+
+const buildFieldIndex = (fields) => {
+  const list = Array.isArray(fields) ? fields : [];
+  const fieldByKey = new Map(list.map((f) => [f.key, f]));
+  return { fieldByKey, fieldKeys: list.map((f) => f.key) };
+};
+
+/**
+ * @param {Set<string>|null} keepKeys When set, only those keys (+ optional extras) are returned.
+ * @param {{ includeDateShiftKeys?: boolean, includeExamDayMeta?: boolean }} [slimExtras]
+ */
+const decodeRowValuesWithIndex = (raw, fieldIndex, keepKeys = null, slimExtras = null) => {
   const values = {};
-  // Decode every known field; also keep any extra stored keys so other tabs' data stays available.
-  const keys = new Set([...(fields || []).map((f) => f.key), ...Object.keys(raw.values || {})]);
+  const stored = raw.values || {};
+  const keep = keepKeys instanceof Set && keepKeys.size ? keepKeys : null;
+  const extras = slimExtras && typeof slimExtras === 'object' ? slimExtras : {};
+  const keys = keep
+    ? new Set([
+        ...keep,
+        ...Object.keys(stored).filter((k) => {
+          const key = String(k);
+          if (extras.includeDateShiftKeys && key.startsWith('ds_')) return true;
+          if (extras.includeExamDayMeta && key === EXAM_DAY_META_KEY) return true;
+          return false;
+        }),
+      ])
+    : // Decode every known field; also keep any extra stored keys so other tabs' data stays available.
+      new Set([...fieldIndex.fieldKeys, ...Object.keys(stored)]);
   keys.forEach((key) => {
-    const field = fieldByKey.get(key);
-    if (field) values[key] = decodeCellValue(raw.values?.[key], effectiveType(field));
-    else if (Object.prototype.hasOwnProperty.call(raw.values || {}, key)) values[key] = raw.values[key];
+    if (!Object.prototype.hasOwnProperty.call(stored, key) && !fieldIndex.fieldByKey.has(key)) {
+      return;
+    }
+    const field = fieldIndex.fieldByKey.get(key);
+    if (field) values[key] = decodeCellValue(stored[key], effectiveType(field));
+    else if (Object.prototype.hasOwnProperty.call(stored, key)) values[key] = stored[key];
   });
   return values;
 };
 
-const mapRow = (raw, fields, userMap) => {
+const decodeRowValues = (raw, fields, keepKeys = null, slimExtras = null) =>
+  decodeRowValuesWithIndex(raw, buildFieldIndex(fields), keepKeys, slimExtras);
+
+const mapRow = (raw, fields, userMap, fieldIndex = null, keepKeys = null, slimExtras = null) => {
   const created = userMap.get(String(raw.sys_created_by || ''));
   const updated = userMap.get(String(raw.sys_updated_by || ''));
   const createdLabel = created
     ? userLabel(created.first_name, created.last_name, created.email)
     : '';
+  const index = fieldIndex || buildFieldIndex(fields);
   return {
     id: String(raw.id ?? raw._id),
-    values: decodeRowValues(raw, fields),
+    values: decodeRowValuesWithIndex(raw, index, keepKeys, slimExtras),
     createdAt: raw.sys_created_at,
     updatedAt: raw.sys_updated_at,
     createdByLabel: createdLabel,
     updatedByLabel: updated
       ? userLabel(updated.first_name, updated.last_name, updated.email) || createdLabel
       : createdLabel,
+  };
+};
+
+const mapRows = (rawList, fields, userMap = EMPTY_USER_MAP, keepKeys = null, slimExtras = null) => {
+  const fieldIndex = buildFieldIndex(fields);
+  return (rawList || []).map((r) => mapRow(r, fields, userMap, fieldIndex, keepKeys, slimExtras));
+};
+
+/** One Mongo round-trip: total count + page slice. */
+const countAndPageRows = async (em, match, page, limit) => {
+  const offset = (page - 1) * limit;
+  const [facet] = await em.aggregate(ExamRow, [
+    { $match: match },
+    {
+      $facet: {
+        meta: [{ $count: 'total' }],
+        rows: [
+          { $addFields: { _center_order: { $ifNull: ['$sort_order', CENTER_ORDER_LAST] } } },
+          { $sort: { _center_order: 1, sys_created_at: -1 } },
+          { $skip: offset },
+          { $limit: limit },
+        ],
+      },
+    },
+  ]);
+  return {
+    total: Number(facet?.meta?.[0]?.total) || 0,
+    raw: Array.isArray(facet?.rows) ? facet.rows : [],
   };
 };
 
@@ -292,7 +382,7 @@ export const listRowValues = async (tableId, fields, options = {}) => {
   const rows = await em.find(
     ExamRow,
     { exam_id: examId, ...rowViewMatch(view) },
-    { orderBy: { sys_created_at: 'DESC' } },
+    { fields: ['id', 'values'], orderBy: { sys_created_at: 'DESC' } },
   );
   return rows.map((r) => ({
     id: String(r.id ?? r._id),
@@ -318,7 +408,8 @@ const normalizeLimit = (limit) =>
  */
 export const listRows = async (tableId, fields, options = {}) => {
   const em = getEm();
-  const examId = await resolveExamId(tableId);
+  // Prefer caller-supplied examId (service already loaded the table) — skip extra ExamTable round-trip.
+  const examId = options.examId != null ? String(options.examId) : await resolveExamId(tableId);
   if (!examId) {
     return { rows: [], total: 0, page: 1, limit: DEFAULT_PAGE_SIZE, totalPages: 0 };
   }
@@ -326,7 +417,11 @@ export const listRows = async (tableId, fields, options = {}) => {
   const view = options.view || DEFAULT_EXAM_VIEW;
   const viewFilter = rowViewMatch(view);
   const search = typeof options.search === 'string' ? options.search : '';
-  const searchKeys = Array.isArray(options.searchKeys) ? options.searchKeys.map(String) : undefined;
+  let searchKeys = Array.isArray(options.searchKeys) ? options.searchKeys.map(String) : undefined;
+  // Auto-derive searchable keys from field defs so free-text search stays Mongo-side.
+  if (search.trim() && (!searchKeys || !searchKeys.length)) {
+    searchKeys = safeSearchKeysFromFields(fields);
+  }
   const filters =
     options.filters && typeof options.filters === 'object' && !Array.isArray(options.filters)
       ? options.filters
@@ -334,6 +429,16 @@ export const listRows = async (tableId, fields, options = {}) => {
   const query = { search, searchKeys, filters };
   const wantsQuery = hasActiveQuery(query);
   const fetchAll = Boolean(options.all);
+  const keepKeys =
+    options.valueKeepKeys instanceof Set && options.valueKeepKeys.size
+      ? options.valueKeepKeys
+      : Array.isArray(options.valueKeepKeys) && options.valueKeepKeys.length
+        ? new Set(options.valueKeepKeys.map(String).filter(Boolean))
+        : null;
+  const slimExtras =
+    options.valueSlimExtras && typeof options.valueSlimExtras === 'object'
+      ? options.valueSlimExtras
+      : null;
   const match = { exam_id: examId, ...viewFilter };
   // Op/Guard Calling: soft-hidden slots/shifts stay out of the default grid (Mongo-side).
   if (options.excludeCallingHidden) {
@@ -348,6 +453,18 @@ export const listRows = async (tableId, fields, options = {}) => {
       },
     ];
   }
+  // Exam Day date filter: only centers with Max Day N activity on that date.
+  if (options.extraMongoMatch && typeof options.extraMongoMatch === 'object') {
+    match.$and = [
+      ...(Array.isArray(match.$and) ? match.$and : []),
+      options.extraMongoMatch,
+    ];
+  }
+
+  const pageOpts = () => ({
+    page: normalizePage(options.page),
+    limit: normalizeLimit(options.limit),
+  });
 
   // Prefer Mongo-side filter + page (header filters / search) — avoid hydrating the full exam.
   if (wantsQuery) {
@@ -355,28 +472,24 @@ export const listRows = async (tableId, fields, options = {}) => {
     if (mongoExtra != null) {
       const fullMatch = combineMongoMatch(match, mongoExtra);
       if (fetchAll) {
-        const raw = await em.find(ExamRow, fullMatch, { orderBy: { sys_created_at: 'DESC' } });
+        const raw = (await em.find(ExamRow, fullMatch, { orderBy: { sys_created_at: 'DESC' } })).sort(
+          compareCenterRows,
+        );
         const userMap = await loadUsers(
           em,
           raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
         );
-        const rows = raw.map((r) => mapRow(r, fields, userMap));
+        const rows = mapRows(raw, fields, userMap, keepKeys, slimExtras);
         return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
       }
-      const total = await em.count(ExamRow, fullMatch);
-      const page = normalizePage(options.page);
-      const limit = normalizeLimit(options.limit);
-      const raw = await em.find(ExamRow, fullMatch, {
-        orderBy: { sys_created_at: 'DESC' },
-        limit,
-        offset: (page - 1) * limit,
-      });
+      const { page, limit } = pageOpts();
+      const { total, raw } = await countAndPageRows(em, fullMatch, page, limit);
       const userMap = await loadUsers(
         em,
         raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
       );
       return {
-        rows: raw.map((r) => mapRow(r, fields, userMap)),
+        rows: mapRows(raw, fields, userMap, keepKeys, slimExtras),
         total,
         page,
         limit,
@@ -385,65 +498,133 @@ export const listRows = async (tableId, fields, options = {}) => {
     }
   }
 
-  // Fallback / Unique import `all`: scan in memory; only join users for returned rows.
-  if (wantsQuery || fetchAll) {
-    const raw = await em.find(ExamRow, match, { orderBy: { sys_created_at: 'DESC' } });
+  // Unique import `all` only — never hydrate the whole exam for a paginated list.
+  if (fetchAll) {
+    const fieldIndex = buildFieldIndex(fields);
+    const raw = (await em.find(ExamRow, match, { orderBy: { sys_created_at: 'DESC' } })).sort(
+      compareCenterRows,
+    );
     const matched = wantsQuery
       ? raw.filter((r) => {
-          const values = decodeRowValues(r, fields);
+          const values = decodeRowValuesWithIndex(r, fieldIndex);
           if (options.excludeCallingHidden && values?.[CALLING_HIDDEN_KEY] === true) return false;
           return rowMatchesQuery(values || {}, query);
         })
       : raw;
-    const total = matched.length;
-    if (fetchAll) {
-      const userMap = await loadUsers(
-        em,
-        matched.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
-      );
-      const rows = matched.map((r) => mapRow(r, fields, userMap));
-      return { rows, total, page: 1, limit: total, totalPages: 1 };
-    }
-    const page = normalizePage(options.page);
-    const limit = normalizeLimit(options.limit);
-    const offset = (page - 1) * limit;
-    const pageRaw = matched.slice(offset, offset + limit);
     const userMap = await loadUsers(
       em,
-      pageRaw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
+      matched.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
     );
-    return {
-      rows: pageRaw.map((r) => mapRow(r, fields, userMap)),
-      total,
-      page,
-      limit,
-      totalPages: Math.max(1, Math.ceil(total / limit) || 1),
-    };
+    const rows = matched.map((r) =>
+      mapRow(r, fields, userMap, fieldIndex, keepKeys, slimExtras),
+    );
+    return { rows, total: rows.length, page: 1, limit: rows.length, totalPages: 1 };
   }
 
-  const total = await em.count(ExamRow, match);
-  const page = normalizePage(options.page);
-  const limit = normalizeLimit(options.limit);
-  const rows = await em.find(
-    ExamRow,
-    match,
-    {
-      orderBy: { sys_created_at: 'DESC' },
-      limit,
-      offset: (page - 1) * limit,
-    },
-  );
+  const { page, limit } = pageOpts();
+  const { total, raw } = await countAndPageRows(em, match, page, limit);
   const userMap = await loadUsers(
     em,
-    rows.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
+    raw.flatMap((r) => [r.sys_created_by, r.sys_updated_by]),
   );
   return {
-    rows: rows.map((r) => mapRow(r, fields, userMap)),
+    rows: mapRows(raw, fields, userMap, keepKeys, slimExtras),
     total,
     page,
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit) || 1),
   };
+};
+
+/**
+ * Distinct value counts for set-filter columns (Mongo aggregation).
+ * For each key, other filters + search still apply, but that key’s own filter is excluded
+ * so the dropdown can show full DB counts for every option (Excel-style facets).
+ *
+ * @returns {Promise<{ facets: Record<string, Record<string, number>> }>}
+ */
+export const listRowFacets = async (tableId, keys, options = {}) => {
+  const em = getEm();
+  const examId =
+    options.examId != null ? String(options.examId) : await resolveExamId(tableId);
+  if (!examId) return { facets: {} };
+
+  const view = options.view || DEFAULT_EXAM_VIEW;
+  const baseMatch = { exam_id: examId, ...rowViewMatch(view) };
+  const search = typeof options.search === 'string' ? options.search : '';
+  const searchKeys = Array.isArray(options.searchKeys)
+    ? options.searchKeys.map(String)
+    : undefined;
+  const filters =
+    options.filters && typeof options.filters === 'object' && !Array.isArray(options.filters)
+      ? options.filters
+      : {};
+
+  const safeKeys = [
+    ...new Set(
+      (Array.isArray(keys) ? keys : [])
+        .map((k) => String(k || '').trim())
+        .filter((k) => SAFE_VALUE_KEY.test(k)),
+    ),
+  ].slice(0, MAX_FACET_KEYS);
+
+  if (!safeKeys.length) return { facets: {} };
+
+  const entries = await Promise.all(
+    safeKeys.map(async (key) => {
+      const filtersWithout = { ...filters };
+      delete filtersWithout[key];
+      const mongoExtra = buildValuesMongoMatch({
+        search,
+        searchKeys,
+        filters: filtersWithout,
+      });
+      // Free-text search with no safe keys → cannot facet safely.
+      if (mongoExtra == null) return [key, {}];
+
+      const fullMatch = combineMongoMatch(baseMatch, mongoExtra);
+      const path = `values.${key}`;
+      const docs = await em.aggregate(ExamRow, [
+        { $match: fullMatch },
+        {
+          $project: {
+            _vals: {
+              $cond: [
+                { $isArray: `$${path}` },
+                `$${path}`,
+                [{ $ifNull: [`$${path}`, null] }],
+              ],
+            },
+          },
+        },
+        { $unwind: { path: '$_vals', preserveNullAndEmptyArrays: true } },
+        {
+          $group: {
+            _id: {
+              $switch: {
+                branches: [
+                  { case: { $eq: ['$_vals', null] }, then: FILTER_BLANK_VALUE },
+                  { case: { $eq: ['$_vals', ''] }, then: FILTER_BLANK_VALUE },
+                ],
+                default: { $toString: '$_vals' },
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+      ]);
+
+      const counts = {};
+      (docs || []).forEach((d) => {
+        const id =
+          d?._id == null || d._id === '' ? FILTER_BLANK_VALUE : String(d._id);
+        counts[id] = Number(d.count) || 0;
+      });
+      return [key, counts];
+    }),
+  );
+
+  return { facets: Object.fromEntries(entries) };
 };
 
 /** Lightweight center_code scan for uniqueness (no full row decode). */
@@ -460,6 +641,28 @@ export const listCenterCodes = async (tableId, fieldKey = 'center_code', options
   return (docs || []).map((d) => ({
     id: String(d.id ?? d._id),
     code: d.code,
+  }));
+};
+
+/**
+ * Import Update/Upsert match index: id + one values.<key> only (no full row hydrate).
+ * @returns {Promise<Array<{ id: string, value: unknown }>>}
+ */
+export const listMatchKeyIndex = async (tableId, fieldKey, options = {}) => {
+  const key = String(fieldKey || '').trim();
+  if (!SAFE_VALUE_KEY.test(key)) return [];
+  const em = getEm();
+  const examId =
+    options.examId != null ? String(options.examId) : await resolveExamId(tableId);
+  if (!examId) return [];
+  const view = options.view || DEFAULT_EXAM_VIEW;
+  const docs = await em.aggregate(ExamRow, [
+    { $match: { exam_id: examId, ...rowViewMatch(view) } },
+    { $project: { id: 1, value: `$values.${key}` } },
+  ]);
+  return (docs || []).map((d) => ({
+    id: String(d.id ?? d._id),
+    value: d.value,
   }));
 };
 
@@ -508,6 +711,28 @@ export const findRowsByIds = async (tableId, fields, rowIds) => {
   return rows.map((r) => mapRow(r, fields, userMap));
 };
 
+/**
+ * Lean id → values map for Calling live overlay (no user joins / field decode).
+ * Returns every stored key so BCL / BOL / combined parts are available.
+ */
+export const listRowValuesByIds = async (tableId, rowIds) => {
+  const em = getEm();
+  const examId = await resolveExamId(tableId);
+  const map = new Map();
+  if (!examId) return map;
+  const ids = [...new Set((rowIds || []).map(String).filter(Boolean))];
+  if (!ids.length) return map;
+  const rows = await em.find(ExamRow, { exam_id: examId, id: { $in: ids } }, {
+    fields: ['id', 'values'],
+  });
+  rows.forEach((r) => {
+    const id = String(r.id ?? r._id);
+    const values = r.values && typeof r.values === 'object' ? r.values : {};
+    map.set(id, values);
+  });
+  return map;
+};
+
 const mergeSystemValues = (encoded, values) => {
   if (!values || typeof values !== 'object') return encoded;
   if (Object.prototype.hasOwnProperty.call(values, EXAM_DAY_META_KEY)) {
@@ -534,6 +759,7 @@ export const insertRow = async (tableId, fields, values, userId, options = {}) =
   const entity = em.create(ExamRow, {
     exam_id: examId,
     row_view: persistRowView(options.view),
+    sort_order: await nextSortOrder(em, examId),
     values: encoded,
     sys_created_by: userId || null,
     sys_updated_by: userId || null,
@@ -548,7 +774,10 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
   const examId = await resolveExamId(tableId);
   if (!examId) throw new Error('Exam table not found');
   const rowView = persistRowView(options.view);
-  const entities = valuesList.map((values) => {
+  // File order: row i of this batch gets the next free position + i. Chunked imports call this
+  // once per chunk, and each chunk flushes before the next reads the highest position.
+  const firstOrder = await nextSortOrder(em, examId);
+  const entities = valuesList.map((values, i) => {
     const encoded = {};
     fields.forEach((f) => {
       if (!(f.key in values)) return;
@@ -558,6 +787,7 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
     return em.create(ExamRow, {
       exam_id: examId,
       row_view: rowView,
+      sort_order: firstOrder + i,
       values: encoded,
       sys_created_by: userId || null,
       sys_updated_by: userId || null,
@@ -568,24 +798,20 @@ export const insertRows = async (tableId, fields, valuesList, userId, options = 
   return entities.length;
 };
 
+/**
+ * Save one or more cells on a row. Writes only the changed `values.<key>` paths with an
+ * atomic `$set`, so two cell saves on the same row (Tab through cells) cannot overwrite
+ * each other — a whole-`values` read-modify-write would lose the earlier cell.
+ */
 export const updateRow = async (tableId, fields, rowId, values, userId) => {
   const em = getEm();
   const examId = await resolveExamId(tableId);
   if (!examId) return false;
-  const row = await em.findOne(ExamRow, { id: String(rowId), exam_id: examId });
-  if (!row) return false;
-  const next = { ...(row.values || {}) };
-  fields.forEach((f) => {
-    if (!(f.key in values)) return;
-    next[f.key] = encodeCellValue(values[f.key], effectiveType(f));
-  });
-  mergeSystemValues(next, values);
-  em.assign(row, {
-    values: next,
-    sys_updated_by: userId || null,
-    sys_updated_at: new Date(),
-  });
-  await em.flush();
+  const where = { id: String(rowId), exam_id: examId };
+  // count() does not hydrate the entity, so no stale values are kept in the identity map.
+  if (!(await em.count(ExamRow, where))) return false;
+  const $set = valuesPatchToSet(fields, values, userId, new Date());
+  await em.nativeUpdate(ExamRow, where, { $set });
   return true;
 };
 
@@ -633,49 +859,64 @@ export const countRowsForView = async (tableId, view) => {
   return em.count(ExamRow, { exam_id: examId, ...rowViewMatch(view) });
 };
 
+/** Build a Mongo `$set` for dotted `values.*` keys from a patch bag (no hydrate). */
+const valuesPatchToSet = (fields, values, userId, now) => {
+  const bag = values && typeof values === 'object' ? values : {};
+  const $set = {
+    sys_updated_by: userId || null,
+    sys_updated_at: now,
+  };
+  (fields || []).forEach((f) => {
+    if (!(f.key in bag)) return;
+    $set[`values.${f.key}`] = encodeCellValue(bag[f.key], effectiveType(f));
+  });
+  if (Object.prototype.hasOwnProperty.call(bag, EXAM_DAY_META_KEY)) {
+    $set[`values.${EXAM_DAY_META_KEY}`] = bag[EXAM_DAY_META_KEY];
+  }
+  CALLING_SYSTEM_KEYS.forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(bag, key)) {
+      $set[`values.${key}`] = bag[key];
+    }
+  });
+  Object.keys(bag).forEach((key) => {
+    if ($set[`values.${key}`] !== undefined) return;
+    if ((fields || []).some((f) => f.key === key)) return;
+    if (!SAFE_VALUE_KEY.test(key) && key !== EXAM_DAY_META_KEY) return;
+    $set[`values.${key}`] = bag[key];
+  });
+  return $set;
+};
+
 /**
- * Apply different value bags to many rows in one (or few) flushes.
+ * Apply different value bags to many rows via bulkWrite `$set` (no full-document hydrate).
  * `patches`: [{ id, values }]
  */
 export const updateRowsIndividual = async (tableId, fields, patches, userId, { chunkSize = 500 } = {}) => {
-  const em = getEm();
   const examId = await resolveExamId(tableId);
   if (!examId) return 0;
   const list = Array.isArray(patches) ? patches.filter((p) => p?.id) : [];
   if (!list.length) return 0;
   const size = Math.max(50, Math.min(2000, Number(chunkSize) || 500));
-  let touched = 0;
   const now = new Date();
+  const col = getDb().collection('exam_rows');
+  let touched = 0;
   for (let i = 0; i < list.length; i += size) {
     const slice = list.slice(i, i + size);
-    const ids = slice.map((p) => String(p.id));
-    const rows = await em.find(ExamRow, { exam_id: examId, id: { $in: ids } });
-    const byId = new Map(rows.map((r) => [String(r.id ?? r._id), r]));
-    slice.forEach((patch) => {
-      const row = byId.get(String(patch.id));
-      if (!row) return;
-      const next = { ...(row.values || {}) };
-      const values = patch.values && typeof patch.values === 'object' ? patch.values : {};
-      fields.forEach((f) => {
-        if (!(f.key in values)) return;
-        next[f.key] = encodeCellValue(values[f.key], effectiveType(f));
-      });
-      mergeSystemValues(next, values);
-      // Also copy any extra keys present on the patch (label target, etc.).
-      Object.keys(values).forEach((key) => {
-        if (Object.prototype.hasOwnProperty.call(next, key)) return;
-        if (fields.some((f) => f.key === key)) return;
-        next[key] = values[key];
-      });
-      em.assign(row, {
-        values: next,
-        sys_updated_by: userId || null,
-        sys_updated_at: now,
-      });
-      touched += 1;
-    });
-    await em.flush();
-    em.clear();
+    const ops = slice
+      .map((patch) => {
+        const $set = valuesPatchToSet(fields, patch.values, userId, now);
+        if (Object.keys($set).length <= 2) return null; // only audit fields
+        return {
+          updateOne: {
+            filter: { exam_id: examId, id: String(patch.id) },
+            update: { $set },
+          },
+        };
+      })
+      .filter(Boolean);
+    if (!ops.length) continue;
+    const res = await col.bulkWrite(ops, { ordered: false });
+    touched += Number(res?.matchedCount || res?.modifiedCount || ops.length) || ops.length;
   }
   return touched;
 };
@@ -706,36 +947,42 @@ export const insertRowsChunked = async (
 };
 
 /**
- * Apply the same values patch to many rows (Mass Edit).
- * `rowIds: null` → every row for this exam; otherwise only those ids.
+ * Apply the same values patch to many rows (Mass Edit) via native `$set`.
+ * `rowIds: null` → every shared row for this exam; otherwise only those ids.
  */
 export const updateRowsBulk = async (tableId, fields, values, userId, rowIds = null) => {
   const em = getEm();
   const examId = await resolveExamId(tableId);
   if (!examId) return 0;
-  const where =
-    Array.isArray(rowIds) && rowIds.length
-      ? { exam_id: examId, id: { $in: rowIds.map(String) } }
-      : { exam_id: examId };
   if (Array.isArray(rowIds) && rowIds.length === 0) return 0;
-  const rows = await em.find(ExamRow, where);
-  if (!rows.length) return 0;
+
   const now = new Date();
-  rows.forEach((row) => {
-    const next = { ...(row.values || {}) };
-    fields.forEach((f) => {
-      if (!(f.key in values)) return;
-      next[f.key] = encodeCellValue(values[f.key], effectiveType(f));
-    });
-    mergeSystemValues(next, values);
-    em.assign(row, {
-      values: next,
-      sys_updated_by: userId || null,
-      sys_updated_at: now,
-    });
-  });
-  await em.flush();
-  return rows.length;
+  const $set = valuesPatchToSet(fields, values, userId, now);
+  if (Object.keys($set).length <= 2) return 0;
+
+  const affectedOf = (res) => {
+    if (typeof res === 'number') return res;
+    return Number(res?.affectedRows ?? res?.modifiedCount ?? res?.matchedCount ?? 0) || 0;
+  };
+
+  if (Array.isArray(rowIds) && rowIds.length) {
+    const chunkSize = 500;
+    let touched = 0;
+    const ids = rowIds.map(String);
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const slice = ids.slice(i, i + chunkSize);
+      touched += affectedOf(
+        await em.nativeUpdate(ExamRow, { exam_id: examId, id: { $in: slice } }, { $set }),
+      );
+    }
+    return touched || ids.length;
+  }
+
+  return (
+    affectedOf(
+      await em.nativeUpdate(ExamRow, { exam_id: examId, ...rowViewMatch() }, { $set }),
+    ) || 0
+  );
 };
 
 export const deleteRows = async (tableId, rowIds) => {

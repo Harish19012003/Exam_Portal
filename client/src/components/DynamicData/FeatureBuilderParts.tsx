@@ -21,6 +21,70 @@ export function SectionLabel({
   );
 }
 
+export type FeatureCategoryTab = {
+  id: string;
+  label: string;
+  icon?: ElementType;
+};
+
+/**
+ * Top switches for Feature Builder categories (General / Formatting / …).
+ * Full-width segmented control with soft brand fill on the active tab.
+ */
+export function FeatureCategoryTabs({
+  tabs,
+  activeId,
+  onChange,
+  isDarkMode,
+}: {
+  tabs: readonly FeatureCategoryTab[];
+  activeId: string;
+  onChange: (id: string) => void;
+  isDarkMode: boolean;
+}) {
+  if (!tabs.length) return null;
+  return (
+    <div
+      className={`flex w-full items-center gap-0.5 rounded-lg p-0.5 ${
+        isDarkMode ? 'bg-gray-800/50' : 'bg-gray-50'
+      }`}
+      role="tablist"
+      aria-label="Feature categories"
+    >
+      {tabs.map(tab => {
+        const active = tab.id === activeId;
+        const TabIcon = tab.icon;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(tab.id)}
+            className={`flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 truncate rounded-md px-2 text-[11.5px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#13C296]/35 ${
+              active
+                ? isDarkMode
+                  ? 'bg-[#13C296]/25 font-semibold text-[#5eead4]'
+                  : 'bg-[#13C296]/15 font-semibold text-[#0f9f7a]'
+                : isDarkMode
+                  ? 'font-medium text-gray-400 hover:bg-gray-700/40 hover:text-gray-200'
+                  : 'font-medium text-gray-500 hover:bg-white/60 hover:text-gray-800'
+            }`}
+          >
+            {TabIcon ? (
+              <TabIcon
+                className={`h-3.5 w-3.5 flex-shrink-0 ${active ? 'opacity-100' : 'opacity-70'}`}
+                aria-hidden
+              />
+            ) : null}
+            <span className="truncate">{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ScopeBadge({ scope, isDarkMode }: { scope: 'shared' | 'view'; isDarkMode: boolean }) {
   const shared = scope === 'shared';
   return (
@@ -143,6 +207,8 @@ export interface FeatureBuilderPanelProps {
   onClose: () => void;
   title?: string;
   subtitle?: ReactNode;
+  /** Compact category links under the title (no extra toolbar band). */
+  tabs?: ReactNode;
   /** Fixed strip between the header and the scrolling body (e.g. search). */
   toolbar?: ReactNode;
   /** Fixed strip under the body (e.g. Save). */
@@ -157,6 +223,7 @@ export function FeatureBuilderPanel({
   onClose,
   title = 'Feature Builder',
   subtitle = 'Grouped by what you want to do. Shared = every supporting view.',
+  tabs,
   toolbar,
   footer,
   children,
@@ -189,16 +256,16 @@ export function FeatureBuilderPanel({
           isAnimatingIn ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className={`flex items-center justify-between border-b px-5 py-4 ${borderClass}`}>
-          <div>
+        <div className={`flex items-center justify-between border-b px-5 py-3 ${borderClass}`}>
+          <div className="min-w-0">
             <h2 className="text-sm font-bold tracking-tight">{title}</h2>
-            <p className="text-[11px] text-gray-400">{subtitle}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-gray-400">{subtitle}</p>
           </div>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Close"
-            className={`rounded-lg p-1.5 transition-colors ${
+            className={`-mr-1 flex-shrink-0 rounded-lg p-1.5 transition-colors ${
               isDarkMode
                 ? 'text-gray-400 hover:bg-gray-800 hover:text-white'
                 : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
@@ -207,7 +274,8 @@ export function FeatureBuilderPanel({
             <X className="h-4 w-4" />
           </button>
         </div>
-        {toolbar ? <div className={`border-b px-5 py-3 ${borderClass}`}>{toolbar}</div> : null}
+        {tabs ? <div className={`border-b px-5 py-2 ${borderClass}`}>{tabs}</div> : null}
+        {toolbar ? <div className={`border-b px-5 py-2 ${borderClass}`}>{toolbar}</div> : null}
         <div className="flex-1 space-y-6 overflow-y-auto p-5 custom-scrollbar">{children}</div>
         {footer ? <div className={`flex-shrink-0 border-t px-5 py-4 ${borderClass}`}>{footer}</div> : null}
       </div>

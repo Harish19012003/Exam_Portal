@@ -1,0 +1,89 @@
+/* Template composer — dialog shell + HTML code editor colours (components/communications) */
+
+/* ── Dialog shell ───────────────────────────────────────────────────────────── */
+.ct-modal-overlay {
+  background: rgba(3, 7, 18, 0.55);
+  backdrop-filter: blur(3px);
+  animation: ct-fade-in 0.15s ease-out;
+}
+
+.ct-modal-panel {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-lg);
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+  animation: ct-pop-in 0.18s ease-out;
+}
+
+.ct-modal-section {
+  border-color: var(--border-color);
+}
+
+.ct-modal-close {
+  color: var(--text-secondary);
+}
+
+.ct-modal-close:hover {
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+
+@keyframes ct-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ct-pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-modal-overlay,
+  .ct-modal-panel { animation: none; }
+}
+
+/* Phones: edge-to-edge dialog, 44px touch targets for the dialog chrome. */
+@media (max-width: 768px) {
+  .ct-modal-overlay { padding: 0; align-items: stretch; }
+  .ct-modal-panel {
+    max-width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .ct-modal-close { width: 44px; height: 44px; top: 6px; right: 6px; }
+  .ct-modal-section button { min-height: 44px; }
+}
+
+/* ── HTML code editor — syntax colours ──────────────────────────────────────── */
+.html-code-backdrop { color: #abb2bf; }
+.hl-tag      { color: #e5c07b; }
+.hl-punct    { color: #abb2bf; }
+.hl-attr     { color: #e06c75; }
+.hl-eq       { color: #56b6c2; }
+.hl-value    { color: #98c379; }
+.hl-comment  { color: #6b7280; }
+.hl-entity   { color: #56b6c2; }
+.hl-variable { color: #c678dd; background: rgba(198, 120, 221, 0.15); border-radius: 3px; }
+.hl-sel      { color: #56b6c2; }
+.hl-prop     { color: #e06c75; }
+.hl-num      { color: #d19a66; }
+.hl-at       { color: #c678dd; }
+
+/* light theme (toggle in the code window header) */
+.html-code-light .html-code-backdrop { color: #383a42; }
+.html-code-light .hl-tag      { color: #e45649; }
+.html-code-light .hl-punct    { color: #383a42; }
+.html-code-light .hl-attr     { color: #986801; }
+.html-code-light .hl-eq       { color: #0184bc; }
+.html-code-light .hl-value    { color: #50a14f; }
+.html-code-light .hl-comment  { color: #a0a1a7; }
+.html-code-light .hl-entity   { color: #0184bc; }
+.html-code-light .hl-variable { color: #a626a4; background: rgba(166, 38, 164, 0.1); }
+.html-code-light .hl-sel      { color: #0184bc; }
+.html-code-light .hl-prop     { color: #e45649; }
+.html-code-light .hl-num      { color: #986801; }
+.html-code-light .hl-at       { color: #a626a4; }

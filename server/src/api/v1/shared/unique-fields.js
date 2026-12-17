@@ -2,7 +2,17 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 
 /** Field types where "no two records share this value" makes sense (choice and flag fields repeat by nature). */
-export const UNIQUE_FIELD_TYPES = new Set(['text', 'code', 'mono', 'email', 'phone', 'number', 'currency', 'link']);
+export const UNIQUE_FIELD_TYPES = new Set([
+  'text',
+  'code',
+  'mono',
+  'email',
+  'phone',
+  'number',
+  'currency',
+  'link',
+  'sequence',
+]);
 
 export const uniqueFields = (fields) => (fields || []).filter((f) => f.unique === true && UNIQUE_FIELD_TYPES.has(f.dataType));
 

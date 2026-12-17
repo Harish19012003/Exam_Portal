@@ -3,6 +3,8 @@ import * as examRepository from './exam.repository.js';
 import * as settingsService from '../settings/settings.service.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
+import { invalidateExamsListCache } from './exam-list.cache.js';
+import { invalidateExamDetailCache } from './exam-detail.cache.js';
 
 const loadConfiguredFields = async () => {
   try {
@@ -91,6 +93,9 @@ export const setLinks = async (examId, linkedExamIds = [], userId, { exams: prel
       )
     : [];
 
+  await invalidateExamsListCache();
+  await invalidateExamDetailCache(sourceId);
+  await Promise.all(linkedIds.map((id) => invalidateExamDetailCache(id)));
   return {
     examId: sourceId,
     linkedExamIds: linkedIds,
@@ -108,6 +113,9 @@ export const unlink = async (examId, linkedExamId) => {
   if (!ok) {
     throw new AppError('Link not found', 404, ERROR_CODES.NOT_FOUND);
   }
+  await invalidateExamsListCache();
+  await invalidateExamDetailCache(examId);
+  await invalidateExamDetailCache(linkedExamId);
   return { success: true, examId: String(examId), linkedExamId: String(linkedExamId) };
 };
 
@@ -119,5 +127,8 @@ export const linkMany = async (examIds = [], userId, { exams: preloaded } = {}) 
   }
   const exams = Array.isArray(preloaded) && preloaded.length ? preloaded : await getExamsByIds(ids);
   assertAllExist(ids, exams);
-  return examLinkRepository.linkMany(ids, { createdBy: userId || null });
+  const result = await examLinkRepository.linkMany(ids, { createdBy: userId || null });
+  await invalidateExamsListCache();
+  await Promise.all(ids.map((id) => invalidateExamDetailCache(id)));
+  return result;
 };

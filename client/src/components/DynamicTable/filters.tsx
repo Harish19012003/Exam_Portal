@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isFieldColumn } from './types';
 import type { FilterComponentProps } from './types';
 import { resolveStatusColors } from './utils';
+import { filterOptionLabel, isFilterBlankValue } from '../DynamicData/filterOptions';
 
 /** Show search in multi-checkbox filters once the list is this long (same idea as SearchableSelect). */
 const SET_FILTER_SEARCH_THRESHOLD = 8;
@@ -14,10 +15,6 @@ function inputCls(isDarkMode: boolean) {
     ${isDarkMode
       ? 'bg-gray-800 border-gray-700 text-gray-200 placeholder-gray-600'
       : 'bg-white border-gray-200 text-gray-800 placeholder-gray-400'}`;
-}
-
-function selectCls(isDarkMode: boolean) {
-  return inputCls(isDarkMode) + ' cursor-pointer';
 }
 
 function BtnApply({ onClick }: { onClick: () => void }) {
@@ -46,28 +43,22 @@ function BtnClear({ onClick }: { onClick: () => void }) {
 
 export function TextFilter({ currentFilter, onFilterChange, onClose, isDarkMode }: FilterComponentProps) {
   const cf = currentFilter as any;
-  const [op, setOp] = useState<'contains' | 'equals' | 'startsWith'>(cf?.op ?? 'contains');
   const [value, setValue] = useState<string>(cf?.value ?? '');
 
   const apply = () => {
     if (!value.trim()) { onFilterChange(null); onClose(); return; }
-    onFilterChange({ op, value: value.trim() });
+    onFilterChange({ op: 'contains', value: value.trim() });
     onClose();
   };
 
   return (
     <div className="flex flex-col gap-2">
-      <select value={op} onChange={e => setOp(e.target.value as any)} className={selectCls(isDarkMode)}>
-        <option value="contains">Contains</option>
-        <option value="equals">Equals</option>
-        <option value="startsWith">Starts with</option>
-      </select>
       <input
         autoFocus
         value={value}
         onChange={e => setValue(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') onClose(); }}
-        placeholder="Filter value…"
+        placeholder="Contains…"
         className={inputCls(isDarkMode)}
       />
       <div className="flex gap-2 mt-1">
@@ -140,7 +131,7 @@ export function SetFilter({
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
-    return options.filter((opt) => String(opt).toLowerCase().includes(q));
+    return options.filter((opt) => filterOptionLabel(String(opt)).toLowerCase().includes(q));
   }, [options, query]);
 
   useEffect(() => {
@@ -189,31 +180,74 @@ export function SetFilter({
           </p>
         ) : (
           filteredOptions.map(opt => {
-            const colors = resolveStatusColors(opt);
+            const blank = isFilterBlankValue(opt);
+            const colors = blank ? null : resolveStatusColors(opt);
             const isChecked = selected.includes(opt);
+            const label = filterOptionLabel(String(opt));
+            const counts = isFieldColumn(column) ? column.optionCounts : undefined;
+            const count =
+              counts && Object.prototype.hasOwnProperty.call(counts, opt)
+                ? counts[opt]
+                : counts
+                  ? 0
+                  : undefined;
+            const aria = count != null ? `${label}, ${count}` : label;
             return (
-              <label
+              <button
                 key={opt}
-                className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer transition-colors
+                type="button"
+                onClick={() => toggle(opt)}
+                className={`flex w-full items-center gap-2.5 px-2 py-1.5 rounded-lg text-left transition-colors
                   ${isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-50'}`}
+                aria-pressed={isChecked}
+                aria-label={aria}
               >
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => toggle(opt)}
-                  className="w-3.5 h-3.5 accent-[#13C296] rounded cursor-pointer"
-                  aria-label={opt}
-                />
+                <span
+                  className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors
+                    ${isChecked
+                      ? 'border-[#13C296] bg-[#13C296]'
+                      : isDarkMode
+                        ? 'border-gray-600 bg-gray-800'
+                        : 'border-gray-300 bg-white'}`}
+                  aria-hidden="true"
+                >
+                  {isChecked && (
+                    <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </span>
                 {colors ? (
-                  <span className={`flex items-center gap-1.5 text-[12px] font-semibold
+                  <span className={`min-w-0 flex-1 flex items-center gap-1.5 text-[12px] font-semibold
                     ${isDarkMode ? colors.dark : colors.light} px-2 py-0.5 rounded-full`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${colors.dot}`} />
-                    {opt}
+                    <span className="truncate">{label}</span>
                   </span>
                 ) : (
-                  <span className={`text-[13px] ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`}>{opt}</span>
+                  <span
+                    className={`min-w-0 flex-1 truncate text-[13px] ${
+                      blank
+                        ? isDarkMode
+                          ? 'italic text-gray-500'
+                          : 'italic text-gray-400'
+                        : isDarkMode
+                          ? 'text-gray-300'
+                          : 'text-gray-700'
+                    }`}
+                  >
+                    {label}
+                  </span>
                 )}
-              </label>
+                {count != null && (
+                  <span
+                    className={`flex-shrink-0 tabular-nums text-[11px] font-semibold ${
+                      isDarkMode ? 'text-gray-500' : 'text-gray-400'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
             );
           })
         )}
@@ -301,6 +335,10 @@ export function BooleanFilter({ currentFilter, onFilterChange, onClose, isDarkMo
 
 export function FilterUI(props: FilterComponentProps) {
   const { column } = props;
+  // Per-field override: any type can filter as a multi-select of table values.
+  if (isFieldColumn(column) && column.filterAsList) {
+    return <SetFilter {...props} />;
+  }
   const dt = isFieldColumn(column) ? column.dataType : 'text';
 
   switch (dt) {

@@ -309,6 +309,10 @@ export const SeqViewPage = () => {
         deleteMany: async (ids) => {
           await apiClient.post('/seq-views/delete', { ids });
         },
+        deleteAll: async () => {
+          const res = await apiClient.post('/seq-views/delete', { all: true });
+          return res?.data?.data?.deleted ?? res?.data?.deleted ?? importExistingRows.length;
+        },
       });
       setErrorMsg('');
       const { created, updated, deleted, failures } = result;
@@ -421,7 +425,6 @@ export const SeqViewPage = () => {
             importDefaultMatchKey={importDefaultMatchKey}
             importExistingRows={importExistingRows}
             importAllowReplaceAll
-            showAddRow={false}
             permissions={tablePerms}
             isDarkMode={isDarkMode}
             usePortalFeatures

@@ -21,6 +21,7 @@ const guarded = createFlatTableAccess(TABLE, {
   create: (values) => seqViewService.createSeqView(values),
   update: (id, values, version) => seqViewService.updateSeqView(id, values, version),
   remove: (ids) => seqViewService.deleteSeqViews(ids),
+  removeAll: () => seqViewService.deleteAllSeqViews(),
   import: (rows) => seqViewService.importSeqViews(rows),
   config: () => fieldsService.getConfig(),
   saveConfig: (body, userId) => fieldsService.saveConfig(body, userId),

@@ -89,8 +89,20 @@ export const updateRow = handle(async (req) => {
 
 export const deleteRows = handle(async (req) => {
   assertTable(req, TABLE, 'delete');
+  if (req.body?.all) {
+    const examId = examIdFromReq(req);
+    return rowService.deleteAllForExam(examId);
+  }
   const ids = req.body?.ids ?? req.params.id;
-  for (const id of Array.isArray(ids) ? ids : [ids]) await loadVisible(req, id);
+  const list = Array.isArray(ids) ? ids : [ids];
+  // Single / small deletes: enforce row visibility. Large bulk must not
+  // load+enrich every row (that timed out at ~3k ids and left the UI empty
+  // while Mongo still had the data).
+  if (list.length === 1) {
+    await loadVisible(req, list[0]);
+  } else if (list.length > 1 && list.length <= 40) {
+    for (const id of list) await loadVisible(req, id);
+  }
   return rowService.deleteRows(ids);
 });
 

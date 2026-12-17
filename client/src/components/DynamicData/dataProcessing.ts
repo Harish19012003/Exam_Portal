@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { isCompositeColumn } from '../DynamicTable/types';
 import type { ColumnConfig, DataRow, FilterValue, NumberFilterValue, SortConfig } from '../DynamicTable/types';
+import { isCellBlank, isFilterBlankValue } from './filterOptions';
 
 // ─── Client-side filter ────────────────────────────────────────────────────────
 
@@ -14,7 +15,19 @@ export function matchFilter(rawValue: unknown, filter: FilterValue): boolean {
     case 'contains': return strVal.includes(String(filter.value).toLowerCase());
     case 'equals': return strVal === String(filter.value).toLowerCase();
     case 'startsWith': return strVal.startsWith(String(filter.value).toLowerCase());
-    case 'in': return (filter.value as string[]).map(s => s.toLowerCase()).includes(strVal);
+    case 'in': {
+      const wanted = (Array.isArray(filter.value) ? filter.value : []).map((s) => String(s));
+      if (!wanted.length) return true;
+      const includesBlank = wanted.some((s) => isFilterBlankValue(s));
+      const nonBlank = wanted
+        .filter((s) => !isFilterBlankValue(s))
+        .map((s) => s.toLowerCase());
+      if (isCellBlank(rawValue)) return includesBlank;
+      if (Array.isArray(rawValue)) {
+        return rawValue.some((v) => nonBlank.includes(String(v ?? '').toLowerCase()));
+      }
+      return nonBlank.includes(strVal);
+    }
     case 'between': {
       const n = Number(rawValue);
       const { value: v1, value2: v2 } = filter as NumberFilterValue;

@@ -1,62 +1,86 @@
 import axios from 'axios';
 
-// The base URL should come from Vite env variables
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:7002/api/v1';
+/**
+ * Prefer same-origin `/api/v1` so auth cookies are first-party (Vite proxies to :7002 in
+ * dev). Override with VITE_API_URL only when the API is on a different host.
+ */
+const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
+
+/** Access cookie lifetime is 15 minutes; refresh proactively before it expires. */
+const ACCESS_REFRESH_INTERVAL_MS = 12 * 60 * 1000;
+/** Skip page-load / visibility refresh if we already refreshed recently (access still valid). */
+const PROACTIVE_REFRESH_MIN_GAP_MS = 10 * 60 * 1000;
+/** After a successful refresh, parallel 401s should replay — not start another refresh. */
+const JUST_REFRESHED_MS = 15_000;
+const LAST_REFRESH_AT_KEY = 'sessionRefreshedAt';
 
 export const apiClient = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  withCredentials: true, // Automatically sends and receives HTTP-only server cookies
+  withCredentials: true, // Sends/receives HTTP-only auth cookies
 });
 
-// Request interceptor: attach bearer token if present in localStorage as a backup
+// Let the browser set multipart boundaries for FormData bodies.
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+    if (config.headers) {
+      delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
+    }
   }
   return config;
 });
 
-const clearSession = () => {
+/** Drop any legacy token copies — auth is cookie-only. */
+export const clearLegacyTokenStorage = () => {
   localStorage.removeItem('accessToken');
   localStorage.removeItem('refreshToken');
+};
+
+const clearSession = () => {
+  clearLegacyTokenStorage();
   localStorage.removeItem('user');
   localStorage.removeItem('sessionActive');
   localStorage.removeItem('accessCache');
+  localStorage.removeItem(LAST_REFRESH_AT_KEY);
 };
 
 // Single-flight refresh: concurrent callers share one in-flight request.
 let refreshPromise = null;
+/** Once a critical refresh fails, don't keep hammering /auth/refresh this page life. */
+let sessionEnded = false;
 
 /**
- * Exchanges the refresh token (HTTP-only cookie, localStorage as fallback)
- * for a new access/refresh pair. Resolves with the new access token.
- * Only an explicit 401/403 from the server ends the session; network errors
- * and 5xx leave it intact.
+ * Exchanges the HTTP-only refresh cookie for a new access/refresh cookie pair.
+ * Network errors and 5xx leave the session intact.
+ *
+ * @param {{ forceLogout?: boolean }} [options]
+ *   forceLogout — when true (API 401 retry path), a 401/403 from refresh ends the
+ *   session. Proactive keeper refreshes pass false so a missing cookie does not
+ *   kick the user out while the access cookie is still valid.
  */
-export const refreshSession = () => {
+export const refreshSession = ({ forceLogout = false } = {}) => {
+  if (sessionEnded) {
+    return Promise.reject(new Error('Session ended'));
+  }
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = axios
-    .post(
-      `${API_URL}/auth/refresh`,
-      { refreshToken: localStorage.getItem('refreshToken') },
-      { withCredentials: true }
-    )
+    .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true })
     .then((response) => {
       const data = response.data?.data || {};
-      if (data.accessToken) localStorage.setItem('accessToken', data.accessToken);
-      if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
       if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
       localStorage.setItem('sessionActive', 'true');
-      return data.accessToken;
+      localStorage.setItem(LAST_REFRESH_AT_KEY, String(Date.now()));
+      clearLegacyTokenStorage();
+      return true;
     })
     .catch((refreshError) => {
       const status = refreshError.response?.status;
-      if ((status === 401 || status === 403) && navigator.onLine) {
+      if (forceLogout && (status === 401 || status === 403) && navigator.onLine) {
+        sessionEnded = true;
         clearSession();
         window.location.href = '/login';
       }
@@ -69,51 +93,54 @@ export const refreshSession = () => {
   return refreshPromise;
 };
 
-const getTokenExpiryMs = (token) => {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return payload.exp ? payload.exp * 1000 : null;
-  } catch {
-    return null;
-  }
+const recentlyRefreshed = () => {
+  const raw = Number(localStorage.getItem(LAST_REFRESH_AT_KEY) || 0);
+  return Number.isFinite(raw) && raw > 0 && Date.now() - raw < PROACTIVE_REFRESH_MIN_GAP_MS;
 };
 
-const REFRESH_MARGIN_MS = 60 * 1000;
+const justRefreshed = () => {
+  const raw = Number(localStorage.getItem(LAST_REFRESH_AT_KEY) || 0);
+  return Number.isFinite(raw) && raw > 0 && Date.now() - raw < JUST_REFRESHED_MS;
+};
+
 let keeperTimer = null;
 
 const scheduleRefresh = () => {
   clearTimeout(keeperTimer);
-  const token = localStorage.getItem('accessToken');
-  const exp = token ? getTokenExpiryMs(token) : null;
-  // Re-check in a minute if there's nothing to schedule yet (e.g. before login).
-  const delay = exp ? Math.max(exp - Date.now() - REFRESH_MARGIN_MS, 5000) : 60 * 1000;
   keeperTimer = setTimeout(async () => {
+    if (sessionEnded) return;
     if (localStorage.getItem('sessionActive') === 'true') {
       try {
-        await refreshSession();
+        await refreshSession({ forceLogout: false });
       } catch {
-        // transient failure: the next 401 or timer tick retries
+        // transient / missing cookie: access may still be valid; retry next tick
       }
     }
     scheduleRefresh();
-  }, delay);
+  }, ACCESS_REFRESH_INTERVAL_MS);
 };
 
 /**
- * Keeps a logged-in user signed in for the refresh token's lifetime:
- * refreshes on app start if the access token is expired/near expiry,
- * shortly before it expires, and when the tab becomes visible again.
+ * Keeps a logged-in user signed in for the refresh cookie's lifetime:
+ * refreshes on app start, on a fixed interval (access cookie is 15m),
+ * and when the tab becomes visible / comes online again.
  */
 export const startSessionKeeper = () => {
+  clearLegacyTokenStorage();
+  sessionEnded = false;
+
   const refreshIfNeeded = async () => {
+    if (sessionEnded) return;
     if (localStorage.getItem('sessionActive') !== 'true') return;
-    const exp = getTokenExpiryMs(localStorage.getItem('accessToken') || '');
-    if (!exp || exp - Date.now() < REFRESH_MARGIN_MS) {
-      try {
-        await refreshSession();
-      } catch {
-        // offline or server restarting: keep the session, retry later
-      }
+    // Access cookie is still good for ~15m — don't block boot APIs with a redundant refresh.
+    if (recentlyRefreshed()) {
+      scheduleRefresh();
+      return;
+    }
+    try {
+      await refreshSession({ forceLogout: false });
+    } catch {
+      // offline, restarting, or cookie hiccup: keep the session, retry later
     }
     scheduleRefresh();
   };
@@ -125,7 +152,7 @@ export const startSessionKeeper = () => {
   refreshIfNeeded();
 };
 
-// Response interceptor: on 401, refresh once and replay the request
+// Response interceptor: on 401, refresh once via cookies and replay the request
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -140,11 +167,15 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint = originalRequest?.url?.includes('/auth/');
     if (error.response.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
-      const newAccessToken = await refreshSession();
-      if (newAccessToken) {
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+      try {
+        // If we refreshed moments ago, just replay — avoids stacked refresh races.
+        if (!justRefreshed()) {
+          await refreshSession({ forceLogout: true });
+        }
+        return apiClient(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
       }
-      return apiClient(originalRequest);
     }
 
     return Promise.reject(error);

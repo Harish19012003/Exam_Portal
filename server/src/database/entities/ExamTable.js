@@ -22,4 +22,8 @@ export const ExamTableSchema = new EntitySchema({
     created_at: { type: 'Date', onCreate: () => new Date() },
     updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
+  indexes: [
+    /** Serialized PK lookups used by most exam-table repository methods. */
+    { properties: ['id'], options: { unique: true } },
+  ],
 });

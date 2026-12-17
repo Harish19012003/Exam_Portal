@@ -1,9 +1,9 @@
 /**
  * Pure helpers for "unsaved table changes".
  *
- * The personal layout (order, visibility, widths, density, footer totals, highlight rules) is compared
- * against the last SAVED copy. Anything different is an unsaved change: it is kept as a browser draft
- * and the bottom bar asks the user to Save or Discard.
+ * The shared layout (order, visibility, widths, density, footer totals, highlight rules) is compared
+ * against the last SAVED copy. Unsaved edits live in memory for this session only — refresh asks
+ * to save, then clears any leftover browser draft.
  */
 import type { AggregationType, ColumnConfig, ConditionalFormatRule } from '../types';
 
@@ -15,7 +15,11 @@ export interface LayoutSlice {
   /** Footer totals that differ from the page schema. `null` means "removed". */
   columnAggregations?: Record<string, AggregationType | null>;
   conditionalFormats?: ConditionalFormatRule[];
+  /** Rows per page (footer). */
+  pageSize?: number;
 }
+
+export const DEFAULT_LAYOUT_PAGE_SIZE = 20;
 
 type AggColumn = Pick<ColumnConfig, 'key' | 'aggregation'>;
 
@@ -47,16 +51,33 @@ const roundWidths = (widths?: Record<string, number>): Record<string, number> =>
   return out;
 };
 
+/** Sticky chrome widths are driven by Feature Builder — not personal layout diffs. */
+const CHROME_WIDTH_KEYS = new Set(['__checkbox', '__actions']);
+
+const stripChromeWidths = (widths?: Record<string, number>): Record<string, number> => {
+  const out: Record<string, number> = {};
+  Object.entries(widths || {}).forEach(([key, value]) => {
+    if (CHROME_WIDTH_KEYS.has(key)) return;
+    out[key] = value;
+  });
+  return out;
+};
+
 /** Normalised copy used for comparing and for sending to the server. */
 export function normalizeLayoutSlice(slice: LayoutSlice | null | undefined): LayoutSlice {
   const s = slice || {};
+  const pageSizeRaw = Number(s.pageSize);
   return {
     columnOrder: Array.isArray(s.columnOrder) ? [...s.columnOrder] : [],
     columnVisibility: { ...(s.columnVisibility || {}) },
-    columnWidths: roundWidths(s.columnWidths),
+    columnWidths: roundWidths(stripChromeWidths(s.columnWidths)),
     density: s.density || '',
     columnAggregations: { ...(s.columnAggregations || {}) },
     conditionalFormats: Array.isArray(s.conditionalFormats) ? s.conditionalFormats : [],
+    pageSize:
+      Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
+        ? Math.round(pageSizeRaw)
+        : DEFAULT_LAYOUT_PAGE_SIZE,
   };
 }
 
@@ -136,6 +157,9 @@ export function summarizeLayoutChanges(current: LayoutSlice, baseline: LayoutSli
   }
   if (a.density !== b.density) {
     labels.push('row density');
+  }
+  if (a.pageSize !== b.pageSize) {
+    labels.push('rows per page');
   }
   if (stableStringify(a.columnAggregations) !== stableStringify(b.columnAggregations)) {
     labels.push('footer totals');

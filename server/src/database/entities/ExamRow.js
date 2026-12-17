@@ -17,10 +17,24 @@ export const ExamRowSchema = new EntitySchema({
      */
     row_view: { type: 'string', nullable: true },
     values: { type: 'json', default: {} },
+    /**
+     * Position in the Center list (ascending). Set on import/create from the file order;
+     * null / missing for legacy rows → shown after numbered rows, newest first.
+     */
+    sort_order: { type: 'number', nullable: true },
     sys_created_by: { type: 'string', nullable: true },
     sys_updated_by: { type: 'string', nullable: true },
     sys_created_at: { type: 'Date', onCreate: () => new Date() },
     sys_updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
-  indexes: [{ properties: ['exam_id'] }, { properties: ['exam_id', 'row_view'] }],
+  indexes: [
+    { properties: ['exam_id'] },
+    { properties: ['exam_id', 'row_view'] },
+    /** Paginated center-list: filter exam + sort newest-first. */
+    { properties: ['exam_id', 'sys_created_at'] },
+    /** Center-list order (file order after import). */
+    { properties: ['exam_id', 'sort_order'] },
+    /** Point / bulk lookups by serialized row id within an exam. */
+    { properties: ['exam_id', 'id'] },
+  ],
 });

@@ -7,6 +7,10 @@ import { ExamCallingRowSchema } from './ExamCallingRow.js';
 import { ExamLinkSchema } from './ExamLink.js';
 import { VendorSchema } from './Vendor.js';
 import { VendorMetaSchema } from './VendorMeta.js';
+import { ConsigneeSchema } from './Consignee.js';
+import { ConsigneeMetaSchema } from './ConsigneeMeta.js';
+import { LocationSchema } from './Location.js';
+import { LocationMetaSchema } from './LocationMeta.js';
 import { DeviceSchema } from './Device.js';
 import { DeviceMetaSchema } from './DeviceMeta.js';
 import { CenterCsrMatchingSchema } from './CenterCsrMatching.js';
@@ -26,6 +30,7 @@ import { LegalDocumentSchema } from './LegalDocument.js';
 import { AuditLogSchema } from './AuditLog.js';
 import { ConfigDropdownListSchema } from './ConfigDropdownList.js';
 import { FeedbackSchema } from './Feedback.js';
+import { CommunicationTemplateSchema } from './CommunicationTemplate.js';
 
 export const entities = [
   UserSchema,
@@ -37,6 +42,10 @@ export const entities = [
   ExamLinkSchema,
   VendorSchema,
   VendorMetaSchema,
+  ConsigneeSchema,
+  ConsigneeMetaSchema,
+  LocationSchema,
+  LocationMetaSchema,
   DeviceSchema,
   DeviceMetaSchema,
   CenterCsrMatchingSchema,
@@ -56,6 +65,7 @@ export const entities = [
   AuditLogSchema,
   ConfigDropdownListSchema,
   FeedbackSchema,
+  CommunicationTemplateSchema,
 ];
 
 export { User } from './User.js';
@@ -67,6 +77,10 @@ export { ExamCallingRow } from './ExamCallingRow.js';
 export { ExamLink } from './ExamLink.js';
 export { Vendor } from './Vendor.js';
 export { VendorMeta } from './VendorMeta.js';
+export { Consignee } from './Consignee.js';
+export { ConsigneeMeta } from './ConsigneeMeta.js';
+export { Location } from './Location.js';
+export { LocationMeta } from './LocationMeta.js';
 export { Device } from './Device.js';
 export { DeviceMeta } from './DeviceMeta.js';
 export { CenterCsrMatching } from './CenterCsrMatching.js';
@@ -85,3 +99,4 @@ export { LegalDocument } from './LegalDocument.js';
 export { AuditLog } from './AuditLog.js';
 export { ConfigDropdownList } from './ConfigDropdownList.js';
 export { Feedback } from './Feedback.js';
+export { CommunicationTemplate } from './CommunicationTemplate.js';

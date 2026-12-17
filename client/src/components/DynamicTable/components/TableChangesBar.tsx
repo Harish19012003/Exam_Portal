@@ -4,9 +4,9 @@ import { Info, Loader2 } from 'lucide-react';
 
 interface TableChangesBarProps {
   isDarkMode: boolean;
-  /** What changed in the personal layout, e.g. ['column widths', 'footer totals']. */
+  /** What changed in the shared layout, e.g. ['column widths', 'footer totals']. */
   summary: string[];
-  /** Personal layout has unsaved changes. */
+  /** Shared layout has unsaved changes (admins publish for everyone). */
   layoutDirty: boolean;
   layoutSaving: boolean;
   layoutError: string | null;
@@ -20,7 +20,7 @@ interface TableChangesBarProps {
 
 /**
  * Bottom-centre bar shown while the table has unsaved changes.
- * Personal layout → Save / Discard (only affects you).
+ * Layout → Save / Discard (shared for everyone when saved).
  * Feature Builder → "Publish for everyone" (a separate, deliberate action).
  */
 export function TableChangesBar({
@@ -86,9 +86,9 @@ export function TableChangesBar({
   const dotClass = isDarkMode ? 'text-gray-600' : 'text-gray-300';
 
   const tipText = [
-    parts.length ? `Changed: ${parts.join(', ')}.` : 'Changes are kept in this browser until you save.',
-    layoutDirty ? 'Saving applies to you only.' : '',
-    showFeatures ? 'Publishing applies to everyone.' : '',
+    parts.length ? `Changed: ${parts.join(', ')}.` : 'Save before leaving, or changes are discarded on refresh.',
+    layoutDirty ? 'Saving applies to everyone.' : '',
+    showFeatures ? 'Publishing feature settings applies to everyone.' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -100,19 +100,20 @@ export function TableChangesBar({
       className="fixed inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-max sm:max-w-[92vw] bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5 z-[70] animate-[slideUp_0.2s_ease-out]"
     >
       <div
-        className={`flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-0.5 rounded-xl border px-4 py-1.5 shadow-lg
+        className={`flex flex-nowrap items-center gap-x-2 sm:gap-x-3 rounded-xl border px-3 sm:px-4 py-1 shadow-lg
           ${isDarkMode ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200'}`}
       >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[200px] sm:flex-none sm:basis-auto" aria-live="polite">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1" aria-live="polite">
           <span className="h-2 w-2 flex-shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="flex items-center gap-1">
-              <p className={`text-[13px] font-semibold leading-tight whitespace-nowrap ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
-                Unsaved table changes
+            <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+              <p className={`text-[12px] sm:text-[13px] font-semibold leading-tight truncate ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
+                <span className="sm:hidden">Unsaved changes</span>
+                <span className="hidden sm:inline">Unsaved table changes</span>
               </p>
               <div
                 ref={infoRef}
-                className="relative"
+                className="relative flex-shrink-0"
                 onMouseEnter={() => setHovered(true)}
                 onMouseLeave={() => setHovered(false)}
               >
@@ -124,7 +125,7 @@ export function TableChangesBar({
                   onClick={() => setPinned((v) => !v)}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
-                  className={`flex items-center justify-center w-7 h-7 -my-1 rounded-full transition-colors
+                  className={`flex items-center justify-center w-9 h-9 sm:w-7 sm:h-7 -my-1 rounded-full transition-colors
                     ${isDarkMode ? 'text-gray-400 hover:text-gray-100 hover:bg-gray-800' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-100'}`}
                 >
                   <Info className="w-4 h-4" aria-hidden="true" />
@@ -148,7 +149,7 @@ export function TableChangesBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 w-full sm:w-auto flex-shrink-0">
+        <div className="flex flex-nowrap items-center gap-x-1 sm:gap-x-2 flex-shrink-0">
           {layoutDirty && (
             <>
               <button type="button" className={mutedLink} onClick={onDiscardLayout} disabled={busy}>
@@ -157,7 +158,7 @@ export function TableChangesBar({
               <span className={dotClass} aria-hidden="true">·</span>
               <button type="button" className={accentLink} onClick={onSaveLayout} disabled={busy}>
                 {layoutSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                {layoutSaving ? 'Saving…' : layoutError ? 'Try again' : 'Save changes'}
+                {layoutSaving ? 'Saving…' : layoutError ? 'Try again' : 'Save for everyone'}
               </button>
             </>
           )}

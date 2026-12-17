@@ -1,7 +1,9 @@
-import { importedSourceLabel, isSharedImportedField, primarySourceName } from '@exam-view/shared';
+import { importedSourceLabel, isLookupField, isSharedImportedField, primarySourceName } from '@exam-view/shared';
+import { isSmartPickField } from './examFieldTypes';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
-import { isLinkedField, isTableSourceField } from './tableLookupApi';
+import { isLinkedField } from './tableLookupApi';
+import { lookupChipText } from './centerCsrLookupUi';
 
 /**
  * Groups a field list for the full-page field builder rail (Settings → Field presets → Edit):
@@ -56,16 +58,6 @@ export const buildUsedByIndex = (fields) => {
   return index;
 };
 
-const hasDependency = (f, usedBy) =>
-  isLinkedField(f) ||
-  isTableSourceField(f) ||
-  isPhoneMatchField(f) ||
-  f.dataType === 'formula' ||
-  Boolean(f.sameAsFieldKey) ||
-  isCombinedField(f) ||
-  isSummaryField(f) ||
-  (usedBy.get(f.key)?.length ?? 0) > 0;
-
 /**
  * Rail sections. Each item: { id, label, title, kind, ids: Set<fieldId>, hint }.
  * Empty dependency groups are dropped so the rail only lists what this preset actually uses.
@@ -92,10 +84,17 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       { id: FIELD_GROUP_ALL, label: 'All fields', kind: 'all', ids: new Set(list.map((f) => f.id)) },
       {
         id: 'own',
-        label: 'Preset fields',
+        label: 'General Fields',
         kind: 'own',
-        ids: idsOf((f) => !isImportedField(f)),
-        hint: 'Defined in this preset',
+        ids: idsOf((f) => !isSmartPickField(f)),
+        hint: 'All fields except Smart pick',
+      },
+      {
+        id: 'smartPick',
+        label: 'Smart pick',
+        kind: 'smartPick',
+        ids: idsOf(isSmartPickField),
+        hint: 'Pick a table row; related columns can auto-fill',
       },
     ],
   };
@@ -122,13 +121,14 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       }),
   };
 
+  // Summary first; other dependency kinds listed below it. No “All with dependencies”.
   const depItems = [
     {
-      id: 'dep:any',
-      label: 'All with dependencies',
-      kind: 'dependency',
-      ids: idsOf((f) => hasDependency(f, usedBy)),
-      hint: 'Reads from, or is read by, another field or table',
+      id: 'dep:summary',
+      label: 'Summary',
+      kind: 'summary',
+      ids: idsOf((f) => isSummaryField(f) || (usedBy.get(f.key) || []).some((u) => u.how === 'summary')),
+      hint: 'Read-only joins of matching rows',
     },
     {
       id: 'dep:phone',
@@ -138,17 +138,15 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       hint: 'Phone number looked up in a table row',
     },
     {
-      id: 'dep:linked',
-      label: 'Linked values',
-      kind: 'linked',
-      ids: idsOf((f) => isLinkedField(f) || (usedBy.get(f.key) || []).some((u) => u.how === 'fills')),
-      hint: 'Filled from the row picked by a phone / table field',
-    },
-    {
       id: 'dep:table',
       label: 'Table lookups',
       kind: 'table',
-      ids: idsOf((f) => f.optionsSource === 'table'),
+      ids: idsOf(
+        (f) =>
+          f.dataType === 'smartPick' ||
+          f.optionsSource === 'table' ||
+          (f.tableSource?.table && f.tableSource?.column),
+      ),
       hint: 'Options read from a database table',
     },
     {
@@ -173,6 +171,18 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       hint: 'Mirrors a value from the parent exam',
     },
     {
+      id: 'dep:lookup',
+      label: 'Tab lookups',
+      kind: 'table',
+      ids: idsOf(isLookupField),
+      hint: list
+        .filter(isLookupField)
+        .map((f) => lookupChipText(f.lookupFrom))
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(' · ') || 'Live values from other Device Master tabs',
+    },
+    {
       id: 'dep:formula',
       label: 'Formulas',
       kind: 'formula',
@@ -185,13 +195,6 @@ export const buildFieldGroups = (fields, { presets = [], currentServiceValue = '
       kind: 'combined',
       ids: idsOf((f) => isCombinedField(f) || (usedBy.get(f.key) || []).some((u) => u.how === 'combined')),
       hint: 'Combined columns and their parts',
-    },
-    {
-      id: 'dep:summary',
-      label: 'Summary',
-      kind: 'summary',
-      ids: idsOf((f) => isSummaryField(f) || (usedBy.get(f.key) || []).some((u) => u.how === 'summary')),
-      hint: 'Read-only joins of matching rows',
     },
     {
       id: 'dep:same',

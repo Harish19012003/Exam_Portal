@@ -49,8 +49,19 @@ if (env.NODE_ENV !== 'production') {
 }
 
 // ── Health check ───────────────────────────────────────────────────────
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+app.get('/health', async (_req, res) => {
+  const { getCacheHealth } = await import('./core/cache/index.js');
+  let cache = null;
+  try {
+    cache = await getCacheHealth();
+  } catch {
+    cache = { driver: env.CACHE_DRIVER, redis: 'unknown' };
+  }
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    cache,
+  });
 });
 
 // ── Swagger API Docs ───────────────────────────────────────────────────

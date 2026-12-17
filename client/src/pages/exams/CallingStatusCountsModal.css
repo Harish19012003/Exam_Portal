@@ -1,0 +1,309 @@
+/* Calling status counts — table-style editor (not stacked label cards). */
+
+.csc-modal.import-fields-modal.summary-column-modal {
+  width: min(900px, 96vw);
+  max-height: min(88vh, 640px);
+}
+
+.csc-modal .summary-column-header {
+  padding: 14px 18px 12px;
+}
+
+.csc-modal .summary-column-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.csc-modal .summary-column-sub {
+  max-width: 42rem;
+}
+
+.csc-modal .summary-column-body {
+  gap: 10px;
+  padding: 0 0 4px;
+}
+
+.csc-table-wrap {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.csc-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.csc-table th,
+.csc-table td {
+  padding: 8px 10px;
+  vertical-align: middle;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.csc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 10px;
+  padding-bottom: 8px;
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #6b7280);
+  background: var(--bg-primary, #f9fafb);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.csc-table tbody tr + tr td {
+  border-top: 1px solid var(--border-color, #f3f4f6);
+}
+
+.csc-table tbody tr:hover td {
+  background: rgba(92, 67, 250, 0.03);
+}
+
+.csc-col-write {
+  width: 28%;
+}
+
+.csc-col-desig {
+  width: 18%;
+}
+
+.csc-col-status {
+  width: 34%;
+}
+
+.csc-col-blank {
+  width: 10%;
+  text-align: center;
+}
+
+.csc-col-act {
+  width: 48px;
+  text-align: center;
+}
+
+.csc-table th.csc-col-blank,
+.csc-table th.csc-col-act {
+  text-align: center;
+}
+
+.csc-table td.csc-col-blank {
+  text-align: center;
+}
+
+.csc-cell-select,
+.csc-cell-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.csc-cell-input {
+  min-height: 36px;
+  height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #111827);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  box-sizing: border-box;
+}
+
+.csc-cell-input:focus {
+  outline: none;
+  border-color: var(--primary-color, #5f6af7);
+}
+
+.csc-blank-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 auto;
+  cursor: pointer;
+}
+
+.csc-blank-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--primary-color, #5c43fa);
+}
+
+.csc-row-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.csc-row-remove:hover {
+  background: rgba(220, 38, 38, 0.08);
+  color: #dc2626;
+}
+
+.csc-empty {
+  margin: 0;
+  padding: 28px 18px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+.csc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 4px;
+  padding: 4px 14px 8px;
+}
+
+.csc-toolbar .exams-text-add-btn {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+
+.csc-hint {
+  margin: 0;
+  padding: 0 18px 10px;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary, #6b7280);
+}
+
+.csc-hint.is-error {
+  color: #dc2626;
+}
+
+.csc-modal .summary-column-foot {
+  padding: 12px 18px;
+}
+
+[data-theme='dark'] .csc-table thead th {
+  background: var(--bg-card, #111827);
+  border-bottom-color: var(--border-color, #374151);
+}
+
+[data-theme='dark'] .csc-table tbody tr + tr td {
+  border-top-color: var(--border-color, #374151);
+}
+
+[data-theme='dark'] .csc-table tbody tr:hover td {
+  background: rgba(92, 67, 250, 0.08);
+}
+
+[data-theme='dark'] .csc-cell-input {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #374151);
+  color: var(--text-primary, #f9fafb);
+}
+
+@media (max-width: 640px) {
+  .csc-modal.import-fields-modal.summary-column-modal {
+    width: min(96vw, 760px);
+    max-height: 90vh;
+  }
+
+  .csc-table,
+  .csc-table thead,
+  .csc-table tbody,
+  .csc-table th,
+  .csc-table td,
+  .csc-table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .csc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  .csc-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-color, #e5e7eb);
+  }
+
+  .csc-table tbody tr + tr td {
+    border-top: none;
+  }
+
+  .csc-col-write,
+  .csc-col-desig,
+  .csc-col-status {
+    grid-column: 1 / -1;
+  }
+
+  .csc-col-write::before,
+  .csc-col-desig::before,
+  .csc-col-status::before {
+    display: block;
+    margin-bottom: 4px;
+    font-family: var(--font-display);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #6b7280);
+  }
+
+  .csc-col-write::before {
+    content: 'Write to';
+  }
+
+  .csc-col-desig::before {
+    content: 'Designation';
+  }
+
+  .csc-col-status::before {
+    content: 'Calling statuses';
+  }
+
+  .csc-col-blank,
+  .csc-col-act {
+    width: auto;
+  }
+
+  .csc-cell-input {
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .csc-row-remove {
+    width: 44px;
+    height: 44px;
+  }
+}

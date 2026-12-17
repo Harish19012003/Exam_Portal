@@ -24,7 +24,13 @@ import { useAccess } from '../../hooks/useAccess';
 import { EmailSettingsPanel } from './EmailSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { PushSettingsPanel } from './PushSettingsPanel';
-import { savePlatformSettings, requestBrandingSignature, TIMEZONE_OPTIONS } from '../../api/platformSettingsApi';
+import {
+  savePlatformSettings,
+  requestBrandingSignature,
+  uploadLocalBranding,
+  deleteLocalBranding,
+  TIMEZONE_OPTIONS,
+} from '../../api/platformSettingsApi';
 import { ImageCropDialog } from '../../components/ImageCropDialog';
 import { uploadAvatarToCloudinary } from '../../api/avatarApi';
 import { optimizedLogoUrl, optimizedFaviconUrl, validateBrandingFile } from '../../utils/brandingImage';
@@ -74,9 +80,17 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
   const uploadCropped = async (cropped) => {
     setBusy(true);
     try {
-      const signature = await requestBrandingSignature(kind);
-      const uploaded = await uploadAvatarToCloudinary(cropped, signature);
-      onChange(uploaded.secure_url);
+      // Always mirror into /public/branding so the SPA can load without Cloudinary/API.
+      const local = await uploadLocalBranding(kind, cropped);
+      let cloudUrl = '';
+      try {
+        const signature = await requestBrandingSignature(kind);
+        const uploaded = await uploadAvatarToCloudinary(cropped, signature);
+        cloudUrl = uploaded.secure_url;
+      } catch {
+        // Local mirror is enough for same-origin; Cloudinary is best-effort CDN.
+      }
+      onChange(cloudUrl || local.public_path);
       setPicked(null);
     } catch (err) {
       setPicked(null);
@@ -102,7 +116,14 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
               {busy ? 'Uploading…' : value ? 'Replace' : 'Upload'}
             </button>
             {value && !busy && (
-              <button type="button" className="ps-link-btn ps-link-btn--danger" onClick={() => onChange('')}>
+              <button
+                type="button"
+                className="ps-link-btn ps-link-btn--danger"
+                onClick={() => {
+                  onChange('');
+                  deleteLocalBranding(kind).catch(() => {});
+                }}
+              >
                 <Trash2 size={14} aria-hidden="true" /> Remove
               </button>
             )}
@@ -139,6 +160,25 @@ const GeneralSettings = ({ isDarkMode }) => {
   }, [settings]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(settings), [form, settings]);
+
+  const headingFontChoices = useMemo(
+    () => [
+      { name: '', query: '', label: 'Project default (Manrope)', note: 'Manrope, the built-in look' },
+      ...FONT_OPTIONS.map((f) => ({
+        ...f,
+        label: `${f.name} · ${f.note}`,
+      })),
+    ],
+    [],
+  );
+  const headingFontLabels = useMemo(
+    () => headingFontChoices.map((o) => o.label),
+    [headingFontChoices],
+  );
+  const headingFontLabel = useMemo(() => {
+    const hit = headingFontChoices.find((o) => o.name === (form.heading_font || ''));
+    return hit?.label || headingFontChoices[0].label;
+  }, [form.heading_font, headingFontChoices]);
 
   const set = (patch) => {
     setNotice(null);
@@ -202,7 +242,7 @@ const GeneralSettings = ({ isDarkMode }) => {
             <BrandingImage
               kind="logo"
               label="Logo"
-              hint="Shown in the sidebar. Max 2 MB."
+              hint="Shown in the sidebar. Also saved to /branding for offline. Max 2 MB."
               value={form.logo_url}
               previewUrl={optimizedLogoUrl(form.logo_url)}
               canEdit={isSuperAdmin}
@@ -212,7 +252,7 @@ const GeneralSettings = ({ isDarkMode }) => {
             <BrandingImage
               kind="favicon"
               label="Favicon"
-              hint="Browser tab icon. Max 2 MB."
+              hint="Browser tab icon. Also saved to /branding for offline. Max 2 MB."
               value={form.favicon_url}
               previewUrl={optimizedFaviconUrl(form.favicon_url)}
               canEdit={isSuperAdmin}
@@ -275,28 +315,34 @@ const GeneralSettings = ({ isDarkMode }) => {
               <p className="ps-card-desc">Used for page headings and branding for everyone. Tables and popups stay Inter.</p>
             </div>
           </header>
-          <div className="ps-fonts" role="radiogroup" aria-label="Heading font">
-            {[{ name: '', note: 'Manrope, the built-in look' }, ...FONT_OPTIONS].map((f) => {
-              const on = (form.heading_font || '') === f.name;
-              return (
-                <button
-                  key={f.name || 'default'}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  className={`ps-font${on ? ' ps-font--on' : ''}`}
-                  onMouseEnter={() => f.query && ensureFontLink(f.query)}
-                  onFocus={() => f.query && ensureFontLink(f.query)}
-                  onClick={() => set({ heading_font: f.name })}
-                >
-                  <span className="ps-font-name" style={f.name ? { fontFamily: `'${f.name}', ${FONT_FALLBACK}` } : { fontFamily: 'var(--font-display)' }}>
-                    {f.name || 'Project default'}
-                  </span>
-                  <span className="ps-font-note">{f.note}</span>
-                </button>
-              );
-            })}
-          </div>
+          <label className="ps-label" id="ps-heading-font-label">Font</label>
+          <DynamicDropdown
+            variant="form"
+            required
+            className="ps-dd"
+            isDarkMode={isDarkMode}
+            options={headingFontLabels}
+            value={headingFontLabel}
+            onChange={(label) => {
+              const next = headingFontChoices.find((o) => o.label === label);
+              if (!next) return;
+              if (next.query) ensureFontLink(next.query);
+              set({ heading_font: next.name });
+            }}
+            minMenuWidth={260}
+          />
+          {form.heading_font ? (
+            <p
+              className="ps-font-preview"
+              style={{ fontFamily: `'${form.heading_font}', ${FONT_FALLBACK}` }}
+            >
+              The quick brown fox — {form.heading_font}
+            </p>
+          ) : (
+            <p className="ps-font-preview" style={{ fontFamily: 'var(--font-display)' }}>
+              The quick brown fox — Project default
+            </p>
+          )}
         </section>
 
         <section className="ps-card ps-card--wide">

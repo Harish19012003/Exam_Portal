@@ -54,6 +54,70 @@ export class DeviceRepository {
     return docs.map(toApi);
   }
 
+  /**
+   * Slim Param read for TrustView shift expansion — only shift-related keys.
+   * Avoids hydrating every custom column and never falls back to a full collection scan.
+   */
+  async findParamShiftSlice(examId = '') {
+    const em = getEm();
+    const project = {
+      exam_id: 1,
+      shift_code: 1,
+      Shift_code: 1,
+      SHIFT_CODE: 1,
+      date: 1,
+      Date: 1,
+      DATE: 1,
+      shift: 1,
+      Shift: 1,
+      SHIFT: 1,
+      currentshift: 1,
+      Currentshift: 1,
+      CURRENTSHIFT: 1,
+    };
+    const hasShiftCode = {
+      $or: [
+        { shift_code: { $exists: true, $nin: [null, ''] } },
+        { Shift_code: { $exists: true, $nin: [null, ''] } },
+        { SHIFT_CODE: { $exists: true, $nin: [null, ''] } },
+      ],
+    };
+    const id = String(examId || '').trim();
+    if (id) {
+      const scoped = await em.aggregate(Device, [
+        { $match: { exam_id: id } },
+        { $project: project },
+      ]);
+      if (scoped.length) return scoped.map(toApi);
+      // Legacy rows without exam_id — capped projected scan, not findAll().
+      const legacy = await em.aggregate(Device, [
+        {
+          $match: {
+            $and: [
+              {
+                $or: [
+                  { exam_id: null },
+                  { exam_id: { $exists: false } },
+                  { exam_id: '' },
+                ],
+              },
+              hasShiftCode,
+            ],
+          },
+        },
+        { $project: project },
+        { $limit: 5000 },
+      ]);
+      return legacy.map(toApi);
+    }
+    const docs = await em.aggregate(Device, [
+      { $match: hasShiftCode },
+      { $project: project },
+      { $limit: 5000 },
+    ]);
+    return docs.map(toApi);
+  }
+
   /** @param {object} data flat custom field values (already validated/encoded) */
   async create(data) {
     const em = getEm();
@@ -65,11 +129,56 @@ export class DeviceRepository {
   async createMany(list) {
     const em = getEm();
     const now = new Date();
-    await em.insertMany(
-      Device,
-      list.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
-    );
-    return list.length;
+    const rows = Array.isArray(list) ? list : [];
+    if (!rows.length) return 0;
+    // Chunk large imports to keep memory / oplog pressure down.
+    const size = 1000;
+    for (let i = 0; i < rows.length; i += size) {
+      const slice = rows.slice(i, i + size);
+      await em.insertMany(
+        Device,
+        slice.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
+      );
+    }
+    return rows.length;
+  }
+
+  /**
+   * Projected unique-field scan for import / “become unique” checks.
+   * Pass examId to scope; omit / empty for whole collection (field-config validation).
+   */
+  async listUniqueFieldSlice(examId, fieldKeys = []) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    const keys = [...new Set((fieldKeys || []).map(String).filter(Boolean))];
+    if (!keys.length) return [];
+    const project = { _id: 1 };
+    keys.forEach((k) => {
+      project[k] = 1;
+    });
+    const pipeline = [];
+    if (id) pipeline.push({ $match: { exam_id: id } });
+    pipeline.push({ $project: project });
+    const docs = await em.aggregate(Device, pipeline);
+    return (docs || []).map((d) => {
+      const row = { id: String(d._id) };
+      keys.forEach((k) => {
+        row[k] = d[k];
+      });
+      return row;
+    });
+  }
+
+  async deleteByExamId(examId) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return 0;
+    return em.nativeDelete(Device, { exam_id: id });
+  }
+
+  /** Projected field keys for sync signature / dedupe (lighter than full findByExamId). */
+  async listSignatureSlice(examId, fieldKeys = []) {
+    return this.listUniqueFieldSlice(examId, fieldKeys);
   }
 
   async update(id, data, version) {

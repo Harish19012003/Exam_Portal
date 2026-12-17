@@ -43,12 +43,14 @@ export const SearchableSelect = ({
   const [highlight, setHighlight] = useState(0);
 
   // Duplicate values break React list identity and make search look broken.
+  // Empty string is allowed (e.g. Default value → “None”).
   const uniqueOptions = useMemo(() => {
     const seen = new Set();
     const out = [];
     for (const opt of options) {
-      const v = String(opt?.value ?? '');
-      if (!v || seen.has(v)) continue;
+      if (opt == null || opt.value === undefined || opt.value === null) continue;
+      const v = String(opt.value);
+      if (seen.has(v)) continue;
       seen.add(v);
       out.push(opt);
     }
@@ -75,6 +77,8 @@ export const SearchableSelect = ({
 
   useEffect(() => {
     if (!open) return undefined;
+    // Capture phase so clicks inside a modal still close us (modals often
+    // stopPropagation on bubble mousedown to protect the backdrop).
     const onPointerDown = (e) => {
       const t = e.target;
       const inside =
@@ -84,8 +88,8 @@ export const SearchableSelect = ({
         setQuery('');
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('mousedown', onPointerDown, true);
+    return () => document.removeEventListener('mousedown', onPointerDown, true);
   }, [open]);
 
   // Portal: position against the trigger. Do NOT clear search on dialog scroll —

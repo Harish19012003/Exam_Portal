@@ -77,6 +77,10 @@ export const createFlatTableAccess = (tableId, service) => {
 
     remove: async (req) => {
       assertTable(req, tableId, 'delete');
+      // Bulk Import Replace — wipe whole table in one Mongo delete when supported.
+      if (req.body?.all && typeof service.removeAll === 'function') {
+        return service.removeAll();
+      }
       const ids = req.body?.ids ?? req.params.id;
       for (const id of Array.isArray(ids) ? ids : [ids]) await loadVisible(req, id);
       return service.remove(ids);

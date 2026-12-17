@@ -1,16 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useUrlState } from '../hooks/useUrlState';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { apiClient } from '../api/client';
+import React from 'react';
 import { PageHeading, PageShell } from '../components/PageHeading';
 import { DynamicDropdown } from '../components/DynamicData';
-import {
-  requestAvatarSignature,
-  uploadAvatarToCloudinary,
-  saveAvatar,
-  removeAvatar,
-} from '../api/avatarApi';
-import { optimizedAvatarUrl, validateAvatarFile } from '../utils/avatarImage';
+import { optimizedAvatarUrl } from '../utils/avatarImage';
 import { ImageCropDialog } from '../components/ImageCropDialog';
 import {
   User,
@@ -46,408 +37,40 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import './ProfilePage.css';
+import {
+  ACTION_LABELS,
+  ACTION_ORDER,
+  ACTION_TONES,
+  AREA_ICONS,
+  groupPermissions,
+  PanelHeader,
+  passwordStrength,
+  TIMEZONE_LABELS,
+  TIMEZONE_OPTIONS,
+} from './profile/profileUi';
 
-/** Timezone choices: `value` is stored on the profile, `label` is what the dropdown shows. */
-const TIMEZONE_OPTIONS = [
-  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST - UTC+05:30)' },
-  { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
-  { value: 'America/New_York', label: 'America/New_York (EST - UTC-05:00)' },
-  { value: 'Europe/London', label: 'Europe/London (GMT/BST - UTC+00:00)' },
-  { value: 'Asia/Dubai', label: 'Asia/Dubai (GST - UTC+04:00)' },
-  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT - UTC+08:00)' },
-];
-const TIMEZONE_LABELS = TIMEZONE_OPTIONS.map((o) => o.label);
-
-/** Panel title row: icon tile, title + subtitle, optional status on the right. */
-const PanelHeader = ({ icon: Icon, title, subtitle, aside }) => (
-  <div className="profile-panel-header">
-    <span className="profile-panel-icon"><Icon size={20} aria-hidden="true" /></span>
-    <div className="profile-panel-heading">
-      <h2 className="profile-panel-title">{title}</h2>
-      <p className="profile-panel-subtitle">{subtitle}</p>
-    </div>
-    {aside}
-  </div>
-);
-
-/** 0-4 score + label for the new-password meter (length, variety). Purely advisory. */
-const passwordStrength = (pw) => {
-  if (!pw) {
-    return { score: 0, label: '' };
-  }
-  let score = 0;
-  if (pw.length >= 8) { score += 1; }
-  if (pw.length >= 12) { score += 1; }
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw) && /\d/.test(pw)) { score += 1; }
-  if (/[^A-Za-z0-9]/.test(pw)) { score += 1; }
-  if (pw.length < 8) { score = Math.min(score, 1); }
-  return { score, label: ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][score] };
-};
-
-/** `users:view` -> { area: 'users', action: 'view' }; grouped for display. */
-const ACTION_LABELS = { view: 'View', create: 'Create', update: 'Edit', delete: 'Delete', manage: 'Manage' };
-/** Visual weight of an action: read-only is calm, destructive is red. */
-const ACTION_TONES = { view: 'info', create: 'ok', update: 'warn', delete: 'danger', manage: 'primary' };
-const ACTION_ORDER = ['view', 'create', 'update', 'delete', 'manage'];
-const AREA_ICONS = {
-  users: Users,
-  roles: ShieldCheck,
-  exams: FileText,
-  vendors: Building2,
-  settings: Settings,
-  audit_logs: ScrollText,
-};
-const titleCase = (text) => String(text).replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-const groupPermissions = (list) => {
-  const groups = new Map();
-  list.forEach((code) => {
-    const [areaRaw, actionRaw] = String(code).split(':');
-    const area = actionRaw ? areaRaw : 'other';
-    const action = actionRaw || areaRaw;
-    if (!groups.has(area)) {
-      groups.set(area, []);
-    }
-    groups.get(area).push({ code: String(code), action, label: ACTION_LABELS[action] || titleCase(action) });
-  });
-  return [...groups.entries()].map(([area, items]) => ({ area, title: titleCase(area), items }));
-};
+import { useProfilePage } from './profile/useProfilePage';
+import { ProfileTwoFactorModals } from './profile/ProfileTwoFactorModals';
 
 export const ProfilePage = () => {
-  const navigate = useNavigate();
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const {
+    profile, setProfile, loading, error, setError, successMsg, setSuccessMsg,
+    firstName, setFirstName, lastName, setLastName, phone, setPhone, timezone, setTimezone,
+    avatarBusy, permQuery, setPermQuery, permAction, setPermAction,
+    avatarInputRef, avatarPicked, setAvatarPicked, avatarMenuRef, avatarTriggerRef, avatarMenuOpen, setAvatarMenuOpen,
+    isDarkMode, saving,
+    newPassword, setNewPassword, confirmPassword, setConfirmPassword, showPassword, setShowPassword,
+    passwordSaving, passwordSuccess, passwordError,
+    showTwoFactorSetupModal, setShowTwoFactorSetupModal, twoFactorSetupData,
+    twoFactorSetupLoading, twoFactorVerifyCode, setTwoFactorVerifyCode, twoFactorVerifyLoading,
+    twoFactorVerifyError, copiedSecret, copiedBackupCodes,
+    showDisable2FAModal, setShowDisable2FAModal, disablePassword, setDisablePassword,
+    disableCode, setDisableCode, disableLoading, disableError,
+    activeTab, setActiveTab,
+    handleUpdateProfile, uploadCroppedAvatar, handleAvatarSelected, handleAvatarRemove,
+    handleUpdatePassword, handleStart2FASetup, handleVerifyAndEnable2FA, handleDisable2FA, copyText,
+  } = useProfilePage();
 
-  // Form fields
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [permQuery, setPermQuery] = useState('');
-  const [permAction, setPermAction] = useState('all');
-  const avatarInputRef = useRef(null);
-  const [avatarPicked, setAvatarPicked] = useState(null);
-  const avatarMenuRef = useRef(null);
-  const avatarTriggerRef = useRef(null);
-  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
-
-  // Close the photo menu on outside click or Escape (focus returns to the camera button).
-  useEffect(() => {
-    if (!avatarMenuOpen) {
-      return undefined;
-    }
-    const onPointerDown = (e) => {
-      if (avatarMenuRef.current && !avatarMenuRef.current.contains(e.target)) {
-        setAvatarMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setAvatarMenuOpen(false);
-        avatarTriggerRef.current?.focus();
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('touchstart', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('touchstart', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [avatarMenuOpen]);
-  const [isDarkMode, setIsDarkMode] = useState(
-    () => document.documentElement.getAttribute('data-theme') === 'dark',
-  );
-  useEffect(() => {
-    const syncTheme = () => {
-      const root = document.documentElement;
-      setIsDarkMode(root.getAttribute('data-theme') === 'dark' || root.classList.contains('dark'));
-    };
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
-    return () => observer.disconnect();
-  }, []);
-  const [saving, setSaving] = useState(false);
-
-  // Password change state
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-
-  // 2FA TOTP state
-  const [showTwoFactorSetupModal, setShowTwoFactorSetupModal] = useState(false);
-  const [twoFactorSetupData, setTwoFactorSetupData] = useState(null);
-  const [twoFactorSetupLoading, setTwoFactorSetupLoading] = useState(false);
-  const [twoFactorVerifyCode, setTwoFactorVerifyCode] = useState('');
-  const [twoFactorVerifyLoading, setTwoFactorVerifyLoading] = useState(false);
-  const [twoFactorVerifyError, setTwoFactorVerifyError] = useState('');
-  const [copiedSecret, setCopiedSecret] = useState(false);
-  const [copiedBackupCodes, setCopiedBackupCodes] = useState(false);
-
-  // Disable 2FA state
-  const [showDisable2FAModal, setShowDisable2FAModal] = useState(false);
-  const [disablePassword, setDisablePassword] = useState('');
-  const [disableCode, setDisableCode] = useState('');
-  const [disableLoading, setDisableLoading] = useState(false);
-  const [disableError, setDisableError] = useState('');
-
-  // Active section tab: 'details' | 'security' | 'permissions'
-  const [activeTab, setActiveTab] = useUrlState('tab', 'details', ['details', 'security', 'permissions']);
-
-  const fetchProfile = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const response = await apiClient.get('/users/profile');
-      const data = response.data?.data || {};
-      setProfile(data);
-      setFirstName(data.first_name || '');
-      setLastName(data.last_name || '');
-      setPhone(data.phone_number || '');
-      setTimezone(data.timezone || 'Asia/Kolkata');
-
-      // Update localStorage cached user object
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, ...data }));
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load profile details');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  const handleUpdateProfile = async (e) => {
-    e.preventDefault();
-    setSuccessMsg('');
-    setError('');
-    setSaving(true);
-
-    try {
-      const response = await apiClient.patch('/users/profile', {
-        first_name: firstName,
-        last_name: lastName,
-        phone_number: phone,
-        timezone,
-      });
-
-      const updated = response.data?.data || {};
-      setProfile((prev) => ({ ...prev, ...updated }));
-
-      // Update localStorage so sidebar immediately reflects new name
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      const newStored = { ...stored, ...updated };
-      localStorage.setItem('user', JSON.stringify(newStored));
-      window.dispatchEvent(new Event('user-profile-updated'));
-
-      setSuccessMsg('Profile updated successfully!');
-      setTimeout(() => setSuccessMsg(''), 4000);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update profile');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /** Keep the cached user (used by the sidebar) and local profile in sync with the new picture. */
-  const applyAvatar = (url) => {
-    setProfile((prev) => ({ ...prev, avatar_url: url || null }));
-    try {
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, avatar_url: url || null }));
-    } catch {
-      // ignore storage errors
-    }
-    window.dispatchEvent(new Event('user-profile-updated'));
-  };
-
-  const handleAvatarSelected = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setSuccessMsg('');
-    setError('');
-    try {
-      validateAvatarFile(file);
-      setAvatarPicked(file);
-    } catch (err) {
-      setError(err.message || 'Could not open that image');
-    }
-  };
-
-  // Called by the crop dialog: only the adjusted square is uploaded.
-  const uploadCroppedAvatar = async (cropped) => {
-    setAvatarBusy(true);
-    try {
-      const signature = await requestAvatarSignature();
-      const uploaded = await uploadAvatarToCloudinary(cropped, signature);
-      const saved = await saveAvatar({ secure_url: uploaded.secure_url, public_id: uploaded.public_id });
-      applyAvatar(saved?.avatar_url || uploaded.secure_url);
-      setSuccessMsg('Profile photo updated');
-      setTimeout(() => setSuccessMsg(''), 4000);
-      setAvatarPicked(null);
-    } catch (err) {
-      setAvatarPicked(null);
-      setError(err.response?.data?.message || err.message || 'Could not upload your photo');
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const handleAvatarRemove = async () => {
-    if (!window.confirm('Remove your profile photo?')) return;
-    setSuccessMsg('');
-    setError('');
-    setAvatarBusy(true);
-    try {
-      await removeAvatar();
-      applyAvatar(null);
-      setSuccessMsg('Profile photo removed');
-      setTimeout(() => setSuccessMsg(''), 4000);
-    } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Could not remove your photo');
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const handleUpdatePassword = async (e) => {
-    e.preventDefault();
-    setPasswordSuccess('');
-    setPasswordError('');
-
-    if (newPassword.length < 8) {
-      setPasswordError('Password must be at least 8 characters');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError('Passwords do not match');
-      return;
-    }
-
-    setPasswordSaving(true);
-
-    try {
-      await apiClient.patch('/users/profile', {
-        password: newPassword,
-      });
-
-      setPasswordSuccess('Password changed successfully!');
-      setNewPassword('');
-      setConfirmPassword('');
-      setTimeout(() => setPasswordSuccess(''), 4000);
-    } catch (err) {
-      setPasswordError(err.response?.data?.message || 'Failed to update password');
-    } finally {
-      setPasswordSaving(false);
-    }
-  };
-
-  // Start 2FA Setup
-  const handleStart2FASetup = async () => {
-    try {
-      setTwoFactorSetupLoading(true);
-      setError('');
-      setTwoFactorVerifyError('');
-      setTwoFactorVerifyCode('');
-      const response = await apiClient.post('/auth/2fa/setup');
-      setTwoFactorSetupData(response.data?.data || null);
-      setShowTwoFactorSetupModal(true);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to initialize 2FA setup');
-    } finally {
-      setTwoFactorSetupLoading(false);
-    }
-  };
-
-  // Verify and Enable 2FA
-  const handleVerifyAndEnable2FA = async (e) => {
-    e.preventDefault();
-    const cleanCode = twoFactorVerifyCode.replace(/\D/g, '');
-    if (cleanCode.length !== 6) {
-      setTwoFactorVerifyError('Please enter the 6-digit code from your authenticator app');
-      return;
-    }
-
-    setTwoFactorVerifyLoading(true);
-    setTwoFactorVerifyError('');
-
-    try {
-      await apiClient.post('/auth/2fa/enable', {
-        setupToken: twoFactorSetupData?.setupToken,
-        code: cleanCode,
-      });
-
-      setShowTwoFactorSetupModal(false);
-      setSuccessMsg('Two-Factor Authentication (TOTP) activated successfully!');
-      setProfile((prev) => ({ ...prev, two_factor_enabled: true }));
-
-      // Update cached user in localStorage
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, two_factor_enabled: true }));
-      setTimeout(() => setSuccessMsg(''), 5000);
-    } catch (err) {
-      setTwoFactorVerifyError(err.response?.data?.message || 'Invalid 6-digit verification code. Please try again.');
-    } finally {
-      setTwoFactorVerifyLoading(false);
-    }
-  };
-
-  // Disable 2FA
-  const handleDisable2FA = async (e) => {
-    e.preventDefault();
-    if (!disablePassword && !disableCode) {
-      setDisableError('Please enter your current password or 6-digit code');
-      return;
-    }
-
-    setDisableLoading(true);
-    setDisableError('');
-
-    try {
-      await apiClient.post('/auth/2fa/disable', {
-        password: disablePassword,
-        code: disableCode,
-      });
-
-      setShowDisable2FAModal(false);
-      setDisablePassword('');
-      setDisableCode('');
-      setSuccessMsg('Two-Factor Authentication has been disabled.');
-      setProfile((prev) => ({ ...prev, two_factor_enabled: false }));
-
-      // Update cached user in localStorage
-      const stored = JSON.parse(localStorage.getItem('user') || '{}');
-      localStorage.setItem('user', JSON.stringify({ ...stored, two_factor_enabled: false }));
-      setTimeout(() => setSuccessMsg(''), 5000);
-    } catch (err) {
-      setDisableError(err.response?.data?.message || 'Failed to disable 2FA. Please verify your credentials.');
-    } finally {
-      setDisableLoading(false);
-    }
-  };
-
-  const copyText = (text, type) => {
-    navigator.clipboard.writeText(text);
-    if (type === 'secret') {
-      setCopiedSecret(true);
-      setTimeout(() => setCopiedSecret(false), 2500);
-    } else if (type === 'backup') {
-      setCopiedBackupCodes(true);
-      setTimeout(() => setCopiedBackupCodes(false), 2500);
-    }
-  };
 
   if (loading) {
     return (
@@ -1166,223 +789,29 @@ export const ProfilePage = () => {
       </div>
       </div>
 
-      {/* 2FA SETUP MODAL */}
-      {showTwoFactorSetupModal && twoFactorSetupData && (
-        <div className="profile-modal-backdrop" onClick={() => setShowTwoFactorSetupModal(false)}>
-          <div className="profile-modal-dialog profile-2fa-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="profile-modal-header">
-              <div className="profile-modal-title-wrap">
-                <div className="profile-modal-icon-badge">
-                  <Smartphone size={20} />
-                </div>
-                <div>
-                  <h3 className="profile-modal-title">Set up Authenticator App</h3>
-                  <p className="profile-modal-subtitle">Google Authenticator, Microsoft Authenticator, Authy, Apple Passwords</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="profile-modal-close-btn"
-                onClick={() => setShowTwoFactorSetupModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
+      <ProfileTwoFactorModals
+        showTwoFactorSetupModal={showTwoFactorSetupModal}
+        setShowTwoFactorSetupModal={setShowTwoFactorSetupModal}
+        twoFactorSetupData={twoFactorSetupData}
+        twoFactorVerifyCode={twoFactorVerifyCode}
+        setTwoFactorVerifyCode={setTwoFactorVerifyCode}
+        twoFactorVerifyError={twoFactorVerifyError}
+        twoFactorVerifyLoading={twoFactorVerifyLoading}
+        handleVerifyAndEnable2FA={handleVerifyAndEnable2FA}
+        copiedSecret={copiedSecret}
+        copiedBackupCodes={copiedBackupCodes}
+        copyText={copyText}
+        showDisable2FAModal={showDisable2FAModal}
+        setShowDisable2FAModal={setShowDisable2FAModal}
+        disablePassword={disablePassword}
+        setDisablePassword={setDisablePassword}
+        disableCode={disableCode}
+        setDisableCode={setDisableCode}
+        disableError={disableError}
+        disableLoading={disableLoading}
+        handleDisable2FA={handleDisable2FA}
+      />
 
-            <div className="profile-modal-body">
-              {/* Step 1: Scan QR */}
-              <div className="profile-2fa-step">
-                <div className="profile-2fa-step-badge">1</div>
-                <div className="profile-2fa-step-content">
-                  <h4 className="profile-2fa-step-title">Scan this QR Code</h4>
-                  <p className="profile-2fa-step-desc">
-                    Open your authenticator app, tap <strong>"+"</strong> or <strong>"Add account"</strong>, and scan the QR code.
-                  </p>
-                  
-                  <div className="profile-2fa-qr-wrapper">
-                    <img
-                      src={twoFactorSetupData.qrCode}
-                      alt="Two-Factor QR Code"
-                      className="profile-2fa-qr-image"
-                    />
-                  </div>
-
-                  <div className="profile-2fa-manual-key-box">
-                    <span className="profile-2fa-manual-label">Can't scan? Use this setup key:</span>
-                    <div className="profile-2fa-key-row">
-                      <code className="profile-2fa-key-code">{twoFactorSetupData.secret}</code>
-                      <button
-                        type="button"
-                        className="profile-2fa-copy-btn"
-                        onClick={() => copyText(twoFactorSetupData.secret, 'secret')}
-                      >
-                        {copiedSecret ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedSecret ? 'Copied' : 'Copy Key'}</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Step 2: Backup Codes */}
-              <div className="profile-2fa-step">
-                <div className="profile-2fa-step-badge">2</div>
-                <div className="profile-2fa-step-content">
-                  <div className="profile-2fa-backup-header">
-                    <div>
-                      <h4 className="profile-2fa-step-title">Save Recovery Backup Codes</h4>
-                      <p className="profile-2fa-step-desc">
-                        If you ever lose access to your phone, each of these one-time codes can be used once to log in.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="profile-2fa-copy-backup-btn"
-                      onClick={() => copyText(twoFactorSetupData.backupCodes.join('\n'), 'backup')}
-                    >
-                      {copiedBackupCodes ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedBackupCodes ? 'Copied All' : 'Copy All Codes'}</span>
-                    </button>
-                  </div>
-
-                  <div className="profile-2fa-backup-grid">
-                    {twoFactorSetupData.backupCodes.map((code, idx) => (
-                      <div key={idx} className="profile-2fa-backup-pill">
-                        <code>{code}</code>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Step 3: Enter Code */}
-              <div className="profile-2fa-step">
-                <div className="profile-2fa-step-badge">3</div>
-                <div className="profile-2fa-step-content">
-                  <h4 className="profile-2fa-step-title">Verify 6-Digit Code</h4>
-                  <p className="profile-2fa-step-desc">
-                    Enter the rolling 6-digit code currently displayed in your authenticator app to complete activation.
-                  </p>
-
-                  {twoFactorVerifyError && (
-                    <div className="profile-modal-error">
-                      <AlertCircle size={16} />
-                      <span>{twoFactorVerifyError}</span>
-                    </div>
-                  )}
-
-                  <form className="profile-2fa-verify-form" onSubmit={handleVerifyAndEnable2FA}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      autoFocus
-                      placeholder="••••••"
-                      className="profile-2fa-code-input"
-                      value={twoFactorVerifyCode}
-                      onChange={(e) => setTwoFactorVerifyCode(e.target.value.replace(/\D/g, ''))}
-                    />
-
-                    <button
-                      type="submit"
-                      className="profile-2fa-submit-btn"
-                      disabled={twoFactorVerifyLoading || twoFactorVerifyCode.length !== 6}
-                    >
-                      <CheckCircle2 size={16} />
-                      <span>{twoFactorVerifyLoading ? 'Verifying code...' : 'Verify & Enable 2FA'}</span>
-                    </button>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DISABLE 2FA MODAL */}
-      {showDisable2FAModal && (
-        <div className="profile-modal-backdrop" onClick={() => setShowDisable2FAModal(false)}>
-          <div className="profile-modal-dialog profile-disable-2fa-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="profile-modal-header">
-              <div className="profile-modal-title-wrap">
-                <div className="profile-modal-icon-badge danger">
-                  <Shield size={20} />
-                </div>
-                <div>
-                  <h3 className="profile-modal-title">Disable Two-Factor Authentication</h3>
-                  <p className="profile-modal-subtitle">Turn off authenticator app verification</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="profile-modal-close-btn"
-                onClick={() => setShowDisable2FAModal(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleDisable2FA} className="profile-disable-form">
-              <div className="profile-disable-warning">
-                <AlertCircle size={18} />
-                <span>Disabling 2FA reduces account security. Anyone who knows your password can log in without a secondary check.</span>
-              </div>
-
-              {disableError && (
-                <div className="profile-modal-error">
-                  <AlertCircle size={16} />
-                  <span>{disableError}</span>
-                </div>
-              )}
-
-              <div className="profile-form-group">
-                <label className="profile-label">Current Account Password</label>
-                <input
-                  type="password"
-                  className="profile-input"
-                  placeholder="Enter your current password"
-                  value={disablePassword}
-                  onChange={(e) => setDisablePassword(e.target.value)}
-                />
-              </div>
-
-              <div className="profile-disable-or-divider">
-                <span>OR</span>
-              </div>
-
-              <div className="profile-form-group">
-                <label className="profile-label">Current 6-Digit Authenticator Code</label>
-                <input
-                  type="text"
-                  maxLength={6}
-                  className="profile-input"
-                  placeholder="••••••"
-                  value={disableCode}
-                  onChange={(e) => setDisableCode(e.target.value.replace(/\D/g, ''))}
-                />
-              </div>
-
-              <div className="profile-modal-actions">
-                <button
-                  type="button"
-                  className="profile-modal-cancel-btn"
-                  onClick={() => setShowDisable2FAModal(false)}
-                  disabled={disableLoading}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="profile-modal-danger-btn"
-                  disabled={disableLoading || (!disablePassword && !disableCode)}
-                >
-                  {disableLoading ? 'Disabling...' : 'Confirm & Turn Off 2FA'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
       {avatarPicked && (
         <ImageCropDialog
           file={avatarPicked}

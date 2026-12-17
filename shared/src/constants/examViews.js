@@ -11,13 +11,19 @@ export const MAX_DAY_N_KEY = 'max_day_n';
 export const MAX_STATUS_KEY = 'max_status';
 
 /** Fixed options for per-shift Exam Day status (auto from Requested vs Reached). */
-export const EXAM_DAY_STATUS_OPTIONS = ['completed', 'pending'];
+export const EXAM_DAY_STATUS_OPTIONS = ['completed', 'partial', 'pending'];
 
 /** Default / legacy tab — existing exam tables map here. */
 export const DEFAULT_EXAM_VIEW = 'center-list';
 
+/** Bio Address tab — exam-scoped address sheet (no exam-date focus picker). */
+export const BIO_ADDRESS_VIEW = 'bio-address';
+
 /** Exam Day tab — live expanded view of Center list (center × date). */
 export const EXAM_DAY_VIEW = 'exam-day';
+
+/** Map view tab — geographic / map surface for the open exam. */
+export const MAP_VIEW = 'map-view';
 
 /** Op/Guard Calling tab — own row bag expanded from Center list. */
 export const OPERATOR_GUARD_CALLING_VIEW = 'operator-guard-calling';
@@ -61,10 +67,12 @@ export const CALLING_LABEL_DEFAULT_TARGET_KEY = 'designation';
 /** Exam operational views (sidebar + /exams/:id/:subTab). */
 export const EXAM_VIEWS = [
   { key: 'center-list', label: 'Center list' },
+  { key: BIO_ADDRESS_VIEW, label: 'Bio Address' },
   { key: 'op-guard-list', label: 'Op/Guard List' },
   { key: 'mock-day', label: 'Mock Day' },
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },
   { key: EXAM_DAY_VIEW, label: 'Exam Day' },
+  { key: MAP_VIEW, label: 'Map view' },
 ];
 
 export const EXAM_VIEW_KEYS = EXAM_VIEWS.map((v) => v.key);
@@ -72,8 +80,19 @@ export const EXAM_VIEW_KEYS = EXAM_VIEWS.map((v) => v.key);
 /** Exam Day uses Center list rows + a different (expanded) view — not a separate row set. */
 export const isExamDayView = (view) => String(view || '').trim() === EXAM_DAY_VIEW;
 
+export const isBioAddressView = (view) => String(view || '').trim() === BIO_ADDRESS_VIEW;
+
 export const isOperatorGuardCallingView = (view) =>
   String(view || '').trim() === OPERATOR_GUARD_CALLING_VIEW;
+
+/**
+ * Views that Unique-import on the server (rollup + page) instead of all=1 in the browser.
+ * Exam Day / Calling keep their own expand paths.
+ */
+export const supportsServerUniqueRollup = (view) => {
+  const v = String(view || '').trim();
+  return v === 'op-guard-list' || v === BIO_ADDRESS_VIEW;
+};
 
 /**
  * Tabs that persist their own Mongo row bag (not the shared Center list spreadsheet).

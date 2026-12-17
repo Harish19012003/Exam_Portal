@@ -1,7 +1,8 @@
-import { isSharedImportedField } from '@exam-view/shared';
+import { EXAM_DAY_STATUS_OPTIONS, isSharedImportedField } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import {
+  dateShiftHiddenKeySet,
   isAllDayDateShiftField,
   isDateShiftField,
   isSummaryDateShiftField,
@@ -19,9 +20,12 @@ import {
 /** Map builder field types onto DynamicTable DataType */
 const toTableDataType = (field) => {
   const t = getEffectiveDataType(field);
-  if (t === 'code' || t === 'mono') return 'text';
+  if (t === 'code' || t === 'mono' || t === 'sequence') return 'text';
+  if (t === 'smartPick') return 'dropdown';
   if (t === 'dot') return 'boolean';
-  if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary') return 'text';
+  if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary' || t === 'lookup') {
+    return 'text';
+  }
   return t || 'text';
 };
 
@@ -37,7 +41,7 @@ const auditCol = (key, label, dataType, order, width = 160) => ({
   label,
   dataType,
   order,
-  visible: true,
+  visible: false,
   pinned: null,
   width,
   editable: false,
@@ -46,7 +50,7 @@ const auditCol = (key, label, dataType, order, width = 160) => ({
   sortable: true,
 });
 
-/** System audit columns always shown on the exams table */
+/** System audit columns on the exams table (hidden by default; toggle in column visibility) */
 export const EXAM_AUDIT_COLUMNS = [
   auditCol('__created_by', 'Created by', 'text', 8998, 160),
   auditCol('__updated_by', 'Modify by', 'text', 8999, 160),
@@ -65,8 +69,9 @@ const MODIFY_BY_KEYS = new Set([
 ]);
 
 /** DynamicTable columns for field-builder defs only (no audit columns); shared by exams and vendors */
-export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
-  (fields || []).map((field, index) => {
+export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
+  const hiddenDateShiftKeys = dateShiftHiddenKeySet(dateShifts);
+  return (fields || []).map((field, index) => {
     const userTagsField = isUserTagsField(field);
     // User-tag assignees follow the field type only: Dropdown/Status = one person;
     // Multiselect/Tags = many. Ignore stale allowMultiple (older saves forced multi).
@@ -77,8 +82,14 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         ? 'multiselect'
         : 'dropdown'
       : toTableDataType(field);
-    const isAuto = field.autoFill && field.autoFill !== 'none';
-    const options = userTagsField ? [] : resolveFieldOptions(field);
+    const isAuto =
+      (field.autoFill && field.autoFill !== 'none') || field.dataType === 'sequence';
+    const isShiftStatus = String(field.examDayImportRole || '') === 'shiftStatus';
+    const options = userTagsField
+      ? []
+      : isShiftStatus
+        ? [...EXAM_DAY_STATUS_OPTIONS]
+        : resolveFieldOptions(field);
     const accentColor = resolveDateShiftFieldAccent(field, dateShifts);
     const dateShiftCol = isDateShiftField(field);
     return {
@@ -86,7 +97,8 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
       label: field.label || field.key,
       dataType,
       order: field.order ?? index + 1,
-      visible: true,
+      // Chip-off date×shift keys start hidden; other fields stay visible.
+      visible: !(dateShiftCol && hiddenDateShiftKeys.has(field.key)),
       pinned: null,
       // Date×shift: always resolve from features.dateShifts template (per-shift / allDay / summary).
       width: dateShiftCol
@@ -117,6 +129,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         dataType !== 'composite' &&
         field.dataType !== 'linked' &&
         field.dataType !== 'fromExam' &&
+        field.dataType !== 'lookup' &&
         !isCombinedField(field) &&
         !isSummaryField(field) &&
         !isSharedImportedField(field) &&
@@ -128,6 +141,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
         isSharedImportedField(field) || isCombinedField(field)
           ? field.sharedFromLabel || undefined
           : undefined,
+      lookupFrom: field.dataType === 'lookup' && field.lookupFrom ? field.lookupFrom : undefined,
       combined: isCombinedField(field) ? field.combine : undefined,
       lookup: isTableSourceField(field)
         ? {
@@ -147,6 +161,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
       required: Boolean(field.required) && !isAuto,
       filterable: true,
       sortable: true,
+      filterAsList: Boolean(field.filterAsList),
       options: options.length ? options : undefined,
       formula: field.formula,
       resultType: dataType === 'formula' ? field.resultType || 'text' : undefined,
@@ -160,6 +175,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) =>
       ...(accentColor ? { accentColor } : {}),
     };
   });
+};
 
 const isAuditLikeKey = (key) => {
   const k = String(key || '').trim().toLowerCase();
@@ -183,7 +199,8 @@ export const buildExamTableColumns = (fields = [], options = {}) => {
   const auditFromBuilder = [];
   dynamic.forEach((c) => {
     if (isAuditLikeKey(c.key)) {
-      auditFromBuilder.push(c);
+      // Always lock builder audit-like fields so table chrome can gray them.
+      auditFromBuilder.push({ ...c, editable: false });
       return;
     }
     const src = fieldByKey.get(String(c.key || ''));
@@ -250,10 +267,15 @@ export const buildExamTableRows = (exams = []) =>
       if (!(k in values)) values[k] = updatedLabel;
     });
 
+    const uniqueMemberIds = Array.isArray(exam.uniqueMemberIds)
+      ? exam.uniqueMemberIds.map(String).filter(Boolean)
+      : undefined;
+
     return {
       rowId: exam.id,
       id: exam.id,
       version: 1,
       values,
+      ...(uniqueMemberIds?.length ? { uniqueMemberIds } : {}),
     };
   });

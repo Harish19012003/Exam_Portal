@@ -90,9 +90,14 @@ const cleanName = (value) => {
 const cleanColor = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? String(value).toLowerCase() : fallback);
 
 const usersByTag = async (em) => {
-  const users = await em.find(User, {}, { fields: ['_id', 'tag_ids'] });
+  // Aggregate counts in Mongo instead of loading every user document.
+  const docs = await em.aggregate(User, [
+    { $match: { tag_ids: { $exists: true, $ne: [] } } },
+    { $unwind: '$tag_ids' },
+    { $group: { _id: '$tag_ids', count: { $sum: 1 } } },
+  ]);
   const counts = new Map();
-  users.forEach((u) => (Array.isArray(u.tag_ids) ? u.tag_ids : []).forEach((id) => counts.set(String(id), (counts.get(String(id)) || 0) + 1)));
+  (docs || []).forEach((d) => counts.set(String(d._id), Number(d.count) || 0));
   return counts;
 };
 
@@ -199,11 +204,10 @@ export const deleteTag = async (id) => {
   everyTag.forEach((t) => {
     if (String(t.parent_id || '') === tagId) t.parent_id = tag.parent_id || null;
   });
-  const users = await em.find(User, {});
-  users.forEach((u) => {
-    if (Array.isArray(u.tag_ids) && u.tag_ids.map(String).includes(tagId)) {
-      u.tag_ids = u.tag_ids.map(String).filter((t) => t !== tagId);
-    }
+  // Only users that carry this tag — pull via nativeUpdate, not a full user table scan.
+  const tagged = await em.find(User, { tag_ids: tagId }, { fields: ['_id', 'tag_ids'] });
+  tagged.forEach((u) => {
+    u.tag_ids = (Array.isArray(u.tag_ids) ? u.tag_ids : []).map(String).filter((t) => t !== tagId);
   });
   em.remove(tag);
   await em.flush();
@@ -212,7 +216,9 @@ export const deleteTag = async (id) => {
 
 const assertTagsExist = async (em, tagIds) => {
   if (!tagIds.length) return;
-  const known = new Set((await em.find(UserTag, {})).map((t) => String(t.id ?? t._id)));
+  const known = new Set(
+    (await em.find(UserTag, {}, { fields: ['id'] })).map((t) => String(t.id ?? t._id)),
+  );
   const missing = tagIds.find((t) => !known.has(t));
   if (missing) throw validationError('One of the tags no longer exists. Reload and try again.');
 };

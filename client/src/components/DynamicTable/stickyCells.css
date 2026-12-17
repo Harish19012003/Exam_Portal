@@ -1,5 +1,17 @@
 /* Sticky checkbox / actions / pinned columns — must stay fully opaque while scrolling */
 
+/*
+ * Tables keep the violet table-accent palette. Remap --primary-* inside the
+ * table shell so chrome can use a different brand (#5f6af7) without tinting grids.
+ */
+.dt-themed,
+.exams-dynamic-table-wrap {
+  --primary-color: var(--table-accent, #5c43fa);
+  --primary-hover: var(--table-accent-hover, #4e39d4);
+  --primary-light: var(--table-accent-light, #f0edff);
+  --primary-rgb: var(--table-accent-rgb, 92, 67, 250);
+}
+
 .dt-sticky-cell {
   position: sticky !important;
   background-clip: border-box !important;
@@ -38,12 +50,12 @@
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--left,
 .dark .dt-grid > thead th.dt-sticky-th--left {
-  box-shadow: 2px 0 0 0 #1f2937, 1px 0 0 0 #4b5563 !important;
+  box-shadow: 2px 0 0 0 var(--bg-app, #030712), 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-grid > thead th.dt-sticky-th--right,
 .dark .dt-grid > thead th.dt-sticky-th--right {
-  box-shadow: -2px 0 0 0 #1f2937, -1px 0 0 0 #4b5563 !important;
+  box-shadow: -2px 0 0 0 var(--bg-app, #030712), -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Keep the actions body cell above any right-pinned data columns. */
@@ -53,85 +65,85 @@
 
 .group:hover > .dt-sticky-cell--left,
 .group:hover > .dt-sticky-cell--right {
-  background-color: #f3f0ff !important;
+  background-color: #ede9fe !important;
 }
 
 .group:hover > .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
+  box-shadow: 2px 0 0 0 #ede9fe, 1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
+  box-shadow: -2px 0 0 0 #ede9fe, -1px 0 0 0 #c4b5fd !important;
 }
 
 .dt-sticky-cell--selected {
-  background-color: #ebe4ff !important;
+  background-color: #f3f0ff !important;
 }
 
 .dt-sticky-cell--selected.dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #ebe4ff, 1px 0 0 0 #c4b5fd !important;
+  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
 }
 
 .dt-sticky-cell--selected.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #ebe4ff, -1px 0 0 0 #c4b5fd !important;
+  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--selected.dt-sticky-cell--left {
-  background-color: #ebe4ff !important;
-  box-shadow: 2px 0 0 0 #ebe4ff, 1px 0 0 0 #c4b5fd !important;
+  background-color: #f3f0ff !important;
+  box-shadow: 2px 0 0 0 #f3f0ff, 1px 0 0 0 #c4b5fd !important;
 }
 
 .group:hover > .dt-sticky-cell--selected.dt-sticky-cell--right {
-  background-color: #ebe4ff !important;
-  box-shadow: -2px 0 0 0 #ebe4ff, -1px 0 0 0 #c4b5fd !important;
+  background-color: #f3f0ff !important;
+  box-shadow: -2px 0 0 0 #f3f0ff, -1px 0 0 0 #c4b5fd !important;
 }
 
-/* Dark theme */
+/* Dark theme — same black as page --bg-app (not green-tinted card fills) */
 [data-theme='dark'] .dt-sticky-cell,
 .dark .dt-sticky-cell {
-  background-color: #111827 !important;
+  background-color: var(--bg-app, #030712) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--left,
 .dark .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #111827, 1px 0 0 0 #374151 !important;
+  box-shadow: 2px 0 0 0 var(--bg-app, #030712), 1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--right,
 .dark .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #111827, -1px 0 0 0 #374151 !important;
+  box-shadow: -2px 0 0 0 var(--bg-app, #030712), -1px 0 0 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--right {
-  background-color: #1f2937 !important;
+  background-color: #0f172a !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--left,
 .dark .group:hover > .dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #1f2937, 1px 0 0 0 #4b5563 !important;
+  box-shadow: 2px 0 0 0 #0f172a, 1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .group:hover > .dt-sticky-cell--right,
 .dark .group:hover > .dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #1f2937, -1px 0 0 0 #4b5563 !important;
+  box-shadow: -2px 0 0 0 #0f172a, -1px 0 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected,
 .dark .dt-sticky-cell--selected {
-  background-color: #172554 !important;
+  background-color: #111827 !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--left,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--left {
-  box-shadow: 2px 0 0 0 #172554, 1px 0 0 0 #3b82f6 !important;
+  box-shadow: 2px 0 0 0 #111827, 1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 [data-theme='dark'] .dt-sticky-cell--selected.dt-sticky-cell--right,
 .dark .dt-sticky-cell--selected.dt-sticky-cell--right {
-  box-shadow: -2px 0 0 0 #172554, -1px 0 0 0 #3b82f6 !important;
+  box-shadow: -2px 0 0 0 #111827, -1px 0 0 0 rgba(19, 194, 150, 0.35) !important;
 }
 
 /* Scrolling body cells must stay under sticky columns */
@@ -144,10 +156,26 @@
 .dt-grid > tbody > tr > td {
   border-bottom-width: var(--dt-h-width, 1px) !important;
   border-bottom-style: solid;
+  border-bottom-color: var(--dt-h-color, #e5e7eb) !important;
 }
 
 .dt-grid[data-h-custom] > tbody > tr > td {
   border-bottom-color: var(--dt-h-color) !important;
+}
+
+.dt-grid > thead > tr > th {
+  border-bottom-width: var(--dt-h-width, 1px) !important;
+  border-bottom-style: solid;
+  border-bottom-color: var(--dt-h-color, #e5e7eb) !important;
+}
+
+/* No vertical rule on the flex spacer — it only fills empty width before Actions. */
+.dt-grid > thead > tr > th[data-col-key='__actions_spacer'],
+.dt-grid > tbody > tr > td[data-col-key='__actions_spacer'],
+.dt-grid > tfoot > tr > td[data-col-key='__actions_spacer'] {
+  border-left: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
 }
 
 .dt-grid > thead > tr > th:not(:last-child),
@@ -247,6 +275,94 @@
   background-color: var(--dt-stripe-bg) !important;
 }
 
+/*
+ * Created / Modify audit columns only — gray fill on every DynamicTable.
+ * Match by data-readonly-col (set only for audit keys) OR known audit data-col-key.
+ */
+.dt-grid > tbody > tr > td[data-readonly-col],
+.dt-grid > tbody > tr > td[data-col-key='__created_by'],
+.dt-grid > tbody > tr > td[data-col-key='__updated_by'],
+.dt-grid > tbody > tr > td[data-col-key='created_by'],
+.dt-grid > tbody > tr > td[data-col-key='created_at'],
+.dt-grid > tbody > tr > td[data-col-key='updated_at'],
+.dt-grid > tbody > tr > td[data-col-key='updated_by'],
+.dt-grid > tbody > tr > td[data-col-key='modify_by'],
+.dt-grid > tbody > tr > td[data-col-key='modified_by'],
+.dt-themed .dt-grid > tbody > tr > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false'] > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-readonly-col],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='__created_by'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='__updated_by'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='created_at'],
+.dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false']:not(:hover):not([style*='background']) > td[data-col-key='updated_at'],
+.group:hover > td[data-readonly-col],
+.group:hover > td[data-col-key='__created_by'],
+.group:hover > td[data-col-key='__updated_by'],
+.group:hover > td[data-col-key='created_at'],
+.group:hover > td[data-col-key='updated_at'] {
+  background-color: #eceef2 !important;
+  color: #6b7280 !important;
+}
+
+.dt-grid > tbody > tr:hover > td[data-readonly-col],
+.dt-grid > tbody > tr:hover > td[data-col-key='__created_by'],
+.dt-grid > tbody > tr:hover > td[data-col-key='__updated_by'],
+.dt-grid > tbody > tr:hover > td[data-col-key='created_at'],
+.dt-grid > tbody > tr:hover > td[data-col-key='updated_at'],
+.group:hover > td[data-readonly-col] {
+  background-color: #e2e5eb !important;
+}
+
+.dark .dt-grid > tbody > tr > td[data-readonly-col],
+.dark .dt-grid > tbody > tr > td[data-col-key='__created_by'],
+.dark .dt-grid > tbody > tr > td[data-col-key='__updated_by'],
+.dark .dt-grid > tbody > tr > td[data-col-key='created_at'],
+.dark .dt-grid > tbody > tr > td[data-col-key='updated_at'],
+.dark .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[aria-selected='false'] > td[data-readonly-col],
+.dark .group:hover > td[data-readonly-col] {
+  background-color: #141c19 !important;
+  color: #9ca3af !important;
+}
+
+.dark .dt-grid > tbody > tr:hover > td[data-readonly-col],
+.dark .group:hover > td[data-readonly-col] {
+  background-color: #1a2420 !important;
+}
+
+.dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dt-grid > thead > tr > th[data-col-key='__created_by'],
+.dt-grid > thead > tr > th[data-col-key='__updated_by'],
+.dt-grid > thead > tr > th[data-col-key='created_at'],
+.dt-grid > thead > tr > th[data-col-key='updated_at'],
+.dt-themed[data-dt-head] .dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]),
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'],
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'] {
+  background-color: #e2e5eb !important;
+  color: #6b7280 !important;
+}
+
+.dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]) *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'] *,
+.dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'] * {
+  color: #6b7280 !important;
+}
+
+.dark .dt-grid > thead > tr > th[data-readonly-col]:not([data-col-accent]),
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]),
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__created_by'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='__updated_by'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='created_at'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-col-key='updated_at'],
+.dark .dt-themed[data-dt-head] .dt-grid > thead th[data-readonly-col]:not([data-col-accent]) * {
+  background-color: #141c19 !important;
+  color: #9ca3af !important;
+}
+
 /* The sticky columns' opaque edge must match the shaded row, or it shows as a white band beside them. */
 .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[data-stripe='1'][aria-selected='false']:not(:hover):not([style*='background']) > td.dt-sticky-cell--left {
   box-shadow: 2px 0 0 0 var(--dt-stripe-bg), 1px 0 0 0 #e5e7eb !important;
@@ -271,19 +387,19 @@
 
 /*
  * Edge + first/last data gutters — same L/R padding on every DynamicTable
- * (Users, Exams, Vendors, …). Wide sticky curtains used to eat this space.
+ * (Users, Exams, Vendors, …). Keep left first-col and right Actions edges matched.
  */
 .dt-grid > thead > tr > th[data-col-key='__checkbox'] + th > div {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 .dt-grid > tbody > tr > td[data-col-key='__checkbox'] + td {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] + td {
-  padding-left: 12px !important;
+  padding-left: 8px !important;
 }
 
-/* Match the right edge to the left: pad sticky Actions the same as checkbox. */
+/* Outer right edge matches outer left: same inset on sticky Actions. */
 .dt-grid > thead > tr > th[data-col-key='__actions'],
 .dt-grid > tbody > tr > td.dt-sticky-cell--actions,
 .dt-grid > tfoot > tr > td[data-col-key='__actions'] {
@@ -294,11 +410,59 @@
 /* Last data column before Actions — same breathing room as first after checkbox. */
 .dt-grid > thead > tr > th:has(+ th[data-col-key='__actions']) > div,
 .dt-grid > thead > tr > th:has(+ th[data-col-key='__add_column']) > div {
-  padding-right: 12px !important;
+  padding-right: 8px !important;
 }
 .dt-grid > tbody > tr > td:has(+ td.dt-sticky-cell--actions),
 .dt-grid > tbody > tr > td:has(+ td[data-col-key='__add_column']),
 .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__actions']),
 .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__add_column']) {
-  padding-right: 12px !important;
+  padding-right: 8px !important;
+}
+
+/* Checkbox column: equal outer inset on the left edge of the table. */
+.dt-grid > thead > tr > th[data-col-key='__checkbox'],
+.dt-grid > tbody > tr > td[data-col-key='__checkbox'],
+.dt-grid > tfoot > tr > td[data-col-key='__checkbox'] {
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
+/*
+ * Mobile: the sticky checkbox band reads as a fat left margin while Actions hug
+ * the right edge. Shrink the band and mirror the outer inset.
+ */
+@media (max-width: 768px) {
+  .dt-grid col[data-col-key='__checkbox'],
+  .dt-grid > thead > tr > th[data-col-key='__checkbox'],
+  .dt-grid > tbody > tr > td[data-col-key='__checkbox'],
+  .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] {
+    width: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+    box-sizing: border-box;
+  }
+
+  .dt-grid > thead > tr > th[data-col-key='__checkbox'] + th > div,
+  .dt-grid > tbody > tr > td[data-col-key='__checkbox'] + td,
+  .dt-grid > tfoot > tr > td[data-col-key='__checkbox'] + td {
+    padding-left: 4px !important;
+  }
+
+  .dt-grid > thead > tr > th[data-col-key='__actions'],
+  .dt-grid > tbody > tr > td.dt-sticky-cell--actions,
+  .dt-grid > tfoot > tr > td[data-col-key='__actions'] {
+    padding-left: 4px !important;
+    padding-right: 6px !important;
+  }
+
+  .dt-grid > thead > tr > th:has(+ th[data-col-key='__actions']) > div,
+  .dt-grid > thead > tr > th:has(+ th[data-col-key='__add_column']) > div,
+  .dt-grid > tbody > tr > td:has(+ td.dt-sticky-cell--actions),
+  .dt-grid > tbody > tr > td:has(+ td[data-col-key='__add_column']),
+  .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__actions']),
+  .dt-grid > tfoot > tr > td:has(+ td[data-col-key='__add_column']) {
+    padding-right: 4px !important;
+  }
 }

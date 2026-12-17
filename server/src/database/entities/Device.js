@@ -21,5 +21,10 @@ export const DeviceSchema = new EntitySchema({
     created_at: { type: 'Date', onCreate: () => new Date() },
     updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
-  indexes: [{ properties: ['updated_at'] }, { properties: ['exam_id'] }],
+  indexes: [
+    { properties: ['updated_at'] },
+    { properties: ['exam_id'] },
+    /** Per-exam Param list: filter exam + sort newest-first. */
+    { properties: ['exam_id', 'created_at'] },
+  ],
 });

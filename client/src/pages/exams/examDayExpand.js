@@ -7,7 +7,6 @@ import {
   CENTER_CODE_KEY,
   EXAM_DATE_KEY,
   EXAM_DAY_META_KEY,
-  EXAM_DAY_STATUS_OPTIONS,
   MAX_DAY_N_KEY,
   MAX_STATUS_KEY,
   isSharedImportedField,
@@ -132,22 +131,32 @@ export const examDayFieldKeysForHiddenShifts = ({
   return keys;
 };
 
-/** Status keys for shifts that are still visible on Center list (for Max Status formula). */
-export const examDayVisibleStatusKeys = ({
+/**
+ * Status + requested-count keys for visible Center shifts (Max Status ignores Requested ≤ 0).
+ */
+export const examDayVisibleStatusRollups = ({
   fields = [],
   centerListDateShifts = null,
   hiddenShiftIds = null,
 } = {}) => {
   const hidden = hiddenShiftIds instanceof Set ? hiddenShiftIds : new Set(hiddenShiftIds || []);
   const list = Array.isArray(fields) ? fields : [];
-  const keys = [];
+  const pairs = [];
   examDayShiftSuggestions(centerListDateShifts).forEach((shift) => {
     if (hidden.has(String(shift.id))) return;
-    const matched = matchExamDayShiftStatusField(list, shift);
-    keys.push(matched?.key || examDayShiftStatusKey(shift));
+    const statusMatched = matchExamDayShiftStatusField(list, shift);
+    const countMatched = matchExamDayShiftField(list, shift);
+    const statusKey = String(statusMatched?.key || examDayShiftStatusKey(shift) || '').trim();
+    const countKey = String(countMatched?.key || shiftBaseKey(shift) || '').trim();
+    if (!statusKey) return;
+    pairs.push({ statusKey, countKey });
   });
-  return keys.filter(Boolean);
+  return pairs;
 };
+
+/** Status keys for shifts that are still visible on Center list (for Max Status formula). */
+export const examDayVisibleStatusKeys = (args) =>
+  examDayVisibleStatusRollups(args).map((p) => p.statusKey);
 import {
   normalizeDateShiftsConfig,
   resolveDayAggregateFromRow,
@@ -289,14 +298,23 @@ export const examDayShiftReachedKey = (shift) => `${shiftBaseKey(shift)}_reached
 
 /**
  * Per-shift status from Requested (count) vs Reached.
- * Reached >= Requested → completed; empty Reached or shortfall → pending.
+ * - Requested 0 (or less) → blank (N/A; Max Status ignores this shift)
+ * - Reached empty → pending
+ * - Reached >= Requested → completed
+ * - Reached > 0 but < Requested → partial
+ * - Reached = 0 → pending
  */
 export const computeExamDayShiftStatus = (requested, reached) => {
+  const req = toShiftNumber(requested);
+  // Zero requested = no manpower for this shift — leave blank; Max Status skips it.
+  if (req != null && req <= 0) return '';
+
   const rch = toShiftNumber(reached);
   if (rch == null) return 'pending';
-  const req = toShiftNumber(requested);
-  if (req == null) return 'pending';
-  return rch >= req ? 'completed' : 'pending';
+  if (req == null) return rch > 0 ? 'partial' : 'pending';
+  if (rch >= req) return 'completed';
+  if (rch > 0) return 'partial';
+  return 'pending';
 };
 
 const shiftHintFromReachedField = (reachedField) => {
@@ -417,18 +435,44 @@ export const matchExamDayShiftStatusField = (fields, shift) => {
 };
 
 /**
- * Max Status formula: all completed → completed;
- * any completed (rest pending/blank) → partial; else pending.
+ * Max Status formula: shifts with Requested ≤ 0 are ignored.
+ * Among active shifts: all completed → completed; any completed/partial → partial; else pending.
+ *
+ * @param {Array<string|{statusKey:string,countKey?:string}>} statusKeysOrPairs
  */
-export const buildMaxStatusFormula = (statusKeys = []) => {
-  const keys = (Array.isArray(statusKeys) ? statusKeys : [])
-    .map((k) => String(k || '').trim())
+export const buildMaxStatusFormula = (statusKeysOrPairs = []) => {
+  const pairs = (Array.isArray(statusKeysOrPairs) ? statusKeysOrPairs : [])
+    .map((item) => {
+      if (item && typeof item === 'object') {
+        const statusKey = String(item.statusKey || item.status || '').trim();
+        const countKey = String(item.countKey || item.count || '').trim();
+        return statusKey ? { statusKey, countKey } : null;
+      }
+      const statusKey = String(item || '').trim();
+      return statusKey ? { statusKey, countKey: '' } : null;
+    })
     .filter(Boolean);
-  if (!keys.length) return '""';
-  const refs = keys.map((k) => `{${k}}`);
-  const allCompleted = refs.map((r) => `${r}==="completed"`).join('&&');
-  const anyCompleted = refs.map((r) => `${r}==="completed"`).join('||');
-  return `IFS(${allCompleted},"completed",${anyCompleted},"partial",true,"pending")`;
+  if (!pairs.length) return '""';
+
+  const allDone = pairs
+    .map(({ statusKey, countKey }) => {
+      const statusRef = `{${statusKey}}`;
+      if (!countKey) return `${statusRef}==="completed"`;
+      // Number cols empty → 0 in the formula engine, so ≤0 covers “no staff requested”.
+      return `(({${countKey}})<=0||${statusRef}==="completed")`;
+    })
+    .join('&&');
+
+  const anyActiveProgress = pairs
+    .map(({ statusKey, countKey }) => {
+      const statusRef = `{${statusKey}}`;
+      const progress = `(${statusRef}==="completed"||${statusRef}==="partial")`;
+      if (!countKey) return progress;
+      return `(({${countKey}})>0&&${progress})`;
+    })
+    .join('||');
+
+  return `IFS(${allDone},"completed",${anyActiveProgress},"partial",true,"pending")`;
 };
 
 export const matchMaxStatusField = (fields) => {
@@ -691,240 +735,7 @@ const resolveMaxDayFieldKey = (fields) => {
   return byLabel?.key || '';
 };
 
-const fieldHasKey = (fields, key) =>
-  (Array.isArray(fields) ? fields : []).some((f) => String(f?.key || '').trim() === key);
-
-const fieldMatchesExamDate = (fields) => {
-  if (fieldHasKey(fields, EXAM_DATE_KEY)) {
-    return (fields || []).find((f) => f.key === EXAM_DATE_KEY) || null;
-  }
-  return (
-    (fields || []).find((f) => f?.dataType === 'date' || f?.dataType === 'datetime') || null
-  );
-};
-
-/**
- * Checklist for Exam Day Bulk add: which import columns exist / are missing.
- * Includes per-shift status + Max Status rollup.
- * @returns {{ items: Array, missing: Array, ready: boolean, shiftSuggestions: Array, statusKeys: string[] }}
- */
-export const getExamDayImportFieldPlan = ({
-  fields = [],
-  centerListDateShifts = null,
-  hiddenShiftIds = null,
-} = {}) => {
-  const list = Array.isArray(fields) ? fields : [];
-  const hidden = hiddenShiftIds instanceof Set ? hiddenShiftIds : new Set(hiddenShiftIds || []);
-  const shiftSuggestions = examDayShiftSuggestions(centerListDateShifts).filter(
-    (s) => !hidden.has(String(s.id)),
-  );
-  const items = [];
-  const statusKeys = [];
-
-  const examDateField = fieldMatchesExamDate(list);
-  items.push({
-    id: 'exam_date',
-    role: 'examDate',
-    required: true,
-    label: 'Exam Date',
-    key: EXAM_DATE_KEY,
-    dataType: 'date',
-    present: Boolean(examDateField),
-    matchedKey: examDateField?.key || '',
-    hint: 'Filled from each Center list exam date',
-  });
-
-  shiftSuggestions.forEach((shift) => {
-    const matched = matchExamDayShiftField(list, shift);
-    items.push({
-      id: `shift_${shift.id}`,
-      role: 'shift',
-      required: true,
-      label: shift.label,
-      key: shift.key,
-      dataType: 'number',
-      examDayShiftId: shift.id,
-      present: Boolean(matched),
-      matchedKey: matched?.key || '',
-      hint: `Requested count from Center list “${shift.label}” for that date`,
-    });
-
-    const reachedMatched = matchExamDayShiftReachedField(list, shift);
-    items.push({
-      id: `shift_reached_${shift.id}`,
-      role: 'shiftReached',
-      required: true,
-      label: `${shift.label} Reached`,
-      key: examDayShiftReachedKey(shift),
-      dataType: 'number',
-      examDayShiftId: shift.id,
-      present: Boolean(reachedMatched),
-      matchedKey: reachedMatched?.key || '',
-      hint: `Actual reached count for ${shift.label} (drives status + First/Last T.)`,
-    });
-
-    const statusMatched = matchExamDayShiftStatusField(list, shift);
-    const statusKey = statusMatched?.key || examDayShiftStatusKey(shift);
-    statusKeys.push(statusKey);
-    items.push({
-      id: `shift_status_${shift.id}`,
-      role: 'shiftStatus',
-      required: true,
-      label: `${shift.label} status`,
-      key: examDayShiftStatusKey(shift),
-      dataType: 'status',
-      options: [...EXAM_DAY_STATUS_OPTIONS],
-      examDayShiftId: shift.id,
-      present: Boolean(statusMatched),
-      matchedKey: statusMatched?.key || '',
-      hint: `Auto · completed when Reached ≥ Requested for ${shift.label}`,
-    });
-
-    const firstTMatched = matchExamDayShiftFirstTField(list, shift);
-    items.push({
-      id: `shift_first_t_${shift.id}`,
-      role: 'shiftFirstT',
-      required: true,
-      label: `${shift.label} First T.`,
-      key: examDayShiftFirstTKey(shift),
-      dataType: 'datetime',
-      examDayShiftId: shift.id,
-      present: Boolean(firstTMatched),
-      matchedKey: firstTMatched?.key || '',
-      hint: `Set once when ${shift.label} Reached is first filled (kept on clear)`,
-    });
-
-    const lastTMatched = matchExamDayShiftLastTField(list, shift);
-    items.push({
-      id: `shift_last_t_${shift.id}`,
-      role: 'shiftLastT',
-      required: true,
-      label: `${shift.label} Last T.`,
-      key: examDayShiftLastTKey(shift),
-      dataType: 'datetime',
-      examDayShiftId: shift.id,
-      present: Boolean(lastTMatched),
-      matchedKey: lastTMatched?.key || '',
-      hint: `Updated every time ${shift.label} Reached changes (including clear)`,
-    });
-  });
-
-  const maxDayKey = resolveMaxDayFieldKey(list);
-  const maxField = maxDayKey ? list.find((f) => f.key === maxDayKey) : null;
-  items.push({
-    id: 'max_day_n',
-    role: 'maxDayN',
-    required: false,
-    label: 'Max Day N',
-    key: MAX_DAY_N_KEY,
-    dataType: 'number',
-    present: Boolean(maxField),
-    matchedKey: maxField?.key || '',
-    hint: 'Optional · copied Max Day N (skip import when 0)',
-  });
-
-  const maxStatusField = matchMaxStatusField(list);
-  const maxStatusFormula = buildMaxStatusFormula(statusKeys);
-  items.push({
-    id: 'max_status',
-    role: 'maxStatus',
-    required: true,
-    label: 'Max Status',
-    key: MAX_STATUS_KEY,
-    dataType: 'formula',
-    formula: maxStatusFormula,
-    present: Boolean(maxStatusField),
-    matchedKey: maxStatusField?.key || '',
-    hint: 'Read-only · completed / partial / pending from shift status columns',
-  });
-
-  const missing = items.filter((it) => it.required && !it.present);
-  return {
-    items,
-    missing,
-    ready: missing.length === 0,
-    shiftSuggestions,
-    statusKeys,
-    maxStatusFormula,
-  };
-};
-
-/** Field defs to insert for missing Exam Day import columns (Reached, status, times, Max Status). */
-export const buildMissingExamDayImportFields = ({
-  fields = [],
-  centerListDateShifts = null,
-  hiddenShiftIds = null,
-} = {}) => {
-  const plan = getExamDayImportFieldPlan({ fields, centerListDateShifts, hiddenShiftIds });
-  const usedKeys = new Set(
-    (Array.isArray(fields) ? fields : []).map((f) => String(f?.key || '').trim()).filter(Boolean),
-  );
-  const out = [];
-  const statusKeyByShiftId = new Map();
-
-  plan.items.forEach((it) => {
-    if (it.role === 'shiftStatus' && it.present && it.matchedKey) {
-      statusKeyByShiftId.set(it.examDayShiftId || it.id, it.matchedKey);
-    }
-  });
-
-  plan.items.forEach((it) => {
-    if (it.present) return;
-    let key = it.key;
-    if (usedKeys.has(key)) {
-      let n = 2;
-      while (usedKeys.has(`${key}_${n}`)) n += 1;
-      key = `${key}_${n}`;
-    }
-    usedKeys.add(key);
-    if (it.role === 'shiftStatus') {
-      statusKeyByShiftId.set(it.examDayShiftId || it.id, key);
-    }
-    out.push({
-      label: it.label,
-      key,
-      dataType: it.dataType,
-      required: false,
-      layout: 'full',
-      autoFill: 'none',
-      ...(it.examDayShiftId ? { examDayShiftId: it.examDayShiftId } : {}),
-      examDayImportRole: it.role,
-      ...(Array.isArray(it.options) && it.options.length
-        ? { options: it.options, optionsSource: 'manual', optionsText: it.options.join(', ') }
-        : {}),
-      ...(it.role === 'maxStatus' ? { formula: '', resultType: 'text' } : {}),
-    });
-  });
-
-  const statusKeys = plan.items
-    .filter((it) => it.role === 'shiftStatus')
-    .map((it) => statusKeyByShiftId.get(it.examDayShiftId || it.id) || it.matchedKey || it.key)
-    .filter(Boolean);
-  const formula = buildMaxStatusFormula(statusKeys);
-
-  const maxInOut = out.find((d) => d.examDayImportRole === 'maxStatus');
-  if (maxInOut) {
-    maxInOut.formula = formula;
-  } else {
-    const existingMax = matchMaxStatusField(fields);
-    if (existingMax?.key) {
-      out.push({
-        label: existingMax.label || 'Max Status',
-        key: existingMax.key,
-        dataType: 'formula',
-        formula,
-        resultType: 'text',
-        required: false,
-        layout: 'full',
-        autoFill: 'none',
-        examDayImportRole: 'maxStatus',
-        updateExisting: true,
-      });
-    }
-  }
-
-  return out;
-};
+export { getExamDayImportFieldPlan, buildMissingExamDayImportFields } from './examDayImportPlan';
 
 /** Shared / identity keys to copy from the center row when present on Exam Day. */
 const copyableCenterKeys = (targetFields, dateShiftKeys) => {
@@ -950,15 +761,23 @@ const copyableCenterKeys = (targetFields, dateShiftKeys) => {
  * Per-date Reached / First T. / Last T. come from `values.__exam_day[dateId]`;
  * status is derived from Requested (live count) vs Reached when Reached exists.
  *
+ * @param {string[]} [dateIds] When set, expand only these exam dates (server-paginated Exam Day).
  * @returns {{ rows: object[], skipped: number, datesUsed: number }}
  */
 export const expandCenterRowsToExamDay = ({
   centerRows = [],
   dateShiftsConfig = null,
   targetFields = [],
+  dateIds = null,
 } = {}) => {
   const cfg = normalizeDateShiftsConfig(dateShiftsConfig);
-  const dates = cfg.dates || [];
+  const allDates = cfg.dates || [];
+  const idFilter = Array.isArray(dateIds)
+    ? new Set(dateIds.map((id) => String(id || '').trim()).filter(Boolean))
+    : null;
+  const dates = idFilter?.size
+    ? allDates.filter((d) => idFilter.has(String(d.id)))
+    : allDates;
   const shifts = cfg.shifts || [];
   if (!dates.length || !shifts.length) {
     return { rows: [], skipped: 0, datesUsed: 0 };

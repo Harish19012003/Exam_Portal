@@ -20,10 +20,13 @@ import { TablesPage } from '../pages/TablesPage';
 import { ExamDayPage } from '../pages/ExamDayPage';
 import { ExamSubRoute, ExamIndexRedirect } from '../pages/ExamSubPage';
 import { VendorsPage } from '../pages/VendorsPage';
+import { ConsigneesPage } from '../pages/ConsigneesPage';
+import { LocationsPage } from '../pages/LocationsPage';
 import { DeviceMasterIndexRedirect, DeviceMasterSubRoute } from '../pages/DeviceMasterSubPage';
 import { SeqViewPage } from '../pages/SeqViewPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { SettingsPage } from '../pages/SettingsPage';
+import { DocsPage } from '../pages/docs/DocsPage';
 const UnauthorizedPage = () => (
   <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', background: 'var(--bg-app, #f9fafb)', color: 'var(--text-primary, #030712)', padding: '24px', textAlign: 'center' }}>
     <h1 style={{ fontSize: '72px', fontWeight: '800', margin: 0, color: '#dc2626' }}>403</h1>
@@ -96,6 +99,11 @@ const appRoutes = [
             element: <SettingsPage />,
           },
           {
+            // Documentation: open to every signed-in user (like Profile).
+            path: '/docs',
+            element: <DocsPage />,
+          },
+          {
             path: '/exams',
             element: <PageGate page="exams"><ExamsPage /></PageGate>,
           },
@@ -128,8 +136,16 @@ const appRoutes = [
             element: <PageGate page="vendors"><VendorsPage /></PageGate>,
           },
           {
+            path: '/consignees',
+            element: <PageGate page="consignees"><ConsigneesPage /></PageGate>,
+          },
+          {
             path: '/seq-view',
             element: <PageGate page="seq_view"><SeqViewPage /></PageGate>,
+          },
+          {
+            path: '/locations',
+            element: <PageGate page="locations"><LocationsPage /></PageGate>,
           },
           {
             path: '/users',
@@ -163,6 +179,10 @@ const appRoutes = [
       {
         path: '/dashboard/vendors',
         element: <Navigate to="/vendors" replace />,
+      },
+      {
+        path: '/dashboard/consignees',
+        element: <Navigate to="/consignees" replace />,
       },
       {
         path: '/dashboard/users',

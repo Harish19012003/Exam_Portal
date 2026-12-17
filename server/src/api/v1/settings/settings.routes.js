@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import * as settingsController from './settings.controller.js';
 import * as platformSettingsController from './platform-settings.controller.js';
 import * as supportSettingsController from './support-settings.controller.js';
@@ -11,6 +12,10 @@ import { requireTable, requirePage, requireSuperAdmin } from '../../../core/acce
 import { ROLES } from '@exam-view/shared';
 
 const router = Router();
+const brandingUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+});
 
 /** Public branding for login / landing (favicon + portal name) — no auth. */
 router.get('/platform/branding', platformSettingsController.getPublicBranding);
@@ -31,6 +36,17 @@ router.put(
 router.get('/platform', platformSettingsController.getPlatformSettings);
 router.put('/platform', requirePage('settings'), platformSettingsController.putPlatformSettings);
 router.post('/platform/branding/signature', requireSuperAdmin, platformSettingsController.getBrandingUploadSignature);
+router.post(
+  '/platform/branding/local',
+  requireSuperAdmin,
+  brandingUpload.single('file'),
+  platformSettingsController.putLocalBranding,
+);
+router.delete(
+  '/platform/branding/local/:kind',
+  requireSuperAdmin,
+  platformSettingsController.deleteLocalBranding,
+);
 
 /** Help & Support content: everyone reads (Help modal); the Settings page right can change it */
 router.get('/support', supportSettingsController.getSupportSettings);
@@ -53,13 +69,14 @@ router.get('/integrations/push', requireSuperAdmin, pushIntegrationController.ge
 router.put('/integrations/push', requireSuperAdmin, pushIntegrationController.putPush);
 router.post('/integrations/push/test', requireSuperAdmin, pushIntegrationController.testPush);
 
-/** Table layout: user prefs + org default (super admin sets default) */
+/** Table layout: shared org default for every user (admins publish). */
 router.get('/table-layout/:tableId', settingsController.getTableLayout);
+/** Legacy personal endpoints — kept for older clients; server resolve ignores user overrides. */
 router.put('/table-layout/:tableId', settingsController.putUserTableLayout);
 router.delete('/table-layout/:tableId', settingsController.deleteUserTableLayout);
 router.put(
   '/table-layout/:tableId/default',
-  authorize([ROLES.SUPER_ADMIN]),
+  authorize([ROLES.SUPER_ADMIN, ROLES.GLOBAL_ADMIN, ROLES.ADMIN]),
   settingsController.putOrgTableLayoutDefault,
 );
 

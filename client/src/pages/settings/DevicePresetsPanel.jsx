@@ -97,7 +97,7 @@ export const parseDevicePresetsImportText = (text) => {
 };
 
 /**
- * Settings → Config → Device Preset.
+ * Settings → Config → Device preset.
  * Toolbar ticks: create / import / export from ConfigTab.
  */
 export const DevicePresetsPanel = ({

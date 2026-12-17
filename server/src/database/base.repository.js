@@ -44,7 +44,9 @@ export class BaseRepository {
     const where = this.idField === 'id' ? { id: String(id), version } : { _id: String(id), version };
     const entity = await em.findOne(this.entity, where);
     if (!entity) {
-      const exists = await this.findById(id);
+      // Existence check only — avoid a second full-document hydrate on version conflict.
+      const idWhere = this.idField === 'id' ? { id: String(id) } : { _id: String(id) };
+      const exists = await em.count(this.entity, idWhere);
       if (!exists) throw new AppError('Record not found', 404, ERROR_CODES.NOT_FOUND);
       throw new AppError(
         'The record was updated by another user. Please refresh and try again.',

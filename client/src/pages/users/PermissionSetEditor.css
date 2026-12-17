@@ -1,7 +1,7 @@
 /* ── Permission editor: areas → tables → one access level, details on demand ─────── */
 
 .perm-editor {
-  --perm-accent: var(--primary-color, #5c43fa);
+  --perm-accent: var(--primary-color, #5f6af7);
   --perm-border: var(--border-color, #e5e7eb);
   --perm-muted: var(--text-secondary, #6b7280);
   --perm-soft: rgba(100, 116, 139, 0.07);
@@ -615,7 +615,7 @@
 }
 
 .perm-chip.on {
-  border-color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
   background: rgba(92, 67, 250, 0.08);
   color: var(--text-primary, #030712);
 }
@@ -684,10 +684,10 @@
 .perm-open-btn {
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid var(--primary-color, #5c43fa);
+  border: 1px solid var(--primary-color, #5f6af7);
   border-radius: 8px;
   background: transparent;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -819,7 +819,7 @@
 }
 
 .perm-tab--icon.active .perm-tab-count {
-  background: var(--primary-color, #5c43fa);
+  background: var(--primary-color, #5f6af7);
   color: #ffffff;
 }
 

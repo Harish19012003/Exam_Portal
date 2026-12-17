@@ -3,6 +3,7 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { auditService } from '../../../services/audit.service.js';
 import * as repo from './config-list.repository.js';
+import { cachedConfigLists, invalidateConfigListsCache } from './config-list.cache.js';
 
 const RESOURCE = 'config_dropdown_list';
 const MAX_OPTIONS = 5000;
@@ -51,7 +52,8 @@ const audit = (ctx, action, id, oldData, newData) =>
     userAgent: ctx.userAgent,
   });
 
-export const listLists = () => repo.listLists();
+/** Shared dropdown lists — one Redis/L1 key for the whole portal. */
+export const listLists = () => cachedConfigLists(() => repo.listLists());
 
 export const createList = async (body, ctx) => {
   const payload = cleanPayload(body);
@@ -63,6 +65,7 @@ export const createList = async (body, ctx) => {
   }
   const created = await repo.insertList({ ...payload, id, userId: ctx.userId });
   await audit(ctx, 'CREATE', id, null, created);
+  await invalidateConfigListsCache();
   return created;
 };
 
@@ -74,6 +77,7 @@ export const updateList = async (id, body, ctx) => {
   if (same && same.id !== before.id) throw duplicateName();
   const updated = await repo.updateList(id, { ...payload, userId: ctx.userId });
   await audit(ctx, 'UPDATE', id, before, updated);
+  await invalidateConfigListsCache();
   return updated;
 };
 
@@ -81,6 +85,7 @@ export const deleteList = async (id, ctx) => {
   const removed = await repo.deleteList(id);
   if (!removed) throw notFound();
   await audit(ctx, 'DELETE', id, removed, null);
+  await invalidateConfigListsCache();
   return { success: true, id: String(id) };
 };
 

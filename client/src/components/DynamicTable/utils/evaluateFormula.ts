@@ -182,6 +182,7 @@ export function isTextLikeDataType(dataType: DataType): boolean {
     dataType === 'phone' ||
     dataType === 'link' ||
     dataType === 'dropdown' ||
+    dataType === 'smartPick' ||
     dataType === 'status'
   );
 }

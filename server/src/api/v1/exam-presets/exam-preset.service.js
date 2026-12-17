@@ -2,6 +2,7 @@ import { AppError } from '../../../core/errors.js';
 import { DEFAULT_EXAM_VIEW, ERROR_CODES, examViewLabel, isExamViewKey } from '@exam-view/shared';
 import * as repo from './exam-preset.repository.js';
 import { cleanFields } from '../exam-tables/exam-table.service.js';
+import { cachedExamPresets, invalidateExamPresetsCache } from './exam-preset.cache.js';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
 const notFound = () => new AppError('Preset not found', 404, ERROR_CODES.NOT_FOUND);
@@ -43,7 +44,8 @@ const cleanPayload = (body = {}) => {
   return { name, serviceValue, view: viewRaw, fields, features, layout };
 };
 
-export const listPresets = () => withTable(() => repo.listPresets());
+/** Shared field presets — Redis/L1 cached (one global key). */
+export const listPresets = () => withTable(() => cachedExamPresets(() => repo.listPresets()));
 
 export const createPreset = (body, userId) =>
   withTable(async () => {
@@ -52,7 +54,9 @@ export const createPreset = (body, userId) =>
       throw duplicatePair(payload.serviceValue, payload.view);
     }
     const id = await repo.insertPreset({ ...payload, createdBy: userId });
-    return repo.findById(id);
+    const created = await repo.findById(id);
+    await invalidateExamPresetsCache();
+    return created;
   });
 
 export const updatePreset = (id, body) =>
@@ -61,12 +65,15 @@ export const updatePreset = (id, body) =>
     const same = await repo.findByServiceAndView(payload.serviceValue, payload.view);
     if (same && String(same.id) !== String(id)) throw duplicatePair(payload.serviceValue, payload.view);
     if (!(await repo.updatePreset(id, payload))) throw notFound();
-    return repo.findById(id);
+    const updated = await repo.findById(id);
+    await invalidateExamPresetsCache();
+    return updated;
   });
 
 export const deletePreset = (id) =>
   withTable(async () => {
     if (!(await repo.deletePreset(id))) throw notFound();
+    await invalidateExamPresetsCache();
     return { success: true, id: String(id) };
   });
 
@@ -91,5 +98,6 @@ export const bulkUpsert = (body, userId) =>
         results.push(await repo.findById(id));
       }
     }
+    await invalidateExamPresetsCache();
     return results;
   });

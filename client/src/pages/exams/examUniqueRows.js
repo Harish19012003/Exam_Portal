@@ -51,6 +51,10 @@ export const uniqueRowComposite = (values, keys) => {
   return keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase()).join('\0');
 };
 
+/** Default Final Mock formula when Op List Where uses final_mock without a snapshot. */
+const DEFAULT_FINAL_MOCK_FORMULA =
+  'IF({mock_attendance}=="Yes","Yes",IF({mock_report}=="Yes","Yes",""))';
+
 const normalizeWhereClause = (raw = {}) => {
   const whereKey = String(raw.whereKey || '').trim();
   if (!whereKey) return null;
@@ -59,7 +63,10 @@ const normalizeWhereClause = (raw = {}) => {
     : 'eq';
   const whereValue = String(raw.whereValue ?? '').trim();
   if ((whereOp === 'eq' || whereOp === 'neq') && !whereValue) return null;
-  const whereFormula = String(raw.whereFormula || '').trim();
+  let whereFormula = String(raw.whereFormula || '').trim();
+  if (!whereFormula && (whereKey === 'final_mock' || /final_?mock/i.test(whereKey))) {
+    whereFormula = DEFAULT_FINAL_MOCK_FORMULA;
+  }
   return whereFormula
     ? { whereKey, whereOp, whereValue, whereFormula }
     : { whereKey, whereOp, whereValue };
@@ -83,6 +90,23 @@ export const normalizeUniqueRowAggregates = (rules) => {
     out.push(where ? { ...base, ...where } : base);
   }
   return out;
+};
+
+/**
+ * Same Unique-import resolution on every exam page: prefer this tab’s saved features,
+ * else the matching service preset (so Sum/Count work before/without a re-save).
+ * Server slim keep-keys must use the same rule.
+ */
+export const resolveUniqueImportFeatures = (examFeatures = null, presetFeatures = null) => {
+  const examKeys = normalizeUniqueRowKeys(examFeatures?.uniqueRowKeys);
+  const examAggs = normalizeUniqueRowAggregates(examFeatures?.uniqueRowAggregates);
+  if (examKeys.length || examAggs.length) {
+    return { uniqueRowKeys: examKeys, uniqueRowAggregates: examAggs };
+  }
+  return {
+    uniqueRowKeys: normalizeUniqueRowKeys(presetFeatures?.uniqueRowKeys),
+    uniqueRowAggregates: normalizeUniqueRowAggregates(presetFeatures?.uniqueRowAggregates),
+  };
 };
 
 const rowValues = (row) => (row?.values && typeof row.values === 'object' ? row.values : row) || {};
@@ -422,6 +446,11 @@ export const siblingIdsForUniqueRow = (rows = [], rowId, keys = []) => {
   if (!keyList.length || !rowId) return [String(rowId)].filter(Boolean);
   const edited = (rows || []).find((r) => String(r.id || r.rowId) === String(rowId));
   if (!edited) return [String(rowId)];
+  // Server Unique-import rollup (Op/Guard List) attaches member ids on the group row.
+  const fromServer = Array.isArray(edited.uniqueMemberIds)
+    ? edited.uniqueMemberIds.map(String).filter(Boolean)
+    : [];
+  if (fromServer.length) return fromServer;
   const composite = uniqueRowComposite(rowValues(edited), keyList);
   if (!composite) return [String(rowId)];
   const ids = (rows || [])

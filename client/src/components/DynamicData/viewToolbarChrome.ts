@@ -8,5 +8,6 @@ export const VIEW_TOOLBAR_BANNER_CLASS = `${VIEW_TOOLBAR_PAD_CLASS} flex flex-wr
 export const VIEW_TOOLBAR_STACK_CLASS = `${VIEW_TOOLBAR_PAD_CLASS} flex flex-col gap-2`;
 
 export function viewToolbarBorderClass(isDarkMode: boolean): string {
-  return isDarkMode ? 'border-gray-800' : 'border-gray-100';
+  // Light: gray-200 so the toolbar / filters split stays readable on white cards.
+  return isDarkMode ? 'border-gray-700' : 'border-gray-200';
 }

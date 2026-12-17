@@ -1,5 +1,6 @@
-import { Vendor, SeqView, Device } from '../../../database/entities/index.js';
+import { Vendor, Consignee, SeqView, Device } from '../../../database/entities/index.js';
 import * as vendorFields from '../vendors/vendor-fields.repository.js';
+import * as consigneeFields from '../consignees/consignee-fields.repository.js';
 import * as deviceFields from '../devices/device-fields.repository.js';
 import * as seqViewFields from '../seq-views/seq-view-fields.repository.js';
 
@@ -33,6 +34,14 @@ register({
   entity: Vendor,
   accessTable: 'vendors',
   listColumns: () => vendorFields.listFields(),
+});
+
+register({
+  key: 'consignees',
+  label: 'Consignees',
+  entity: Consignee,
+  accessTable: 'consignees',
+  listColumns: () => consigneeFields.listFields(),
 });
 
 register({

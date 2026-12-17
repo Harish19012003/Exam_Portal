@@ -105,8 +105,14 @@ export const EmailSettingsPanel = ({ isDarkMode }) => {
   const isGmail = form.provider === 'google';
 
   return (
-    <BoneSkeleton name="settings-platform-email" loading={isLoading} fallback={<FormCardsSkeleton note cards={[3, 3]} wideCard={1} />}>
-      <form className="platform-settings" onSubmit={handleSave}>
+    <BoneSkeleton
+      name="settings-platform-email"
+      loading={isLoading}
+      fallback={<FormCardsSkeleton note cards={[3, 3]} wideCard={1} />}
+      className="ps-bone"
+    >
+      <form className="platform-settings ps-panel" onSubmit={handleSave}>
+      <div className="ps-panel-body">
       {notice && (
         <div className={`ps-alert ${notice.type}`} role="status">
           {notice.type === 'success' ? <CheckCircle2 size={18} aria-hidden="true" /> : <AlertCircle size={18} aria-hidden="true" />}
@@ -261,8 +267,9 @@ export const EmailSettingsPanel = ({ isDarkMode }) => {
           </div>
         </section>
       </div>
+      </div>
 
-      <div className="ps-actions">
+      <div className="ps-actions ps-panel-footer">
         <span className={`ps-hint ${dirty ? 'dirty' : ''}`} role="status">
           {dirty ? 'You have unsaved changes' : 'All changes saved'}
         </span>

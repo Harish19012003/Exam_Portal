@@ -14,14 +14,14 @@ export type SharedViewFeatureKey =
 
 const STORAGE_KEY = 'dynamic_shared_view_features_v2';
 
-/** Opt-in defaults — Feature Builder turns a feature on once for every view. */
+/** Shared defaults — Search / Refresh / Export / Fullscreen / Density on across views. */
 const DEFAULT_FLAGS: Record<SharedViewFeatureKey, boolean> = {
-  enableSearch: false,
-  enableRefresh: false,
-  enableExport: false,
-  enableFullScreen: false,
+  enableSearch: true,
+  enableRefresh: true,
+  enableExport: true,
+  enableFullScreen: true,
   enableOpenDetail: false,
-  enableDensity: false,
+  enableDensity: true,
 };
 
 export const SHARED_VIEW_FEATURE_KEYS = Object.keys(DEFAULT_FLAGS) as SharedViewFeatureKey[];

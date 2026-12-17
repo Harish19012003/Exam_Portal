@@ -14,7 +14,11 @@
   "dependencies": {
     "@exam-view/shared": "workspace:*",
     "@hookform/resolvers": "^3.6.0",
+    "@iconify-json/hugeicons": "^1.2.36",
+    "@iconify-json/material-symbols": "^1.2.101",
+    "@iconify-json/mdi": "^1.2.3",
     "@iconify/react": "^6.0.2",
+    "@iconify/utils": "^3.1.7",
     "@tanstack/react-query": "^5.40.0",
     "@tanstack/react-query-devtools": "^5.40.0",
     "axios": "^1.7.0",

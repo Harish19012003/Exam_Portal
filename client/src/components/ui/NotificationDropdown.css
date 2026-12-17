@@ -253,8 +253,8 @@
 }
 
 .notif-type-icon.security {
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
+  background: rgba(124, 58, 237, 0.12);
+  color: #7c3aed;
 }
 
 .notif-type-icon.system {
@@ -401,18 +401,34 @@
   background: rgba(239, 68, 68, 0.08);
 }
 
-/* Mobile responsive adjustments */
-@media (max-width: 640px) {
+/* Mobile: compact icons, keep 44px tap via invisible hit area */
+@media (max-width: 768px) {
   .topbar-icon-btn {
-    min-width: 44px;
-    min-height: 44px;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
   }
+
+  .topbar-icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+
   .notif-popover {
     position: fixed;
-    top: 54px;
-    right: 12px;
-    left: 12px;
+    top: 46px;
+    right: 6px;
+    left: 6px;
     width: auto;
     max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .notif-popover {
+    right: 4px;
+    left: 4px;
   }
 }

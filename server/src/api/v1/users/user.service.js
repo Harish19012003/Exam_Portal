@@ -360,7 +360,7 @@ export const bulkCreateUsers = async (usersList, creatorUser) => {
   // One tag load + one email index — avoid N lookups / N bcrypt hashes / N flushes.
   const em = getEm();
   const [allTags, existingEmailList] = await Promise.all([
-    em.find(UserTag, {}),
+    em.find(UserTag, {}, { fields: ['id', 'name'] }),
     userRepository.listEmails(),
   ]);
   const tagByName = new Map(
@@ -566,7 +566,7 @@ export const bulkUpdateUsers = async (usersList, actorUser) => {
   };
 
   const em = getEm();
-  const allTags = await em.find(UserTag, {});
+  const allTags = await em.find(UserTag, {}, { fields: ['id', 'name'] });
   const tagByName = new Map(
     allTags.map((t) => [String(t.name || '').trim().toLowerCase(), String(t.id ?? t._id)]),
   );

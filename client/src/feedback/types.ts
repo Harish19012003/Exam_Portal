@@ -51,6 +51,13 @@ export interface ConfirmShowOptions {
   cancelLabel?: string;
   confirmLabel?: string;
   confirmVariant?: 'primary' | 'destructive';
+  /**
+   * When set, Confirm stays disabled until the user types this exact string
+   * (e.g. `DELETE` for irreversible deletes).
+   */
+  confirmText?: string;
+  /** Override the input hint. Defaults to “Type {confirmText} to confirm”. */
+  confirmTextLabel?: string;
   onCancel?: () => void;
   onConfirm?: () => void;
   actions?: FeedbackAction[];

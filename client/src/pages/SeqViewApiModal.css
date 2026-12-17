@@ -592,10 +592,16 @@
 .dv-api-secret {
   position: relative;
   display: block;
+  min-width: 0;
 }
 
-.sv-api-field .dv-api-secret input {
+.sv-api-field .dv-api-secret input,
+.dv-api-pair .dv-api-secret input {
   padding-right: 44px;
+}
+
+.dv-api-pair .dv-api-secret {
+  width: 100%;
 }
 
 .dv-api-secret-btn {
@@ -849,16 +855,52 @@
   margin: 0;
 }
 
-.dv-api-aadhaar-types .sv-api-field input {
+.dv-api-aadhaar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dv-api-active-pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary-color, #5f6af7) 14%, transparent);
+  color: var(--primary-color, #5f6af7);
+}
+
+.dv-api-aadhaar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.dv-api-aadhaar-row input {
+  flex: 1 1 200px;
+  min-width: 0;
   min-height: 44px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
 }
 
+.dv-api-aadhaar-row button {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
 @media (min-width: 641px) {
-  .dv-api-aadhaar-types .sv-api-field input {
+  .dv-api-aadhaar-row input {
     max-width: 320px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dv-api-aadhaar-row button {
+    width: 100%;
   }
 }
 
@@ -1116,5 +1158,99 @@
 
   .dv-api-urlbar-method {
     flex-basis: 84px;
+  }
+}
+
+/* Param · Fetch reports (bulk sync) */
+.dv-bulk-select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dv-bulk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(42vh, 360px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.dv-bulk-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  cursor: pointer;
+  background: var(--surface, #fff);
+}
+
+.dv-bulk-row.is-checked {
+  border-color: color-mix(in srgb, var(--primary, #4f46e5) 45%, var(--border-color, #e5e7eb));
+  background: color-mix(in srgb, var(--primary, #4f46e5) 6%, transparent);
+}
+
+.dv-bulk-row input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  accent-color: var(--primary, #4f46e5);
+  cursor: pointer;
+}
+
+.dv-bulk-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dv-bulk-row-text strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.dv-bulk-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.dv-bulk-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  border: 1px solid var(--border-color, #e5e7eb);
+}
+
+.dv-bulk-result.is-ok {
+  border-color: rgba(22, 163, 74, 0.35);
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.dv-bulk-result.is-fail {
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #b91c1c;
+}
+
+@media (max-width: 480px) {
+  .dv-bulk-row {
+    min-height: 44px;
+  }
+
+  .dv-bulk-row input {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
   }
 }

@@ -3,9 +3,8 @@ import type { AggregationType, ColumnConfig, ConditionalFormatRule, DataRow, Row
 import { genRowId } from '../utils';
 import {
   readPref,
-  saveTablePrefs,
+  clearTablePrefs,
   TABLE_PREFS_KEY,
-  loadTablePrefs,
   mergeColumnOrder,
   mergeColumnVisibility,
   pinAuditColumnsLast,
@@ -18,6 +17,7 @@ import { normalizeConditionalFormatRule } from '../utils/conditionalFormat';
 import {
   applyAggregations,
   diffAggregations,
+  DEFAULT_LAYOUT_PAGE_SIZE,
   layoutSignature,
   summarizeLayoutChanges,
   type LayoutSlice,
@@ -36,183 +36,17 @@ export type { TableStateHandlers } from './tableState/types';
 import type { TableStateHandlers } from './tableState/types';
 import { isFieldColumn } from '../types';
 
-const looksLikeUserId = (value: unknown) => {
-  const s = String(value || '').trim();
-  if (!s) return false;
-  return (
-    /^[a-f0-9]{24}$/i.test(s) ||
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
-  );
-};
+import {
+  resolveLayoutSeed,
+  seedToSlice,
+  sanitizeColumns,
+  sanitizeRows,
+  applyAssigneePaint,
+  isDateShiftColumn,
+} from './tableState/layoutSeed';
 
-/** Paint assignee cells with names in `values`, keep ids in `rawValues` for the next edit. */
-const applyAssigneePaint = (
-  row: DataRow,
-  colKey: string,
-  newValue: unknown,
-  columns: ColumnConfig[],
-): DataRow => {
-  const col = columns.find((c) => c.key === colKey);
-  if (!isFieldColumn(col) || !col.userTags) {
-    return { ...row, values: { ...row.values, [colKey]: newValue } };
-  }
-  const ids = (Array.isArray(newValue) ? newValue : newValue != null && newValue !== '' ? [newValue] : [])
-    .map(String)
-    .filter(Boolean);
-  const labels = ids.map((id) => getAssigneeLabel(id) || (looksLikeUserId(id) ? '…' : id));
-  const display =
-    col.userTags.multiple === true || Array.isArray(newValue) ? labels : labels[0] || '';
-  return {
-    ...row,
-    values: { ...row.values, [colKey]: display },
-    rawValues: { ...(row.rawValues || row.values), [colKey]: newValue },
-  };
-};
-
-const sanitizeColumns = (cols: ColumnConfig[]): ColumnConfig[] => {
-  return cols.map((col, idx) => ({
-    order: col.order ?? idx + 1,
-    visible: col.visible ?? true,
-    pinned: col.pinned ?? null,
-    width: col.width ?? 180,
-    ...col,
-  }));
-};
-
-/** Date × shift columns — template px from features.dateShifts. */
-const isDateShiftColumn = (col: { key?: string; dateShiftTemplate?: boolean } | string) => {
-  if (typeof col === 'string') return String(col || '').toLowerCase().startsWith('ds_');
-  if (col?.dateShiftTemplate) return true;
-  return String(col?.key || '').toLowerCase().startsWith('ds_');
-};
-
-type LayoutSeed = {
-  columnOrder: string[];
-  columnVisibility: Record<string, boolean>;
-  columnWidths: Record<string, number>;
-  density: Density;
-  /** Footer totals that differ from the page schema (`null` = removed). */
-  columnAggregations: Record<string, AggregationType | null>;
-  conditionalFormats: ConditionalFormatRule[];
-};
-
-const hasKeys = (obj?: Record<string, unknown> | null) =>
-  Boolean(obj && typeof obj === 'object' && Object.keys(obj).length > 0);
-
-/**
- * Starting layout for the table.
- *  - 'saved'   → what is stored on the server (user override, else org default). The baseline that
- *                "unsaved changes" are measured against.
- *  - 'current' → the same, plus this browser's draft when it was made from that saved layout.
- *                A draft made from an older saved layout (saved elsewhere since) is stale and ignored.
- */
-/** Exported for tests. */
-export const resolveLayoutSeed = (
-  cols: ColumnConfig[],
-  serverLayout?: TablePrefs | null,
-  tableId?: string,
-  defaultDensity: Density = 'standard',
-  mode: 'saved' | 'current' = 'current',
-): LayoutSeed => {
-  const keys = cols.map((c) => c.key);
-  const schemaVisibility = cols.reduce<Record<string, boolean>>((acc, c) => {
-    acc[c.key] = c.visible !== false;
-    return acc;
-  }, {});
-  const layout = pickLayoutSlice(serverLayout);
-
-  const local = mode === 'current' ? loadTablePrefs(tableId) : null;
-  const isLegacyCache = Boolean(local && local.baseSig === undefined);
-  // A draft is valid when it was made from the layout that is saved now. Browser caches from before
-  // drafts existed (no signature) are only used as before: when nothing is saved on the server yet.
-  const draft: TablePrefs | null = !local
-    ? null
-    : isLegacyCache
-      ? (Object.keys(layout).length === 0 ? local : null)
-      : local.baseSig === layoutSignature(layout)
-        ? local
-        : null;
-  const draftSlice = pickLayoutSlice(draft);
-
-  const preferred = {
-    columnOrder:
-      Array.isArray(draftSlice.columnOrder) && draftSlice.columnOrder.length > 0
-        ? draftSlice.columnOrder
-        : layout.columnOrder,
-    columnVisibility: hasKeys(draftSlice.columnVisibility as Record<string, unknown>)
-      ? draftSlice.columnVisibility
-      : layout.columnVisibility,
-    columnWidths: hasKeys(draftSlice.columnWidths as Record<string, unknown>)
-      ? draftSlice.columnWidths
-      : layout.columnWidths,
-  };
-
-  // Density: a draft or the saved layout wins. A page-level default (e.g. center list → compact) also
-  // wins over a stale browser "standard" left by the old global default.
-  let density = (draftSlice.density as Density) || (layout.density as Density) || null;
-  if (draft && isLegacyCache && density === 'standard' && defaultDensity !== 'standard') {
-    density = defaultDensity;
-  }
-  if (!density) density = defaultDensity;
-
-  // Footer totals + highlight rules. Browser caches from before drafts existed held these only locally
-  // (they were never restored) — pick them up once so they can be saved properly.
-  const legacy = mode === 'current' && isLegacyCache ? local : null;
-  const legacyAggs =
-    legacy && !('columnAggregations' in legacy) && Array.isArray(legacy.columns)
-      ? diffAggregations(legacy.columns, cols)
-      : undefined;
-  const columnAggregations =
-    draftSlice.columnAggregations ?? layout.columnAggregations ?? legacyAggs ?? {};
-  const conditionalFormats = (
-    draftSlice.conditionalFormats ?? layout.conditionalFormats ?? legacy?.conditionalFormats ?? []
-  ).map(normalizeConditionalFormatRule);
-
-  // Prefer saved/user widths; fall back to schema / date×shift template width.
-  const preferredWidths = preferred.columnWidths || {};
-  const columnWidths: Record<string, number> = {};
-  cols.forEach((c) => {
-    if (preferredWidths[c.key] != null) {
-      columnWidths[c.key] = preferredWidths[c.key];
-    } else if (c.width) {
-      columnWidths[c.key] = c.width;
-    }
-  });
-  // Sticky chrome columns are not in the schema — still restore their saved widths.
-  ['__checkbox', '__actions'].forEach((k) => {
-    if (preferredWidths[k] != null) columnWidths[k] = preferredWidths[k];
-  });
-
-  return {
-    columnOrder: mergeColumnOrder(keys, preferred.columnOrder),
-    columnVisibility: mergeColumnVisibility(keys, schemaVisibility, preferred.columnVisibility),
-    columnWidths,
-    density,
-    columnAggregations,
-    conditionalFormats,
-  };
-};
-
-/** Layout seed → the comparable slice. Footer totals are round-tripped so "same as schema" entries drop out. */
-/** Exported for tests. */
-export const seedToSlice = (seed: LayoutSeed, schema: ColumnConfig[]): LayoutSlice => ({
-  columnOrder: seed.columnOrder,
-  columnVisibility: seed.columnVisibility,
-  columnWidths: seed.columnWidths,
-  density: seed.density,
-  columnAggregations: diffAggregations(applyAggregations(schema, seed.columnAggregations), schema),
-  conditionalFormats: seed.conditionalFormats,
-});
-
-const sanitizeRows = (rws: (DataRow | RowData)[]): DataRow[] => {
-  return rws.map((r, idx) => {
-    const { rowId, ...rest } = r;
-    return {
-      ...rest,
-      rowId: rowId || r.id || `row_${idx + 1}`,
-    };
-  });
-};
+export { resolveLayoutSeed, seedToSlice, isDateShiftColumn } from './tableState/layoutSeed';
+import { useRowInteractionHandlers } from './tableState/rowInteractionHandlers';
 
 export type UseTableStateOptions = {
   tableId?: string;
@@ -222,7 +56,9 @@ export type UseTableStateOptions = {
   layoutPrefs?: TablePrefs | null;
   /** Used when neither server nor local layout has a density yet. */
   defaultDensity?: Density;
-  /** Saves the personal layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
+  /** Feature Builder default rows/page when personal/org layout has no pageSize. */
+  featureDefaultPageSize?: number;
+  /** Publishes the shared layout when the user clicks Save on the unsaved-changes bar. May reject on failure. */
   onLayoutPrefsChange?: (prefs: TablePrefs) => void | Promise<unknown>;
   onRowUpdate?: (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => Promise<void> | void;
   onRowDelete?: (rowIds: string[]) => Promise<void> | void;
@@ -245,7 +81,8 @@ export function useTableState(
     tableId,
     shareState = true,
     layoutPrefs = null,
-    defaultDensity = 'standard',
+    defaultDensity = 'extra-compact',
+    featureDefaultPageSize = DEFAULT_LAYOUT_PAGE_SIZE,
     onLayoutPrefsChange,
     onRowUpdate,
     onRowDelete,
@@ -253,16 +90,58 @@ export function useTableState(
     onBulkUpdate,
   } = options;
 
+  const featureDefaultPageSizeRef = useRef(featureDefaultPageSize);
+  featureDefaultPageSizeRef.current = featureDefaultPageSize;
+
   const [rows, setRows] = useState<DataRow[]>(() =>
     sanitizeRows((shareState ? getSharedRows() : null) ?? initialRows),
   );
+
+  // Cell values whose save has not finished yet. The parent's rows can briefly lag behind (a
+  // refresh or another cell's response may arrive first), so these are re-applied on every sync
+  // until the save settles. Keyed rowId → colKey → { value, seq }.
+  const inFlightRef = useRef<Map<string, Map<string, { value: unknown; seq: number }>>>(new Map());
+  const inFlightSeqRef = useRef(0);
+  // Cell edits of the row being edited that have not been sent yet. They are saved together as
+  // ONE request when the user leaves the row (Enter, clicking another row, or clicking away).
+  const cellBatchRef = useRef<{ rowId: string; values: Record<string, unknown>; row: DataRow } | null>(null);
+  const applyInFlight = useCallback((source: DataRow[]): DataRow[] => {
+    const map = inFlightRef.current;
+    const batch = cellBatchRef.current;
+    if (!map.size && !batch) return source;
+    return source.map((row) => {
+      const pending = map.get(row.rowId);
+      const batched = batch && batch.rowId === row.rowId ? batch.values : null;
+      if ((!pending || !pending.size) && !batched) return row;
+      const values = { ...row.values };
+      pending?.forEach((entry, key) => {
+        values[key] = entry.value;
+      });
+      if (batched) Object.assign(values, batched);
+      return { ...row, values };
+    });
+  }, []);
   // Starting layout: the saved layout, plus this browser's draft when it is still based on it.
   // Computed once; later schema changes recompute below.
   const [seeds] = useState(() => {
     const schema = sanitizeColumns(initialColumns);
     return {
-      current: resolveLayoutSeed(schema, layoutPrefs, tableId, defaultDensity, 'current'),
-      saved: resolveLayoutSeed(schema, layoutPrefs, tableId, defaultDensity, 'saved'),
+      current: resolveLayoutSeed(
+        schema,
+        layoutPrefs,
+        tableId,
+        defaultDensity,
+        'current',
+        featureDefaultPageSize,
+      ),
+      saved: resolveLayoutSeed(
+        schema,
+        layoutPrefs,
+        tableId,
+        defaultDensity,
+        'saved',
+        featureDefaultPageSize,
+      ),
       schema,
     };
   });
@@ -284,7 +163,9 @@ export function useTableState(
   const [search, setSearch] = useState('');
 
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(
+    () => seeds.current.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
+  );
 
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set());
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
@@ -345,7 +226,15 @@ export function useTableState(
   // Columns / table identity — reset chrome when schema changes; keep live resize widths.
   useEffect(() => {
     const cleanCols = sanitizeColumns(initialColumns);
-    const seed = resolveLayoutSeed(cleanCols, layoutPrefsRef.current, tableId, defaultDensity, 'current');
+    const featurePs = featureDefaultPageSizeRef.current;
+    const seed = resolveLayoutSeed(
+      cleanCols,
+      layoutPrefsRef.current,
+      tableId,
+      defaultDensity,
+      'current',
+      featurePs,
+    );
     const keySet = new Set(cleanCols.map((c) => c.key));
     // Keep footer totals: saved / draft ones, plus anything changed in this session on columns that still exist.
     const sessionAggs = diffAggregations(columnsRef.current, schemaColumnsRef.current);
@@ -356,7 +245,14 @@ export function useTableState(
     setColumns(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }));
     // The page's schema changed (e.g. a preset switch): re-measure "saved" against the new columns.
     savedSliceRef.current = seedToSlice(
-      resolveLayoutSeed(cleanCols, layoutPrefsRef.current, tableId, defaultDensity, 'saved'),
+      resolveLayoutSeed(
+        cleanCols,
+        layoutPrefsRef.current,
+        tableId,
+        defaultDensity,
+        'saved',
+        featurePs,
+      ),
       cleanCols,
     );
     setSavedSig(layoutSignature(savedSliceRef.current));
@@ -394,6 +290,7 @@ export function useTableState(
       lastDateShiftTemplateWidthsRef.current = seen;
     }
     if (seed.density) setDensity(seed.density);
+    if (seed.pageSize > 0) setPageSize(seed.pageSize);
     setSort([]);
     setFilters({});
     setSearch('');
@@ -402,19 +299,20 @@ export function useTableState(
       skipInitialPropSync.current = false;
       return;
     }
-    setRows(sanitizeRows(initialRows));
+    setRows(sanitizeRows(applyInFlight(initialRows)));
     // initialRows intentionally omitted — row data syncs in the effect below
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialColumns, tableId, defaultDensity]);
 
-  // Keep local rows in sync with parent (server / React Query cache). No local overlay.
+  // Keep local rows in sync with parent (server / React Query cache). Saves still in flight are
+  // re-applied on top, so a lagging parent snapshot cannot blank a cell the user just edited.
   useEffect(() => {
     if (skipInitialRowsSync.current) {
       skipInitialRowsSync.current = false;
       return;
     }
-    setRows(sanitizeRows(initialRows));
-  }, [initialRows]);
+    setRows(sanitizeRows(applyInFlight(initialRows)));
+  }, [initialRows, applyInFlight]);
 
   // Soft-sync accent + date×shift template metadata without fighting interactive resize.
   useEffect(() => {
@@ -475,8 +373,9 @@ export function useTableState(
       density,
       columnAggregations: diffAggregations(columns, schemaColumnsRef.current),
       conditionalFormats,
+      pageSize,
     }),
-    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats],
+    [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats, pageSize],
   );
   const currentSig = useMemo(() => layoutSignature(currentSlice), [currentSlice]);
   const onLayoutPrefsChangeRef = useRef(onLayoutPrefsChange);
@@ -491,26 +390,22 @@ export function useTableState(
     [layoutDirty, currentSlice, savedSig],
   );
 
-  // Browser draft — debounced, column resize can fire many updates per second. Survives a reload so
-  // unsaved changes are not lost; `baseSig` ties it to the saved layout it was made from.
+  // Unsaved layout stays in memory only. Warn on refresh/close; clear any leftover draft if they leave.
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      saveTablePrefs({
-        columns,
-        columnWidths,
-        columnOrder,
-        columnVisibility,
-        density,
-        conditionalFormats,
-        recentFormatColors,
-        columnAggregations: currentSlice.columnAggregations,
-        baseSig: layoutSignature(pickLayoutSlice(layoutPrefsRef.current)),
-      }, tableId);
-    }, 200);
-    return () => window.clearTimeout(timer);
-  }, [columns, columnWidths, columnOrder, columnVisibility, density, conditionalFormats, recentFormatColors, currentSlice, savedSig, tableId]);
+    if (!layoutDirty) {
+      if (tableId) clearTablePrefs(tableId);
+      return undefined;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      if (tableId) clearTablePrefs(tableId);
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [layoutDirty, tableId]);
 
-  /** Store the personal layout on the server. Returns true on success; on failure the draft is kept. */
+  /** Publish shared layout to Mongo (org default). Returns true on success. */
   const saveLayoutChanges = useCallback(async (): Promise<boolean> => {
     const save = onLayoutPrefsChangeRef.current;
     if (!save) return false;
@@ -520,25 +415,46 @@ export function useTableState(
       await save(pickLayoutSlice(currentSlice as TablePrefs));
       savedSliceRef.current = currentSlice;
       setSavedSig(currentSig);
+      clearTablePrefs(tableId);
       return true;
     } catch (error) {
       const message =
         (error as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        'Could not save your table changes. They are kept in this browser — try again.';
+        'Could not save your table changes. Try again.';
       setLayoutSaveError(message);
       return false;
     } finally {
       setLayoutSaving(false);
     }
-  }, [currentSlice, currentSig]);
+  }, [currentSlice, currentSig, tableId]);
 
-  /** Throw away unsaved changes and go back to the last saved layout. */
+  /**
+   * Adopt Feature Builder default rows/page without marking personal layout dirty.
+   * No-op when the user/org already saved a pageSize.
+   */
+  const adoptFeatureDefaultPageSize = useCallback((nextSize: number) => {
+    const n = Math.round(Number(nextSize));
+    if (!Number.isFinite(n) || n <= 0) return;
+    if (layoutPrefsRef.current?.pageSize) return;
+    setPageSize(n);
+    const nextSaved = { ...savedSliceRef.current, pageSize: n };
+    savedSliceRef.current = nextSaved;
+    setSavedSig(layoutSignature(nextSaved));
+  }, []);
+
+  /** Throw away unsaved changes and go back to the last saved layout. Returns restored page size. */
   const discardLayoutChanges = useCallback(() => {
     const saved = savedSliceRef.current;
+    clearTablePrefs(tableId);
     setColumnOrder(saved.columnOrder || []);
     setColumnVisibility(saved.columnVisibility || {});
     setColumnWidths(saved.columnWidths || {});
     if (saved.density) setDensity(saved.density as Density);
+    const restoredPageSize =
+      typeof saved.pageSize === 'number' && saved.pageSize > 0
+        ? saved.pageSize
+        : DEFAULT_LAYOUT_PAGE_SIZE;
+    setPageSize(restoredPageSize);
     setConditionalFormats(saved.conditionalFormats || []);
     setColumns((prev) => {
       const schemaTotals = new Map(schemaColumnsRef.current.map((c) => [c.key, c.aggregation]));
@@ -546,7 +462,8 @@ export function useTableState(
       return applyAggregations(reset, saved.columnAggregations);
     });
     setLayoutSaveError(null);
-  }, []);
+    return restoredPageSize;
+  }, [tableId]);
 
   // Let the sibling Dynamic* views render composites/formulas built here.
   useEffect(() => {
@@ -580,348 +497,151 @@ export function useTableState(
   const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const resetPage = useCallback(() => setPage(1), []);
-
-  // ── Sort ───────────────────────────────────────────────────────────────────
-  const handleSort = useCallback((key: string, shiftKey = false) => {
-    setSort(prev => {
-      if (!shiftKey) {
-        const existing = prev.find(s => s.key === key);
-        if (!existing) return [{ key, direction: 'asc' }];
-        if (existing.direction === 'asc') return [{ key, direction: 'desc' }];
-        return [];
+  // Wraps the parent's save so the values stay visible until it settles (see inFlightRef above).
+  const trackedRowUpdate = useCallback(
+    (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => {
+      if (!onRowUpdate) return undefined;
+      const seq = ++inFlightSeqRef.current;
+      let rowMap = inFlightRef.current.get(rowId);
+      if (!rowMap) {
+        rowMap = new Map();
+        inFlightRef.current.set(rowId, rowMap);
       }
-      const existing = prev.find(s => s.key === key);
-      if (!existing) return [...prev, { key, direction: 'asc' }];
-      if (existing.direction === 'asc') return prev.map(s => s.key === key ? { ...s, direction: 'desc' as const } : s);
-      return prev.filter(s => s.key !== key);
-    });
-    resetPage();
-  }, [resetPage]);
-
-  /** Set or clear sort for a column (header ⋯ menu). */
-  const handleSetSortDirection = useCallback(
-    (key: string, direction: 'asc' | 'desc' | null) => {
-      setSort((prev) => {
-        if (!direction) return prev.filter((s) => s.key !== key);
-        const rest = prev.filter((s) => s.key !== key);
-        return [{ key, direction }, ...rest];
+      Object.entries(updatedValues).forEach(([key, value]) => {
+        rowMap!.set(key, { value, seq });
       });
-      resetPage();
+      const release = () => {
+        const map = inFlightRef.current.get(rowId);
+        if (!map) return;
+        // Only drop a key if no newer save for the same cell has started since.
+        Object.keys(updatedValues).forEach((key) => {
+          if (map.get(key)?.seq === seq) map.delete(key);
+        });
+        if (!map.size) inFlightRef.current.delete(rowId);
+      };
+      let result: Promise<void> | void;
+      try {
+        result = onRowUpdate(rowId, updatedValues, row);
+      } catch (err) {
+        release();
+        throw err;
+      }
+      return Promise.resolve(result).then(
+        () => release(),
+        (err) => {
+          release();
+          throw err;
+        },
+      );
     },
-    [resetPage],
+    [onRowUpdate],
   );
 
-  // ── Filter ─────────────────────────────────────────────────────────────────
-  const handleFilterChange = useCallback((colKey: string, filter: FilterValue | null) => {
-    setFilters(prev => {
-      const next = { ...prev };
-      if (filter === null) delete next[colKey];
-      else next[colKey] = filter;
-      return next;
-    });
-    resetPage();
-  }, [resetPage]);
+  // Latest parent save, read through a ref so the batch helpers below stay stable.
+  const trackedRowUpdateRef = useRef(trackedRowUpdate);
+  trackedRowUpdateRef.current = trackedRowUpdate;
 
-  // ── Search ─────────────────────────────────────────────────────────────────
-  const handleSearch = useCallback((s: string) => {
-    setSearch(s);
-    resetPage();
-  }, [resetPage]);
-
-  // ── Clear all ──────────────────────────────────────────────────────────────
-  const handleClearAll = useCallback(() => {
-    setFilters({});
-    setSort([]);
-    setSearch('');
-    resetPage();
-  }, [resetPage]);
-
-  // ── Row selection ──────────────────────────────────────────────────────────
-  const handleToggleRowSelect = useCallback((rowId: string) => {
-    setSelectedRows(prev => {
-      const next = new Set(prev);
-      if (next.has(rowId)) next.delete(rowId);
-      else next.add(rowId);
-      return next;
-    });
+  /** Send the batched cell edits of one row as a single save. */
+  const flushCellBatch = useCallback(() => {
+    const batch = cellBatchRef.current;
+    if (!batch) return;
+    cellBatchRef.current = null;
+    void trackedRowUpdateRef.current(batch.rowId, batch.values, batch.row);
   }, []);
 
-  const handleSelectAll = useCallback((allRowIds: string[]) => {
-    setSelectedRows(prev =>
-      prev.size === allRowIds.length ? new Set() : new Set(allRowIds)
-    );
-  }, []);
+  /** Add one finished cell edit to the row's batch (flushes a batch from another row first). */
+  const queueCellEdit = useCallback(
+    (rowId: string, values: Record<string, unknown>, row: DataRow) => {
+      if (cellBatchRef.current && cellBatchRef.current.rowId !== rowId) flushCellBatch();
+      const current = cellBatchRef.current;
+      cellBatchRef.current = {
+        rowId,
+        values: { ...(current?.values || {}), ...values },
+        row,
+      };
+    },
+    [flushCellBatch],
+  );
 
-  const handleClearSelection = useCallback(() => setSelectedRows(new Set()), []);
+  // The batch stays open while the user moves between cells of the same row (Tab). It is sent
+  // once the editor is no longer on that row (Enter, click elsewhere, or Escape).
+  useEffect(() => {
+    const batch = cellBatchRef.current;
+    if (!batch) return;
+    if (editingCell?.rowId === batch.rowId) return;
+    flushCellBatch();
+  }, [editingCell, flushCellBatch]);
+
+  // Never lose a batch on page close or unmount.
+  useEffect(() => {
+    const onLeave = () => flushCellBatch();
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      window.removeEventListener('beforeunload', onLeave);
+      flushCellBatch();
+    };
+  }, [flushCellBatch]);
 
   // Coalesce rapid inline edits into one PATCH per row.
-  const { queueSave, flushRow, flushAll, cancelRow } = useDebouncedRowSave(onRowUpdate, 450);
-
-  // ── Inline edit ────────────────────────────────────────────────────────────
-  // Double-click cell edits PATCH immediately — people move cell-to-cell fast;
-  // debounce was dropping clears/picks before the request left the browser.
-  const handleCellSave = useCallback((rowId: string, colKey: string, newValue: unknown) => {
-    let updated: DataRow | undefined;
-    setRows((prev) => {
-      const next = prev.map((r) =>
-        r.rowId === rowId ? applyAssigneePaint(r, colKey, newValue, columns) : r,
-      );
-      updated = next.find((r) => r.rowId === rowId);
-      return next;
-    });
-    setEditingCell(null);
-    if (!updated || !onRowUpdate) return;
-    cancelRow(rowId);
-    void onRowUpdate(rowId, { [colKey]: newValue }, updated);
-  }, [cancelRow, columns, onRowUpdate]);
-
-  /** One local paint + one immediate onRowUpdate for multi-cell patches (lookup group fill). */
-  const handleCellsSave = useCallback((rowId: string, updates: Record<string, unknown>) => {
-    if (!updates || Object.keys(updates).length === 0) return;
-    let updated: DataRow | undefined;
-    setRows((prev) => {
-      const next = prev.map((r) => {
-        if (r.rowId !== rowId) return r;
-        return Object.entries(updates).reduce(
-          (acc, [key, val]) => applyAssigneePaint(acc, key, val, columns),
-          r,
-        );
-      });
-      updated = next.find((r) => r.rowId === rowId);
-      return next;
-    });
-    setEditingCell(null);
-    if (!updated || !onRowUpdate) return;
-    cancelRow(rowId);
-    void onRowUpdate(rowId, updates, updated);
-  }, [cancelRow, columns, onRowUpdate]);
-
-  const handleRowDraftChange = useCallback((rowId: string, colKey: string, newValue: unknown) => {
-    setRowDrafts(prev => ({
-      ...prev,
-      [rowId]: { ...(prev[rowId] || {}), [colKey]: newValue }
-    }));
-  }, []);
-
-  const commitRowDraft = useCallback((rowId: string) => {
-    const draft = rowDraftsRef.current[rowId];
-    if (draft) {
-      let updated: DataRow | undefined;
-      setRows(rPrev => {
-        const originalRow = rPrev.find(r => r.rowId === rowId);
-        if (originalRow) {
-          setPendingEdit(pe => {
-            const prevRows = pe?.originalRows || [];
-            const newRows = [...prevRows.filter(r => r.rowId !== rowId), originalRow];
-
-            if (editTimerRef.current) clearTimeout(editTimerRef.current);
-            editTimerRef.current = setTimeout(() => setPendingEdit(null), 15000);
-
-            return { id: String(Date.now()), originalRows: newRows, timerId: editTimerRef.current! };
-          });
-        }
-
-        const nextRows = rPrev.map(r =>
-          r.rowId === rowId ? { ...r, values: { ...r.values, ...draft } } : r
-        );
-        updated = nextRows.find(r => r.rowId === rowId);
-        return nextRows;
-      });
-      // Explicit row commit — merge into queue then flush immediately.
-      if (updated) {
-        queueSave(rowId, draft, updated);
-        flushRow(rowId);
-      }
-    }
-    setRowDrafts(prev => {
-      if (!(rowId in prev)) return prev;
-      const next = { ...prev };
-      delete next[rowId];
-      return next;
-    });
-    setEditingRowIds(prev => {
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  }, [queueSave, flushRow]);
-
-  const cancelRowDraft = useCallback((rowId: string) => {
-    setRowDrafts(prev => {
-      const next = { ...prev };
-      delete next[rowId];
-      return next;
-    });
-    setEditingRowIds(prev => {
-      const next = new Set(prev);
-      next.delete(rowId);
-      return next;
-    });
-  }, []);
-
-  const handleEditSelectedRows = useCallback(() => {
-    setEditingRowIds(prev => {
-      const next = new Set(prev);
-      selectedRows.forEach(id => next.add(id));
-      return next;
-    });
-    // Drop single-cell edit so lookup autoFocus cannot open on every row for that column.
-    setEditingCell(null);
-    setSelectedRows(new Set());
-  }, [selectedRows]);
-
-  // ── Delete (soft, with undo toast) ─────────────────────────────────────────
-  const handleDeleteRow = useCallback((rowId: string) => {
-    const index = rows.findIndex(r => r.rowId === rowId);
-    if (index === -1) return;
-    const row = rows[index];
-    if (onDeleteRowRequest) {
-      setContextMenu(null);
-      onDeleteRowRequest(row);
-      return;
-    }
-    if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-
-    cancelRow(rowId);
-    setRows(prev => prev.filter(r => r.rowId !== rowId));
-    setSelectedRows(prev => { const s = new Set(prev); s.delete(rowId); return s; });
-    setContextMenu(null);
-
-    const timerId = setTimeout(() => {
-      setPendingDelete(null);
-      if (onRowDelete) void onRowDelete([rowId]);
-    }, 15000);
-    deleteTimerRef.current = timerId;
-    setPendingDelete({ rowId, row, timerId, index });
-  }, [rows, onRowDelete, onDeleteRowRequest, cancelRow]);
-
-  const handleUndoDelete = useCallback(() => {
-    if (!pendingDelete) return;
-    if (pendingDelete.timerId) clearTimeout(pendingDelete.timerId);
-    setRows(prev => {
-      const newRows = [...prev];
-      newRows.splice(pendingDelete.index, 0, pendingDelete.row);
-      return newRows;
-    });
-    setPendingDelete(null);
-  }, [pendingDelete]);
-
-  const handleUndoEdit = useCallback(() => {
-    if (!pendingEdit) return;
-    if (pendingEdit.timerId) clearTimeout(pendingEdit.timerId);
-    
-    setRows(prev => {
-      const originalMap = new Map(pendingEdit.originalRows.map(r => [r.rowId, r]));
-      return prev.map(r => originalMap.has(r.rowId) ? originalMap.get(r.rowId)! : r);
-    });
-    setPendingEdit(null);
-  }, [pendingEdit]);
-
-  const handleDeleteSelected = useCallback(
-    (explicitIds?: string[]) => {
-      const ids = (Array.isArray(explicitIds) ? explicitIds : Array.from(selectedRows))
-        .map(String)
-        .filter(Boolean);
-      if (!ids.length) {
-        setShowBulkConfirm(false);
-        return;
-      }
-      const idSet = new Set(ids);
-      ids.forEach((id) => cancelRow(id));
-      setRows((prev) => prev.filter((r) => !idSet.has(r.rowId)));
-      setSelectedRows(new Set());
-      setShowBulkConfirm(false);
-      if (onRowDelete) void onRowDelete(ids);
-    },
-    [selectedRows, onRowDelete, cancelRow],
+  const { queueSave, flushRow, flushAll, cancelRow } = useDebouncedRowSave(
+    onRowUpdate ? trackedRowUpdate : undefined,
+    450,
   );
 
-  const handleBulkUpdate = useCallback((
-    updates: Record<string, unknown>,
-    lookupPicks: BulkLookupPickMeta[] = [],
-    targetRows?: DataRow[],
-    assigneePicks: BulkAssigneePickMeta[] = [],
-  ) => {
-    if (Object.keys(updates).length === 0) return;
-
-    // Flush any pending cell saves first so bulk does not race them.
-    flushAll();
-
-    const targets =
-      targetRows ??
-      (selectedRows.size > 0 ? rows.filter((r) => selectedRows.has(r.rowId)) : []);
-    if (targets.length === 0) return;
-    const targetIds = new Set(targets.map((r) => r.rowId));
-
-    // Mass Edit lookup picks must register source-row ids for every target — otherwise
-    // restoreLookupIds keeps the old (often empty) value and cells clear after save.
-    lookupPicks.forEach((pick) => {
-      if (pick.table && pick.id) seedLookupRow(pick.table, pick.id, pick.seedValues || {});
-      targets.forEach((r) => {
-        setLookupPick(r.rowId, pick.columnKey, pick.id);
-        const displayPatch: Record<string, string> = {};
-        Object.entries(updates).forEach(([k, v]) => {
-          if (v == null) return;
-          displayPatch[k] = String(v);
-        });
-        if (Object.keys(displayPatch).length) setLookupDisplayOverrides(r.rowId, displayPatch);
-      });
-    });
-
-    // Seed assignee names so chips don't flash “…” after Mass Edit.
-    const displayUpdates: Record<string, unknown> = { ...updates };
-    assigneePicks.forEach((pick) => {
-      seedAssigneeLabels(
-        Object.entries(pick.labels || {}).map(([id, name]) => ({ id, name: String(name) })),
-      );
-      const labelList = pick.ids.map((id) => pick.labels[id] || id);
-      displayUpdates[pick.columnKey] =
-        labelList.length > 1 || Array.isArray(updates[pick.columnKey])
-          ? labelList
-          : labelList[0] || '';
-    });
-
-    const payload = targets.map((r) => ({
-      rowId: r.rowId,
-      values: updates,
-      row: { ...r, values: { ...r.values, ...updates } },
-    }));
-    if (onBulkUpdate) {
-      void onBulkUpdate(payload);
-    } else if (onRowUpdate) {
-      payload.forEach((t) => void onRowUpdate(t.rowId, t.values, t.row));
-    }
-
-    setRows((prev) => {
-      const originalRows = prev.filter((r) => targetIds.has(r.rowId));
-
-      setPendingEdit((pe) => {
-        const prevRows = pe?.originalRows || [];
-        const prevRowIds = new Set(prevRows.map((r) => r.rowId));
-        const newOriginals = originalRows.filter((r) => !prevRowIds.has(r.rowId));
-        const newRows = [...prevRows, ...newOriginals];
-
-        if (editTimerRef.current) clearTimeout(editTimerRef.current);
-        editTimerRef.current = setTimeout(() => setPendingEdit(null), 15000);
-
-        return { id: String(Date.now()), originalRows: newRows, timerId: editTimerRef.current! };
-      });
-
-      return prev.map((r) =>
-        targetIds.has(r.rowId) ? { ...r, values: { ...r.values, ...displayUpdates } } : r,
-      );
-    });
-
-    setSelectedRows(new Set());
-    setShowBulkUpdate(false);
-  }, [selectedRows, rows, onRowUpdate, onBulkUpdate, flushAll]);
-
-  const handleAddRow = useCallback(() => {
-    const newRow: DataRow = { rowId: genRowId(), version: 1, values: {} };
-    setRows(prev => [newRow, ...prev]);
-    setPage(1);
-  }, []);
+  const {
+    handleSort,
+    handleSetSortDirection,
+    handleFilterChange,
+    handleSearch,
+    handleClearAll,
+    handleToggleRowSelect,
+    handleSelectAll,
+    handleClearSelection,
+    handleCellSave,
+    handleCellsSave,
+    handleRowDraftChange,
+    commitRowDraft,
+    cancelRowDraft,
+    handleEditSelectedRows,
+    handleDeleteRow,
+    handleUndoDelete,
+    handleUndoEdit,
+    handleDeleteSelected,
+    handleBulkUpdate,
+    handleAddRow,
+  } = useRowInteractionHandlers({
+    rows,
+    columns,
+    selectedRows,
+    setRows,
+    setSort,
+    setFilters,
+    setSearch,
+    setSelectedRows,
+    setEditingCell,
+    setEditingRowIds,
+    setRowDrafts,
+    rowDraftsRef,
+    setContextMenu,
+    setPendingDelete,
+    setPendingEdit,
+    pendingDelete,
+    pendingEdit,
+    setPage,
+    setShowBulkConfirm,
+    setShowBulkUpdate,
+    deleteTimerRef,
+    editTimerRef,
+    onRowUpdate: onRowUpdate ? trackedRowUpdate : undefined,
+    onRowDelete,
+    onDeleteRowRequest,
+    onBulkUpdate,
+    queueSave,
+    flushRow,
+    flushAll,
+    cancelRow,
+    queueCellEdit,
+  });
 
   // ── Column management ──────────────────────────────────────────────────────
   const handleColumnWidthChange = useCallback((key: string, width: number) => {
@@ -1022,9 +742,12 @@ export function useTableState(
   }, [initialColumns]);
 
   const handleResetVisibility = useCallback(() => {
-    const v: Record<string, boolean> = {};
-    initialColumns.forEach(c => { v[c.key] = c.visible !== false; });
-    setColumnVisibility(v);
+    const keys = initialColumns.map((c) => c.key);
+    const schemaDefaults = initialColumns.reduce<Record<string, boolean>>((acc, c) => {
+      acc[c.key] = c.visible !== false;
+      return acc;
+    }, {});
+    setColumnVisibility(mergeColumnVisibility(keys, schemaDefaults, null));
   }, [initialColumns]);
 
   const handleResetOrder = useCallback(() => {
@@ -1062,10 +785,14 @@ export function useTableState(
     setSearch('');
     setColumnWidths(w);
     setColumnVisibility(
-      clean.reduce<Record<string, boolean>>((acc, c) => {
-        acc[c.key] = c.visible !== false;
-        return acc;
-      }, {}),
+      mergeColumnVisibility(
+        clean.map((c) => c.key),
+        clean.reduce<Record<string, boolean>>((acc, c) => {
+          acc[c.key] = c.visible !== false;
+          return acc;
+        }, {}),
+        null,
+      ),
     );
     setColumnOrder(pinAuditColumnsLast(clean.map((c) => c.key)));
     localStorage.removeItem(TABLE_PREFS_KEY);
@@ -1175,6 +902,7 @@ export function useTableState(
     handleUpdateColumnAggregation,
     handleUpdateColumnProp,
     layoutDirty, layoutSaving, layoutSaveError, layoutChangeSummary, saveLayoutChanges, discardLayoutChanges,
+    adoptFeatureDefaultPageSize,
     handleAddFormulaColumn,
     handleUpdateFormulaColumn,
     conditionalFormats,

@@ -36,6 +36,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Main bundle is currently ~16MB; default 2MiB cap aborts `vite build`.
+        // Prefer code-splitting later; until then allow precache of the shell chunk.
+        maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
         // Only cache the API routes minimally, primarily cache the HTML/CSS/JS shell
         runtimeCaching: [
           {
@@ -59,10 +62,29 @@ export default defineConfig({
   server: {
     port: 7001, // Required by PLANNING.md
     proxy: {
+      // Same-origin `/api` + `/socket.io` so auth cookies stay first-party in local dev.
       '/api': {
         target: 'http://localhost:7002',
-        changeOrigin: true
-      }
-    }
-  }
+        changeOrigin: true,
+        // Keep Set-Cookie host-only for the Vite origin (strip Domain / Secure from API).
+        configure: (proxy) => {
+          proxy.on('proxyRes', (proxyRes) => {
+            const raw = proxyRes.headers['set-cookie'];
+            if (!raw) return;
+            const list = Array.isArray(raw) ? raw : [raw];
+            proxyRes.headers['set-cookie'] = list.map((cookie) =>
+              String(cookie)
+                .replace(/;\s*Domain=[^;]*/gi, '')
+                .replace(/;\s*Secure/gi, ''),
+            );
+          });
+        },
+      },
+      '/socket.io': {
+        target: 'http://localhost:7002',
+        changeOrigin: true,
+        ws: true,
+      },
+    },
+  },
 });

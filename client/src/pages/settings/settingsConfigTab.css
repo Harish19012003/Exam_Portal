@@ -1,0 +1,307 @@
+/* =========================================================
+   6. CONFIG TAB (compact)
+   ========================================================= */
+
+.config-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.config-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.config-section-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 3px;
+  max-width: 100%;
+}
+
+.config-section-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.config-section-tab:hover {
+  color: var(--text-primary, #030712);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.config-section-tab.active {
+  background: var(--primary-color, #5f6af7);
+  color: #ffffff;
+}
+
+.config-section-panel {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+
+[data-theme='dark'] .config-section-panel,
+[data-theme='dark'] .config-section-tabs {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #1f2937);
+}
+
+.config-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-card, #ffffff);
+  color: var(--text-primary, #030712);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.config-add-btn:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.config-toolbar-actions,
+.config-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.config-add-btn.primary {
+  background: var(--primary-color, #5f6af7);
+  border-color: var(--primary-color, #5f6af7);
+  color: #ffffff;
+}
+
+.config-add-btn.primary:hover {
+  opacity: 0.92;
+}
+
+.config-add-btn.secondary {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--border-color, #e5e7eb);
+  color: var(--text-primary, #030712);
+}
+
+.config-add-btn.secondary:hover {
+  background: rgba(92, 67, 250, 0.08);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
+}
+
+[data-theme='dark'] .config-add-btn.secondary {
+  background: var(--bg-card, #111827);
+  border-color: var(--border-color, #1f2937);
+  color: var(--text-primary, #f3f4f6);
+}
+
+[data-theme='dark'] .config-add-btn.secondary:hover {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: var(--primary-color, #3b82f6);
+  color: #93c5fd;
+}
+
+.config-add-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.config-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 16px;
+  gap: 8px;
+  color: var(--text-secondary, #6b7280);
+}
+
+.config-empty-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  margin: 0;
+}
+
+.config-empty-hint {
+  font-size: 12px;
+  color: var(--text-secondary, #6b7280);
+  margin: 0 0 4px 0;
+  max-width: 360px;
+}
+
+/* Compact list rows */
+.config-dropdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.config-dropdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  min-width: 0;
+}
+
+.config-dropdown-row:last-child {
+  border-bottom: none;
+}
+
+.config-dropdown-row:hover {
+  background: rgba(0, 0, 0, 0.015);
+}
+
+[data-theme='dark'] .config-dropdown-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.config-dropdown-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.config-dropdown-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.config-dropdown-card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary, #030712);
+  word-break: break-word;
+}
+
+.config-dropdown-card-count {
+  font-size: 11px;
+  color: var(--text-secondary, #6b7280);
+  font-weight: 500;
+  background: var(--bg-primary, #f3f4f6);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .config-dropdown-card-count {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.config-dropdown-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.config-icon-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.config-icon-btn:hover {
+  color: var(--text-primary, #030712);
+  background: rgba(0, 0, 0, 0.04);
+  border-color: var(--border-color, #e5e7eb);
+}
+
+.config-icon-btn.danger:hover {
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.config-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.config-dropdown-options-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.config-option-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 140px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary, #4b5563);
+  background: var(--bg-primary, #f3f4f6);
+  border: 1px solid var(--border-color, #e5e7eb);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .config-option-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--border-color, #1f2937);
+  color: var(--text-secondary, #9ca3af);
+}
+

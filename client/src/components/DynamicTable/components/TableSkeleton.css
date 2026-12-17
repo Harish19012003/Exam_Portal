@@ -64,6 +64,14 @@
   overflow: hidden;
 }
 
+.dt-skeleton__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .dt-skeleton__head,
 .dt-skeleton__row {
   display: grid;
@@ -78,6 +86,7 @@
 }
 
 .dt-skeleton__head {
+  flex: 0 0 auto;
   min-height: 44px;
   background: color-mix(in srgb, var(--primary-color, #5c43fa) 8%, #ffffff);
   border-bottom: 1px solid var(--border-color, #e5e7eb);
@@ -89,7 +98,8 @@
 }
 
 .dt-skeleton__row {
-  min-height: 48px;
+  flex: 1 1 0;
+  min-height: 40px;
   border-bottom: 1px solid var(--border-color, #f3f4f6);
 }
 

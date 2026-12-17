@@ -61,7 +61,7 @@
   place-items: center;
   border-radius: 8px;
   background: rgba(92, 67, 250, 0.1);
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font-size: 12px;
   font-weight: 700;
 }
@@ -85,8 +85,8 @@
 }
 
 .sst-icon-btn:hover:not(:disabled) {
-  border-color: var(--primary-color, #5c43fa);
-  color: var(--primary-color, #5c43fa);
+  border-color: var(--primary-color, #5f6af7);
+  color: var(--primary-color, #5f6af7);
 }
 
 .sst-icon-btn.danger:hover:not(:disabled) {
@@ -109,7 +109,7 @@
   border: 1px dashed rgba(92, 67, 250, 0.4);
   border-radius: 10px;
   background: transparent;
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   font: inherit;
   font-size: 13px;
   font-weight: 700;

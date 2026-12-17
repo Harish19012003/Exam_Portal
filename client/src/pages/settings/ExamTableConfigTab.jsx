@@ -50,7 +50,7 @@ export const ExamTableConfigTab = () => {
             display: 'grid',
             placeItems: 'center',
             background: 'rgba(92, 67, 250, 0.1)',
-            color: 'var(--primary-color, #5c43fa)',
+            color: 'var(--primary-color, #5f6af7)',
             flexShrink: 0,
           }}
         >
@@ -138,7 +138,7 @@ export const ExamTableConfigTab = () => {
               padding: '0 14px',
               borderRadius: 10,
               border: 'none',
-              background: 'var(--primary-color, #5c43fa)',
+              background: 'var(--primary-color, #5f6af7)',
               color: '#fff',
               fontWeight: 600,
               fontSize: 13,

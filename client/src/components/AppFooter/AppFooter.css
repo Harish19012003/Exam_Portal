@@ -52,7 +52,7 @@
 }
 
 .app-footer-support:hover {
-  color: var(--primary-color, #5c43fa);
+  color: var(--primary-color, #5f6af7);
   text-decoration: underline;
 }
 

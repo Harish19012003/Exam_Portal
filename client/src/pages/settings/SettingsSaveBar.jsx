@@ -16,7 +16,7 @@ export const SettingsNotice = ({ notice }) => {
 
 /** Unsaved-changes hint + Discard / Save buttons shared by the integration panels. */
 export const SettingsSaveBar = ({ dirty, saving, onDiscard }) => (
-  <div className="ps-actions">
+  <div className="ps-actions ps-panel-footer">
     <span className={`ps-hint ${dirty ? 'dirty' : ''}`} role="status">
       {dirty ? 'You have unsaved changes' : 'All changes saved'}
     </span>

@@ -16,6 +16,9 @@ export const TYPE_ALIASES = {
   float: 'number',
   select: 'dropdown',
   list: 'dropdown',
+  'smart pick': 'smartPick',
+  smartpick: 'smartPick',
+  smart: 'smartPick',
   bool: 'boolean',
   'yes/no': 'boolean',
   yesno: 'boolean',
@@ -133,6 +136,7 @@ export const toFieldDefinition = (item, order) => {
     id: `fld_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     label: item.label,
     key: item.key,
+    ...(item.apiHeader ? { apiHeader: String(item.apiHeader).trim().slice(0, 200) } : {}),
     dataType: item.dataType,
     required: item.required,
     options: item.options,
@@ -181,6 +185,15 @@ export const toFieldDefinition = (item, order) => {
       valueKeys: item.summary.valueKeys.map(String),
       fieldSeparator: item.summary.fieldSeparator == null ? ' – ' : String(item.summary.fieldSeparator),
       rowSeparator: item.summary.rowSeparator == null ? '\n' : String(item.summary.rowSeparator),
+    };
+  }
+  if (item.dataType === 'lookup' && item.lookupFrom?.view && item.lookupFrom?.column) {
+    def.lookupFrom = {
+      view: String(item.lookupFrom.view).trim(),
+      column: String(item.lookupFrom.column).trim(),
+      ...(item.lookupFrom.match && typeof item.lookupFrom.match === 'object'
+        ? { match: item.lookupFrom.match }
+        : {}),
     };
   }
   if (item.focusDateColumn === 'totalCenter' || item.focusDateColumn === 'maxAllDay') {

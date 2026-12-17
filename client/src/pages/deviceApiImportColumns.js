@@ -1,10 +1,7 @@
 /**
- * Columns we want when Device Master pulls TrustView
- * `GET …/exceldownload` (e.g. type=operator_details / currentshift sheet).
- *
- * `key` is matched against response headers (case-insensitive), same as field key/label
- * in device-api `mapItems`. Confirm `shift_code` header via Test request — that sheet
- * column often has no header in Excel.
+ * Default Param columns (Shift type / shift id / date / Shift indicate).
+ * Load rows with CSV Import on the Param table — TrustView exceldownload has no
+ * reliable shift-catalog `type` (type=currentshift is rejected).
  *
  * Applied on empty Device Master (see DeviceMasterPage).
  */

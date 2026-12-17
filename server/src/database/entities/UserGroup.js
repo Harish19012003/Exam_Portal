@@ -18,4 +18,8 @@ export const UserGroupSchema = new EntitySchema({
     created_at: { type: 'Date', onCreate: () => new Date() },
     updated_at: { type: 'Date', onCreate: () => new Date(), onUpdate: () => new Date() },
   },
+  indexes: [
+    /** Access resolve: load only groups that include this user. */
+    { properties: ['user_ids'] },
+  ],
 });
