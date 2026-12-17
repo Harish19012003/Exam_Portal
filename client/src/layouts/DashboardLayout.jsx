@@ -57,12 +57,15 @@ import {
   PhoneCall,
   UsersRound,
   Smartphone,
+  Monitor,
 } from 'lucide-react';
 import { ExamSwitcher } from './ExamSwitcher';
 import { HelpModal } from '../components/HelpModal/HelpModal';
 import { FeedbackModal } from '../components/Feedback/FeedbackModal';
 import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
 import { useLocalBranding } from '../hooks/useLocalBranding';
+import { isBioMetricService } from '../utils/bioService';
+import { pick } from '../pages/exams/examLabel';
 import {
   DEFAULT_DEVICE_MASTER_VIEW,
   DEVICE_MASTER_VIEWS,
@@ -74,9 +77,10 @@ import './ExamSidebar.css';
 /** Shown under "Exams" while an exam is open. */
 const EXAM_SUB_ITEMS = [
   { tab: 'center-list', label: 'Center list', icon: MapPin },
-  { tab: 'bio-address', label: 'Bio Address', icon: BookUser },
+  { tab: 'bio-address', label: 'Bio Address', icon: BookUser, bioOnly: true },
   { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound },
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
+  { tab: 'tv-data', label: 'TV Data', icon: Monitor, bioOnly: true },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
   { tab: 'exam-day', label: 'Exam Day', icon: CalendarClock },
   { tab: 'map-view', label: 'Map view', icon: Map },
@@ -437,6 +441,13 @@ const DashboardLayoutInner = () => {
   // Tab title + favicon come from DocumentBranding (works on login too).
   const { data: examsForSidebar } = useExamsList();
   const fallbackExamId = examsForSidebar?.[0]?.id ? String(examsForSidebar[0].id) : '';
+  const targetExamIdForSubnav = examPageId || lastExamId || fallbackExamId;
+  const targetExamForSubnav = (examsForSidebar || []).find(
+    (e) => String(e?.id || '') === String(targetExamIdForSubnav || ''),
+  );
+  const targetExamIsBio = isBioMetricService(
+    pick(targetExamForSubnav?.values || {}, ['service']),
+  );
   const {
     examId: deviceMasterBioExamId,
     label: deviceMasterBioExamLabel,
@@ -506,10 +517,10 @@ const DashboardLayoutInner = () => {
                 </NavLink>
                 {item.page === 'exams' && (
                   <div className="xs-subnav" role="group" aria-label="Exam sections">
-                    {EXAM_SUB_ITEMS.map((sub) => {
+                    {EXAM_SUB_ITEMS.filter((sub) => !sub.bioOnly || targetExamIsBio).map((sub) => {
                       const SubIcon = sub.icon;
                       // Without an open exam, use the last one opened; with none, send to the exam list.
-                      const targetExam = examPageId || lastExamId || fallbackExamId;
+                      const targetExam = targetExamIdForSubnav;
                       const isActive = Boolean(examPageId) && location.pathname.replace(/\/$/, '').endsWith(`/${sub.tab}`);
                       return (
                         <NavLink

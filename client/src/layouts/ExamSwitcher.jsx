@@ -165,16 +165,37 @@ export const ExamSwitcher = ({
     setActive(idx >= 0 ? idx : 0);
   }, [query, open, flatVisible, currentId]);
 
-  const choose = (id) => {
+  /** Same sub-tab as now; bio-only tabs fall back to Center list for non-bio exams. */
+  const pathForExam = (id) => {
+    let nextTab = location.pathname.replace(/\/$/, '').split('/')[3] || 'center-list';
+    if (nextTab === 'tv-data' || nextTab === 'bio-address') {
+      const dest =
+        flatVisible.find((e) => e.id === id) ||
+        rows.find((e) => String(e?.id || '') === String(id));
+      const service =
+        dest?.service || pick(dest?.raw?.values || dest?.values || {}, ['service']);
+      if (!isBioMetricService(service)) nextTab = 'center-list';
+    }
+    return examPath(id, nextTab);
+  };
+
+  /**
+   * Exam pages: plain click / Enter → new tab; Ctrl/Cmd-click → switch here.
+   * Device Master (`onSelect`): always stays on this page (picker only changes exam id).
+   */
+  const choose = (id, { sameTab = false } = {}) => {
     setOpen(false);
     if (id === currentId) return;
     if (typeof onSelect === 'function') {
       onSelect(id);
       return;
     }
-    // Stay on the sub page being viewed (Op/Guard List, Mock Day...) when switching exams.
-    const currentTab = location.pathname.replace(/\/$/, '').split('/')[3] || 'center-list';
-    navigate(examPath(id, currentTab));
+    const path = pathForExam(id);
+    if (sameTab) {
+      navigate(path);
+      return;
+    }
+    window.open(path, '_blank', 'noopener,noreferrer');
   };
 
   const onKeyDown = (e) => {
@@ -193,7 +214,7 @@ export const ExamSwitcher = ({
       setActive((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter' && flatVisible[active]) {
       e.preventDefault();
-      choose(flatVisible[active].id);
+      choose(flatVisible[active].id, { sameTab: e.metaKey || e.ctrlKey });
     }
   };
 
@@ -216,7 +237,7 @@ export const ExamSwitcher = ({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title="Switch exam"
+        title="Pick another exam — opens in a new tab (Ctrl/Cmd-click to switch here)"
       >
         <span className="exam-switcher-label" title={label}>
           {currentExam.name || label}
@@ -291,9 +312,18 @@ export const ExamSwitcher = ({
                         aria-selected={current}
                         className={`exam-switcher-item${current ? ' current' : ''}${focused ? ' active' : ''}`}
                         style={{ '--svc-h': serviceHue(exam.service) }}
-                        title={exam.label}
+                        title={`${exam.label} — opens in a new tab (Ctrl/Cmd-click to switch here)`}
                         onMouseEnter={() => setActive(i)}
-                        onClick={() => choose(exam.id)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          choose(exam.id, { sameTab: e.metaKey || e.ctrlKey });
+                        }}
+                        onAuxClick={(e) => {
+                          // Middle-click → new tab (same as plain click).
+                          if (e.button !== 1) return;
+                          e.preventDefault();
+                          choose(exam.id, { sameTab: false });
+                        }}
                       >
                         <span className="exam-switcher-item-text">
                           <span className="exam-switcher-item-top">
@@ -330,7 +360,8 @@ export const ExamSwitcher = ({
               </span>
               <span className="exam-switcher-keys" aria-hidden="true">
                 <kbd>↑</kbd>
-                <kbd>↓</kbd> move · <kbd>↵</kbd> open · <kbd>esc</kbd> close
+                <kbd>↓</kbd> · <kbd>↵</kbd> new tab · <kbd>⌃</kbd>
+                <kbd>↵</kbd> here · <kbd>esc</kbd>
               </span>
             </div>
           )}
