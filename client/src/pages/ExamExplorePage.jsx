@@ -389,20 +389,22 @@ export const ExamExplorePage = () => {
         }),
     enabled: rowsQueryEnabled,
   });
-  // keepPreviousData can briefly hand us the prior tab's rows — never paint those.
-  const rowsArePlaceholder = rowsQuery.isPlaceholderData === true;
-  const rows = rowsArePlaceholder ? [] : rowsQuery.data?.rows || [];
-  const rowsTotal = rowsArePlaceholder ? 0 : Number(rowsQuery.data?.total) || 0;
-  // Placeholder rows are from another tab — don't treat them as "this view is ready",
-  // but also don't full-skeleton when React Query already has this view cached.
-  const rowsHaveCurrentData =
-    Boolean(rowsQuery.data) && !rowsArePlaceholder;
+  // Same-view search/filter keeps previous rows via placeholderData; show them
+  // (with a top loading strip) instead of blanking the grid. Tab/exam switches
+  // do not keep placeholder data (see keepSameViewRows in useExamsQuery).
+  const rows = rowsQuery.data?.rows || [];
+  const rowsTotal = Number(rowsQuery.data?.total) || 0;
+  const rowsHaveCurrentData = Boolean(rowsQuery.data);
   const rowsLoading =
     Boolean(tableInfo) &&
     (status !== 'ready' ||
       resolvedRowsPageSize == null ||
-      rowsArePlaceholder ||
       (rowsQuery.isPending && !rowsHaveCurrentData));
+  /** In-place refetch (search / filter / page) — strip only, not full skeleton. */
+  const rowsFetching =
+    Boolean(tableInfo) &&
+    rowsHaveCurrentData &&
+    (rowsQuery.isFetching || rowsQuery.isPlaceholderData === true);
   const rowsPageKey = loadAllSharedCenters
     ? { all: true, view, slimForView: rowsSlimForView }
     : {
@@ -623,7 +625,7 @@ export const ExamExplorePage = () => {
     (viewApplied &&
       Boolean(tableInfo) &&
       fields.length > 0 &&
-      (rowsLoading || !layoutReady || rowsArePlaceholder) &&
+      (rowsLoading || !layoutReady) &&
       !rowsHaveCurrentData);
   // Only show "Load preset" / empty after this tab's snapshot is applied with no table.
   // Mid-switch must never flash PresetActions over a working exam.
@@ -1019,6 +1021,7 @@ export const ExamExplorePage = () => {
         hasTable={hasTable}
         fields={fields}
         rowsLoading={rowsLoading}
+        rowsFetching={rowsFetching}
         layoutReady={layoutReady}
         isDarkMode={isDarkMode}
         viewTitle={viewTitle}

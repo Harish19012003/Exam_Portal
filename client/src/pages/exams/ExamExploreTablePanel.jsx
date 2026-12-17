@@ -15,6 +15,7 @@ export const ExamExploreTablePanel = ({
   hasTable,
   fields,
   rowsLoading,
+  rowsFetching = false,
   layoutReady,
   isDarkMode,
   viewTitle,
@@ -183,6 +184,7 @@ export const ExamExploreTablePanel = ({
           isSavingFeatures={isSavingFeatures}
           featuresDirty={featuresDirty}
           features={features}
+          rowsFetching={rowsFetching}
           serverPagination={{
             totalRowCount: displayTotal,
             page: rowsPage,
@@ -206,6 +208,7 @@ export const ExamExploreTablePanel = ({
             },
             filterFacets:
               filterFacets && typeof filterFacets === 'object' ? filterFacets : undefined,
+            isFetching: rowsFetching,
           }}
           onCenterInfoOpen={onCenterInfoOpen || undefined}
         />

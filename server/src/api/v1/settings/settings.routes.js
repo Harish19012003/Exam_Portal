@@ -19,6 +19,8 @@ const brandingUpload = multer({
 
 /** Public branding for login / landing (favicon + portal name) — no auth. */
 router.get('/platform/branding', platformSettingsController.getPublicBranding);
+/** Public deploy stage + version + release notes — no auth (shell chip / popup). */
+router.get('/platform/release', platformSettingsController.getPlatformRelease);
 
 router.use(authenticate);
 

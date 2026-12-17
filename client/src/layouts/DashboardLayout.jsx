@@ -62,6 +62,11 @@ import {
 import { ExamSwitcher } from './ExamSwitcher';
 import { HelpModal } from '../components/HelpModal/HelpModal';
 import { FeedbackModal } from '../components/Feedback/FeedbackModal';
+import {
+  PlatformStageChip,
+  ReleaseInfoModal,
+} from '../components/PlatformRelease';
+import { useReleaseInfoPrompt } from '../components/PlatformRelease/useReleaseInfoPrompt';
 import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
 import { useLocalBranding } from '../hooks/useLocalBranding';
 import { isBioMetricService } from '../utils/bioService';
@@ -436,6 +441,13 @@ const DashboardLayoutInner = () => {
   const { settings: platform } = usePlatformSettings();
   const localBranding = useLocalBranding(platform.logo_url, platform.favicon_url);
   const sidebarLogoSrc = preferBrandingUrl(localBranding.logo, platform.logo_url, optimizedLogoUrl);
+  const {
+    release,
+    releaseOpen,
+    releaseAutoPrompt,
+    openReleaseInfo,
+    closeReleaseInfo,
+  } = useReleaseInfoPrompt();
   const [helpOpen, setHelpOpen] = useState(false);
   const [reportKind, setReportKind] = useState(null); // 'bug' | 'feature' | null
   // Tab title + favicon come from DocumentBranding (works on login too).
@@ -471,6 +483,12 @@ const DashboardLayoutInner = () => {
         initialKind={reportKind || 'bug'}
         onClose={() => setReportKind(null)}
       />
+      <ReleaseInfoModal
+        open={releaseOpen}
+        onClose={closeReleaseInfo}
+        release={release}
+        autoPrompt={releaseAutoPrompt}
+      />
       {/* SIDEBAR (LogicPanda design: dark green, hover-expand on desktop, drawer on mobile) */}
       <div className="xs-shell">
       {mobileOpen && <div className="xs-backdrop" onClick={closeMobile} aria-hidden="true" />}
@@ -484,7 +502,12 @@ const DashboardLayoutInner = () => {
               <LayoutGrid size={20} strokeWidth={2.5} />
             )}
           </div>
-          <span className="xs-logo-text" title={platform.portal_name}>{platform.portal_name}</span>
+          <div className="xs-logo-copy">
+            <span className="xs-logo-text" title={platform.portal_name}>{platform.portal_name}</span>
+            <div className="xs-logo-meta">
+              <PlatformStageChip release={release} onOpen={openReleaseInfo} />
+            </div>
+          </div>
         </div>
 
         <nav className="xs-nav" aria-label="Main Navigation">
@@ -821,7 +844,7 @@ const DashboardLayoutInner = () => {
             <Outlet context={{ setBreadcrumbTail, topbarSlot }} />
           </SectionErrorBoundary>
         </main>
-        <AppFooter />
+        <AppFooter onOpenRelease={openReleaseInfo} release={release} />
       </div>
     </div>
   );

@@ -355,6 +355,16 @@
 
 .settings-panel-view--fill > .ps-layout {
   display: grid;
+  align-items: stretch;
+  /* Let the right column (.ps-content) own vertical scroll. */
+  overflow: hidden;
+}
+
+.settings-panel-view--fill > .ps-layout > .ps-content {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Section tabs of the active tab (e.g. Config) sit on the title row, between title and actions */

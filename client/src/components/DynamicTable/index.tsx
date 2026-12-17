@@ -95,6 +95,7 @@ export function DynamicTable({
   showAddRow,
   permissions,
   serverPagination,
+  rowsFetching = false,
   getExportRows,
   visibilityApiRef,
   onVisibilityApiReady,
@@ -849,6 +850,16 @@ export function DynamicTable({
         data-dt-stripe={tableColors.stripe ? '' : undefined}
         style={tableColorStyle(tableColors.set)}
       >
+        {(rowsFetching || serverPagination?.isFetching) && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden print:hidden"
+            role="progressbar"
+            aria-busy="true"
+            aria-label="Loading rows"
+          >
+            <div className="h-full w-1/3 rounded-full bg-[#13C296] animate-indeterminate-bar" />
+          </div>
+        )}
         <SummaryChipsChromeProvider>
         <TableToolbar
           search={toolbarSearch}

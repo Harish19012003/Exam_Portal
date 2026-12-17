@@ -29,8 +29,7 @@
 .xs-sidebar.expanded { width: 240px; }
 
 /* Labels: hidden when collapsed, revealed on hover */
-.xs-label,
-.xs-logo-text {
+.xs-label {
   margin-left: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -40,8 +39,7 @@
   transition: all 0.3s;
 }
 
-.xs-sidebar.expanded .xs-label,
-.xs-sidebar.expanded .xs-logo-text {
+.xs-sidebar.expanded .xs-label {
   opacity: 1;
   width: auto;
   max-width: none;
@@ -167,7 +165,9 @@
 .xs-logo {
   position: relative;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: 0;
   padding: 0 10px;
   margin-bottom: 12px;
   width: 100%;
@@ -175,8 +175,8 @@
 }
 /* Inset separator under brand, before the nav list. */
 .xs-sidebar.expanded .xs-logo {
-  margin-bottom: 4px;
-  padding-bottom: 10px;
+  margin-bottom: 2px;
+  padding-bottom: 8px;
 }
 .xs-sidebar.expanded .xs-logo::after {
   content: '';
@@ -200,7 +200,29 @@
   flex-shrink: 0;
 }
 
-.xs-logo-text { font-weight: 700; font-size: 17px; letter-spacing: 0.02em; color: var(--text-primary); }
+/* Title + stage stacked beside the icon (brand lockup). */
+.xs-logo-copy {
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  margin-left: 12px;
+  line-height: 1.15;
+}
+
+.xs-sidebar.expanded .xs-logo-copy {
+  display: flex;
+}
+
+.xs-logo-text {
+  margin-left: 0;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
 
 .xs-nav {
   display: flex;
@@ -556,12 +578,22 @@ button.xs-subnav-group.has-active .xs-label {
   .xs-sidebar.expanded { width: 240px; }
 
   /* Always show labels in the mobile drawer (base rule keeps max-width: 0 when collapsed). */
-  .xs-label,
-  .xs-logo-text {
+  .xs-label {
     opacity: 1;
     width: auto;
     max-width: none;
     margin-left: 12px;
+  }
+
+  .xs-logo-copy {
+    display: flex;
+  }
+
+  .xs-logo-text {
+    opacity: 1;
+    width: auto;
+    max-width: none;
+    margin-left: 0;
   }
 
   .xs-nav { padding-left: 12px; padding-right: 12px; }
