@@ -72,7 +72,7 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
     canConfigure, portalFeatures,
     // CRUD
     fetchUsers, handleOpenEdit,
-    handleTableEdit, handleTableDelete,
+    handleTableEdit, handleTableDelete, handleRowDelete, handleBulkUpdate,
     handleCreateSubmit, handleEditSubmit,
     handleDisable2FA, handleImportUsersRows,
     // toasts
@@ -135,8 +135,13 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
         ...portalFeatures.features,
         rowActions: {
           ...portalFeatures.features.rowActions,
-          showEdit: isSuperAdmin && portalFeatures.features.rowActions?.showEdit !== false,
-          showDelete: isSuperAdmin && portalFeatures.features.rowActions?.showDelete !== false,
+          // Super admins always get built-in edit/delete. Drop Feature Builder edit/delete
+          // custom buttons so they don't replace (and break) the real handlers.
+          customButtons: (portalFeatures.features.rowActions?.customButtons || []).filter(
+            (b) => b?.enabled && b.action !== 'edit' && b.action !== 'delete',
+          ),
+          showEdit: isSuperAdmin,
+          showDelete: isSuperAdmin,
           showExplore: false,
           showDuplicate: false,
           showRecordSidebar: false,
@@ -306,6 +311,8 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
             usePortalFeatures
             onEditRow={handleTableEdit}
             onDeleteRowRequest={handleTableDelete}
+            onRowDelete={isSuperAdmin ? handleRowDelete : undefined}
+            onBulkUpdate={isSuperAdmin ? handleBulkUpdate : undefined}
             onImportRows={isSuperAdmin ? handleImportUsersRows : undefined}
             importModalColumns={userImportColumns}
             importMatchKeys={userImportMatchKeys}

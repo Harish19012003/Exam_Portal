@@ -337,6 +337,7 @@ export function TemplateComposerModal({
       size="full"
       compact
       fixedHeight
+      closeOnBackdrop={false}
       footerJustify="justify-between"
       header={
         <div className="flex items-center gap-3 px-4 py-3 pr-12">

@@ -41,20 +41,28 @@ export function VariablesToggle({ open, count, onClick }: { open: boolean; count
   )
 }
 
-function TagChip({ name, title, onInsert, onRemove, custom }: {
-  name: string; title: string; onInsert: () => void; onRemove?: () => void; custom?: boolean
+function TagChip({ name, title, label, onInsert, onRemove, custom }: {
+  name: string; title: string; label?: string; onInsert: () => void; onRemove?: () => void; custom?: boolean
 }) {
+  const showHeader = Boolean(label && label.trim() && label.trim().toLowerCase() !== name)
   return (
     <div className="group flex items-center gap-1">
       <button
         type="button" title={title} onMouseDown={keepFocus} onClick={onInsert}
-        className={`flex-1 min-w-0 h-7 px-2.5 rounded-md text-left text-[12px] font-mono truncate transition-colors ${
+        className={`flex-1 min-w-0 min-h-7 px-2.5 py-1 rounded-md text-left transition-colors ${
           custom
             ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300 hover:bg-violet-500/20'
             : 'bg-[#13C296]/10 text-[#0f9f7a] hover:bg-[#13C296]/20'
         }`}
       >
-        {`{{${name}}}`}
+        {showHeader ? (
+          <span className="block text-[10px] font-sans font-semibold leading-tight text-gray-600 dark:text-gray-300 truncate">
+            {label}
+          </span>
+        ) : null}
+        <span className={`block font-mono text-[12px] truncate ${showHeader ? 'mt-0.5' : ''}`}>
+          {`{{${name}}}`}
+        </span>
       </button>
       {onRemove && (
         <button
@@ -96,7 +104,13 @@ export function VariablesPanel({
   const scoped = scope ? BUILT_IN_VARIABLES.filter((v) => scope.includes(v.name)) : BUILT_IN_VARIABLES
   const builtIn = scoped.filter((v) => !q || v.name.includes(q))
   const custom = customTags.filter((t) => !q || t.name.includes(q))
-  const fromHost = extraVars.filter((v) => !q || v.name.includes(q) || v.hint.toLowerCase().includes(q))
+  const fromHost = extraVars.filter(
+    (v) =>
+      !q ||
+      v.name.includes(q) ||
+      v.sample.toLowerCase().includes(q) ||
+      v.hint.toLowerCase().includes(q),
+  )
 
   const create = () => {
     const cleanName = name.trim().toLowerCase()
@@ -165,9 +179,15 @@ export function VariablesPanel({
           <section className="space-y-1.5">
             <h4 className="text-[11px] font-bold tracking-wider text-gray-500 uppercase">{extraLabel}</h4>
             {fromHost.map((v) => (
-              <TagChip key={v.name} name={v.name} title={`${v.hint} — e.g. ${v.sample}`} onInsert={() => onInsert(v.name)} />
+              <TagChip
+                key={v.name}
+                name={v.name}
+                label={v.sample}
+                title={`${v.hint} — e.g. ${v.sample}`}
+                onInsert={() => onInsert(v.name)}
+              />
             ))}
-            {fromHost.length === 0 && <p className="text-[12px] text-gray-400">No flow fields match “{query}”.</p>}
+            {fromHost.length === 0 && <p className="text-[12px] text-gray-400">No table fields match “{query}”.</p>}
           </section>
         )}
 
@@ -176,7 +196,13 @@ export function VariablesPanel({
           <section className="space-y-1.5">
             <h4 className="text-[11px] font-bold tracking-wider text-gray-500">BUILT-IN</h4>
             {builtIn.map((v) => (
-              <TagChip key={v.name} name={v.name} title={`${v.hint} — e.g. ${v.sample}`} onInsert={() => onInsert(v.name)} />
+              <TagChip
+                key={v.name}
+                name={v.name}
+                label={v.hint}
+                title={`${v.hint} — e.g. ${v.sample}`}
+                onInsert={() => onInsert(v.name)}
+              />
             ))}
           </section>
         )}

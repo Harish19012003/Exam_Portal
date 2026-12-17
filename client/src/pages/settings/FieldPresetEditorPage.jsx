@@ -38,6 +38,7 @@ const NONE_VALUE = '__none__';
 /** Quick picks shown in the left rail for Op/Guard Calling presets. */
 const CALLING_RULE_BIO = 'bio';
 const CALLING_RULE_GUARD = 'guard';
+const CALLING_RULE_CONSTANT = 'constant';
 const CALLING_RULE_NONE = 'none';
 
 const defaultFriskingCategories = () => [
@@ -88,6 +89,7 @@ const callingRuleIdFromFeatures = (features) => {
   const label = normalizeCallingLabel(features?.callingLabel);
   if (label.mode === CALLING_LABEL_MODES.FIRST_NUMBERED) return CALLING_RULE_BIO;
   if (label.mode === CALLING_LABEL_MODES.CATEGORY_HEAD) return CALLING_RULE_GUARD;
+  if (label.mode === CALLING_LABEL_MODES.CONSTANT) return CALLING_RULE_CONSTANT;
   return CALLING_RULE_NONE;
 };
 
@@ -239,7 +241,7 @@ export const FieldPresetEditorPage = ({
   }, []);
   const onFieldsChange = useCallback((fields) => patchForm({ fields }), [patchForm]);
 
-  /** Left-rail quick pick: Bio (Supervisor/Bio Opr) or Guard (H M / H F). */
+  /** Left-rail quick pick: Bio / Guard / Fixed word / blank manual. */
   const applyCallingRule = useCallback(
     (ruleId) => {
       setForm((prev) => {
@@ -268,6 +270,15 @@ export const FieldPresetEditorPage = ({
             categories:
               label.categories?.length > 0 ? label.categories : defaultFriskingCategories(),
           };
+        } else if (ruleId === CALLING_RULE_CONSTANT) {
+          nextExpand = { ...expand, mode: CALLING_EXPAND_MODES.MAX_DAY_N };
+          nextLabel = {
+            ...label,
+            mode: CALLING_LABEL_MODES.CONSTANT,
+            targetKey,
+            // Keep any word already saved; user types e.g. CSO in the rail input.
+            constantValue: String(label.constantValue || ''),
+          };
         } else {
           nextLabel = {
             ...label,
@@ -289,6 +300,27 @@ export const FieldPresetEditorPage = ({
     },
     [],
   );
+
+  const patchCallingConstantValue = useCallback((value) => {
+    setForm((prev) => {
+      if (!prev) return prev;
+      const label = normalizeCallingLabel(prev.features?.callingLabel);
+      const targetKey = resolveCallingLabelTargetKey(prev.fields, label.targetKey);
+      return {
+        ...prev,
+        features: {
+          ...plainFeatures(prev.features),
+          callingLabel: {
+            ...label,
+            mode: CALLING_LABEL_MODES.CONSTANT,
+            targetKey,
+            constantValue: value,
+          },
+        },
+      };
+    });
+    setFormError('');
+  }, []);
 
   const handleSave = async () => {
     if (!form || saving) return;
@@ -483,9 +515,30 @@ export const FieldPresetEditorPage = ({
                 options={[
                   { value: CALLING_RULE_BIO, label: 'Supervisor + Bio Opr' },
                   { value: CALLING_RULE_GUARD, label: 'H M / H F Guard' },
-                  { value: CALLING_RULE_NONE, label: 'None (manual)' },
+                  {
+                    value: CALLING_RULE_CONSTANT,
+                    label: 'Fixed word (same on every row)',
+                  },
+                  { value: CALLING_RULE_NONE, label: 'None (type per row)' },
                 ]}
               />
+              {callingRuleIdFromFeatures(form.features) === CALLING_RULE_CONSTANT ? (
+                <div className="efb-rail-calling-constant">
+                  <label htmlFor={`${formId}-rail-calling-constant`}>Word to show</label>
+                  <input
+                    id={`${formId}-rail-calling-constant`}
+                    type="text"
+                    value={normalizeCallingLabel(form.features?.callingLabel).constantValue}
+                    onChange={(e) => patchCallingConstantValue(e.target.value)}
+                    placeholder="e.g. CSO"
+                    maxLength={120}
+                    autoComplete="off"
+                  />
+                  <p className="efb-rail-calling-hint">
+                    Fills the designation column on every Calling row (e.g. CSO).
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : null
         }

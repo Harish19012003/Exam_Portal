@@ -12,6 +12,7 @@ import {
   CALLING_LABEL_MODES,
   CALLING_SHIFT_ID_KEY,
   CALLING_SLOT_KEY,
+  CALLING_SORT_SLOT_KEY,
   CENTER_CODE_KEY,
   EXAM_DATE_KEY,
   MAX_DAY_N_KEY,
@@ -115,6 +116,23 @@ export const normalizeCallingLabel = (input) => {
     restPrefix: String(input.restPrefix ?? base.restPrefix).trim() || base.restPrefix,
     categories,
   };
+};
+
+/**
+ * Prefer exam Calling label settings; if the exam is still on blank "None" while the
+ * service preset has Fixed word / Bio / Guard rules, use the preset (keeps exam targetKey).
+ */
+export const resolveCallingLabelConfig = (examCallingLabel, presetCallingLabel) => {
+  const preset = normalizeCallingLabel(presetCallingLabel);
+  if (examCallingLabel == null) return preset;
+  const exam = normalizeCallingLabel(examCallingLabel);
+  if (exam.mode === CALLING_LABEL_MODES.NONE && preset.mode !== CALLING_LABEL_MODES.NONE) {
+    return {
+      ...preset,
+      targetKey: exam.targetKey || preset.targetKey,
+    };
+  }
+  return exam;
 };
 
 /**
@@ -233,10 +251,12 @@ export const buildCallingLabelsForSlots = (count, callingLabel) => {
 };
 
 /**
- * Frisking-style labels for category counts.
- * One head only: highest-priority headCandidate with count > 0.
+ * Frisking-style labels for category counts (priority order).
+ * One head only: first headCandidate with count > 0 (Male → "H M Guard";
+ * if Male is 0 and Female > 0 → "H F Guard").
  * Head category: headLabel + itemPrefix 1..(count-1)
  * Other categories: itemPrefix 1..count (no head)
+ * Output order is always category priority (Male block, then Female, …).
  */
 export const buildCategoryHeadLabels = (categoryCounts, callingLabel) => {
   const label = normalizeCallingLabel(callingLabel);
@@ -277,7 +297,7 @@ export const buildCategoryHeadLabels = (categoryCounts, callingLabel) => {
       });
     }
   });
-  return out;
+  return out.map((item, index) => ({ ...item, sortSlot: index + 1 }));
 };
 
 /**
@@ -372,6 +392,7 @@ export const planCallingTargetsForCenterRow = ({
                 ...baseIdentity,
                 [CALLING_SHIFT_ID_KEY]: shiftId || item.categoryId,
                 [CALLING_SLOT_KEY]: item.slot,
+                [CALLING_SORT_SLOT_KEY]: item.sortSlot,
                 [CALLING_HIDDEN_KEY]: false,
               },
               hidden: false,
@@ -405,6 +426,7 @@ export const planCallingTargetsForCenterRow = ({
                 ...baseIdentity,
                 [CALLING_SHIFT_ID_KEY]: item.shiftId,
                 [CALLING_SLOT_KEY]: item.slot,
+                [CALLING_SORT_SLOT_KEY]: idx + 1,
                 [CALLING_HIDDEN_KEY]: false,
               },
               hidden: false,
@@ -455,6 +477,9 @@ export const planCallingTargetsForCenterRow = ({
       let vi = 0;
       activeTargets.forEach((t) => {
         const text = t.active ? texts[vi++] || '' : '';
+        if (t.active) {
+          t.values[CALLING_SORT_SLOT_KEY] = vi;
+        }
         pushLabeled(t, text);
       });
       return;
@@ -480,6 +505,7 @@ export const planCallingTargetsForCenterRow = ({
           values: {
             ...baseIdentity,
             [CALLING_SLOT_KEY]: slot,
+            [CALLING_SORT_SLOT_KEY]: slot,
             [CALLING_SHIFT_ID_KEY]: '',
             [CALLING_HIDDEN_KEY]: false,
             [MAX_DAY_N_KEY]: n,
