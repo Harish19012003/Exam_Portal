@@ -1,4 +1,4 @@
-import { EXAM_DAY_STATUS_OPTIONS, isSharedImportedField } from '@exam-view/shared';
+import { CENTER_CODE_KEY, EXAM_DAY_STATUS_OPTIONS, isSharedImportedField } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import {
@@ -69,7 +69,7 @@ const MODIFY_BY_KEYS = new Set([
 ]);
 
 /** DynamicTable columns for field-builder defs only (no audit columns); shared by exams and vendors */
-export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
+export const buildFieldColumns = (fields = [], { dateShifts = null, centerInfoPopupActive = false } = {}) => {
   const hiddenDateShiftKeys = dateShiftHiddenKeySet(dateShifts);
   return (fields || []).map((field, index) => {
     const userTagsField = isUserTagsField(field);
@@ -173,6 +173,7 @@ export const buildFieldColumns = (fields = [], { dateShifts = null } = {}) => {
         : undefined,
       // All day / Summary accent from field.color or features.dateShifts.
       ...(accentColor ? { accentColor } : {}),
+      ...(centerInfoPopupActive && field.key === CENTER_CODE_KEY ? { openCenterInfo: true } : {}),
     };
   });
 };

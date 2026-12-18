@@ -7,6 +7,19 @@ dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  /**
+   * Deploy channel shown in the app shell (chip / caution popup).
+   * Prefer this over NODE_ENV so a production build can still run as Testing/Beta.
+   */
+  APP_STAGE: z.preprocess(
+    (v) => (v == null || v === '' ? '' : String(v).trim().toLowerCase()),
+    z.enum(['development', 'testing', 'beta', 'production', '']),
+  ).default(''),
+  /** Optional override for the shared RELEASE_VERSION (e.g. CI build id). */
+  APP_VERSION: z.preprocess(
+    (v) => (v == null ? '' : String(v).trim()),
+    z.string(),
+  ).default(''),
   PORT: z.string().transform(Number).default('7002'),
   CLIENT_URL: z.string().url().default('http://localhost:7001'),
 

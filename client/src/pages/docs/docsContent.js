@@ -10,7 +10,6 @@ import {
   Layers,
   LayoutDashboard,
   LifeBuoy,
-  Mail,
   Map as MapIcon,
   MapPin,
   MapPinned,
@@ -350,14 +349,6 @@ export const DOCS_FLOWS = [
     title: 'User management',
     summary: 'Manage portal accounts, assign role-based access, set granular permissions and bulk import users.',
     link: { to: '/settings?tab=users', label: 'Open User Management', page: 'users' },
-  },
-  {
-    id: 'templates',
-    category: 'admin',
-    icon: Mail,
-    title: 'Message templates',
-    summary: 'Email and notification templates for OTPs, exams and alerts.',
-    link: { to: '/settings?tab=templates', label: 'Open Message Templates' },
   },
   {
     id: 'platform',

@@ -128,6 +128,11 @@ export interface FieldColumn extends BaseColumn {
     /** false = Dropdown (one person); true / omitted = Multiselect dropdown. */
     multiple?: boolean;
   };
+  /**
+   * When true, Center Code (or similar) renders as a link and opens the exam
+   * center-info popup via CenterInfoClickContext.
+   */
+  openCenterInfo?: boolean;
   parentColumnKey?: string; // Key of parent column in same row for dependent dropdowns
   dependentOptionsMap?: Record<string, string[]>; // Map parent values -> dependent choices
 }

@@ -17,9 +17,14 @@ import {
   Bell,
   MessageCircle,
   Type,
+  Tag,
+  History,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { DynamicDropdown } from '../../components/DynamicData';
 import { usePlatformSettings, useSetPlatformSettingsCache } from '../../hooks/usePlatformSettings';
+import { usePlatformRelease } from '../../hooks/usePlatformRelease';
 import { useAccess } from '../../hooks/useAccess';
 import { EmailSettingsPanel } from './EmailSettingsPanel';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
@@ -30,7 +35,12 @@ import {
   uploadLocalBranding,
   deleteLocalBranding,
   TIMEZONE_OPTIONS,
+  RELEASE_STAGE_OPTIONS,
 } from '../../api/platformSettingsApi';
+import {
+  formatReleaseDateTime,
+  toDatetimeLocalValue,
+} from '../../components/PlatformRelease/releaseDateTime';
 import { ImageCropDialog } from '../../components/ImageCropDialog';
 import { uploadAvatarToCloudinary } from '../../api/avatarApi';
 import { optimizedLogoUrl, optimizedFaviconUrl, validateBrandingFile } from '../../utils/brandingImage';
@@ -41,6 +51,110 @@ import './PlatformSettingsTab.css';
 
 const TIMEZONE_LABELS = TIMEZONE_OPTIONS.map((o) => o.label);
 const MESSAGE_MAX = 240;
+
+const stageOptionLabel = (stage) =>
+  RELEASE_STAGE_OPTIONS.find((o) => o.value === stage)?.label || stage || '—';
+
+/** Current + archived versions (archived when you bump the version and save). */
+const ReleaseHistoryList = ({ current, history, onRemove }) => {
+  const [openVersion, setOpenVersion] = useState(null);
+  const rows = useMemo(() => {
+    const archived = Array.isArray(history) ? history : [];
+    const currentRow = current?.version
+      ? {
+          ...current,
+          isCurrent: true,
+          archived_at: '',
+        }
+      : null;
+    const past = archived.filter((h) => h.version && h.version !== current?.version);
+    return currentRow ? [currentRow, ...past] : past;
+  }, [current, history]);
+
+  if (rows.length === 0) {
+    return (
+      <div className="ps-history">
+        <div className="ps-history-head">
+          <History size={15} aria-hidden="true" />
+          <span>Version history</span>
+        </div>
+        <p className="ps-card-desc">No versions yet. Save a release, then bump the version to start a history.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ps-history">
+      <div className="ps-history-head">
+        <History size={15} aria-hidden="true" />
+        <span>Version history</span>
+        <span className="ps-history-count">{rows.length}</span>
+      </div>
+      <ul className="ps-history-list">
+        {rows.map((row) => {
+          const open = openVersion === row.version;
+          const highlights = Array.isArray(row.highlights) ? row.highlights.filter(Boolean) : [];
+          const issues = Array.isArray(row.known_issues) ? row.known_issues.filter(Boolean) : [];
+          return (
+            <li key={row.version} className={`ps-history-item${row.isCurrent ? ' is-current' : ''}`}>
+              <div className="ps-history-row">
+                <button
+                  type="button"
+                  className="ps-history-toggle"
+                  aria-expanded={open}
+                  onClick={() => setOpenVersion(open ? null : row.version)}
+                >
+                  {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span className="ps-history-version">v{row.version}</span>
+                  {row.isCurrent && <span className="ps-history-badge">Current</span>}
+                  <span className="ps-history-meta">
+                    {stageOptionLabel(row.stage)}
+                    {row.date ? ` · ${formatReleaseDateTime(row.date)}` : ''}
+                  </span>
+                </button>
+                {!row.isCurrent && (
+                  <button
+                    type="button"
+                    className="ps-link-btn ps-link-btn--danger ps-history-remove"
+                    title={`Remove v${row.version} from history`}
+                    aria-label={`Remove v${row.version} from history`}
+                    onClick={() => onRemove?.(row.version)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              {open && (
+                <div className="ps-history-detail">
+                  {row.title ? <p className="ps-history-title">{row.title}</p> : null}
+                  {highlights.length > 0 ? (
+                    <ul className="ps-history-bullets">
+                      {highlights.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="ps-card-desc">No highlights recorded.</p>
+                  )}
+                  {issues.length > 0 && (
+                    <>
+                      <p className="ps-history-label">Known issues</p>
+                      <ul className="ps-history-bullets ps-history-bullets--muted">
+                        {issues.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
 
 const useIsDark = () => {
   const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark');
@@ -402,8 +516,245 @@ const GeneralSettings = ({ isDarkMode }) => {
   );
 };
 
+/** Deploy stage, What’s new notes, and version history. */
+const VersionsSettings = ({ isDarkMode }) => {
+  const { settings, isLoading, isError } = usePlatformSettings();
+  const setCache = useSetPlatformSettingsCache();
+  const [form, setForm] = useState({
+    release: settings.release,
+    release_history: settings.release_history || [],
+  });
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    setForm({
+      release: settings.release,
+      release_history: settings.release_history || [],
+    });
+  }, [settings]);
+
+  const baseline = useMemo(
+    () => ({
+      release: settings.release,
+      release_history: settings.release_history || [],
+    }),
+    [settings],
+  );
+  const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(baseline), [form, baseline]);
+
+  const stageLabels = useMemo(() => RELEASE_STAGE_OPTIONS.map((o) => o.label), []);
+  const stageLabel = useMemo(() => {
+    const hit = RELEASE_STAGE_OPTIONS.find((o) => o.value === form.release?.stage);
+    return hit?.label || RELEASE_STAGE_OPTIONS[0].label;
+  }, [form.release?.stage]);
+
+  const setRelease = (patch) => {
+    setNotice(null);
+    setForm((prev) => ({ ...prev, release: { ...prev.release, ...patch } }));
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setNotice(null);
+    try {
+      const saved = await savePlatformSettings({
+        release: {
+          ...form.release,
+          highlights: Array.isArray(form.release?.highlights)
+            ? form.release.highlights
+            : String(form.release?.highlights || '')
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean),
+          known_issues: Array.isArray(form.release?.known_issues)
+            ? form.release.known_issues
+            : String(form.release?.known_issues || '')
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean),
+        },
+        release_history: Array.isArray(form.release_history) ? form.release_history : [],
+      });
+      setCache(saved);
+      setNotice({ type: 'success', text: 'Version settings saved' });
+      setTimeout(() => setNotice(null), 4000);
+    } catch (err) {
+      setNotice({ type: 'error', text: err.response?.data?.message || 'Could not save version settings' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <BoneSkeleton name="settings-platform-versions" loading={isLoading} fallback={<FormCardsSkeleton cards={[2]} />}>
+      <form className="platform-settings" onSubmit={handleSave}>
+        {isError && (
+          <div className="ps-alert error" role="alert">
+            <AlertCircle size={18} aria-hidden="true" />
+            <span>Could not load the saved settings. Showing defaults.</span>
+          </div>
+        )}
+        {notice && (
+          <div className={`ps-alert ${notice.type}`} role="status">
+            {notice.type === 'success' ? <CheckCircle2 size={18} aria-hidden="true" /> : <AlertCircle size={18} aria-hidden="true" />}
+            <span>{notice.text}</span>
+          </div>
+        )}
+
+        <div className="ps-grid">
+          <section className="ps-card ps-card--wide">
+            <header className="ps-card-head">
+              <span className="ps-card-icon"><Tag size={18} aria-hidden="true" /></span>
+              <div>
+                <h3 className="ps-card-title">Deploy stage &amp; What’s new</h3>
+                <p className="ps-card-desc">
+                  Stage chip, caution popup, and release notes for everyone. Not a page banner —
+                  shown as a small chip and an optional dialog.
+                </p>
+              </div>
+            </header>
+
+            <div className="ps-release-grid">
+              <div>
+                <label className="ps-label">Stage</label>
+                <DynamicDropdown
+                  variant="form"
+                  required
+                  className="ps-dd"
+                  isDarkMode={isDarkMode}
+                  options={stageLabels}
+                  value={stageLabel}
+                  onChange={(label) => {
+                    const next = RELEASE_STAGE_OPTIONS.find((o) => o.label === label);
+                    if (next) setRelease({ stage: next.value });
+                  }}
+                  minMenuWidth={220}
+                />
+              </div>
+              <div>
+                <label className="ps-label" htmlFor="ps-release-version">Version</label>
+                <input
+                  id="ps-release-version"
+                  className="ps-input"
+                  type="text"
+                  maxLength={40}
+                  value={form.release?.version || ''}
+                  onChange={(e) => setRelease({ version: e.target.value })}
+                  placeholder="1.0.1"
+                />
+              </div>
+              <div>
+                <label className="ps-label" htmlFor="ps-release-date">Release date &amp; time</label>
+                <input
+                  id="ps-release-date"
+                  className="ps-input"
+                  type="datetime-local"
+                  value={toDatetimeLocalValue(form.release?.date)}
+                  onChange={(e) => setRelease({ date: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <label className="ps-label" htmlFor="ps-release-title">What’s new title</label>
+            <input
+              id="ps-release-title"
+              className="ps-input"
+              type="text"
+              maxLength={120}
+              value={form.release?.title || ''}
+              onChange={(e) => setRelease({ title: e.target.value })}
+              placeholder="Platform stage & table loading"
+            />
+
+            <label className="ps-label" htmlFor="ps-release-highlights">Highlights (one per line)</label>
+            <textarea
+              id="ps-release-highlights"
+              className="ps-input ps-textarea"
+              rows={5}
+              value={(form.release?.highlights || []).join('\n')}
+              onChange={(e) => setRelease({ highlights: e.target.value.split('\n') })}
+              placeholder={'Fixed search loading…\nAdded stage chip…'}
+            />
+
+            <label className="ps-label" htmlFor="ps-release-issues">Known issues (one per line)</label>
+            <textarea
+              id="ps-release-issues"
+              className="ps-input ps-textarea"
+              rows={3}
+              value={(form.release?.known_issues || []).join('\n')}
+              onChange={(e) => setRelease({ known_issues: e.target.value.split('\n') })}
+              placeholder="Non-production may show test data…"
+            />
+
+            <label className="ps-label" htmlFor="ps-release-caution">
+              Caution message (optional — non-Production only)
+            </label>
+            <textarea
+              id="ps-release-caution"
+              className="ps-input ps-textarea"
+              rows={3}
+              maxLength={400}
+              value={form.release?.caution || ''}
+              onChange={(e) => setRelease({ caution: e.target.value })}
+              placeholder="Leave blank to use the default caution for this stage."
+            />
+            <div className="ps-counter">{(form.release?.caution || '').length}/400</div>
+            <p className="ps-card-desc">
+              Tip: bump the version when you change notes so users see What’s new again.
+              The previous version is saved automatically under Version history.
+            </p>
+
+            <ReleaseHistoryList
+              current={form.release}
+              history={form.release_history || []}
+              onRemove={(version) => {
+                setNotice(null);
+                setForm((prev) => ({
+                  ...prev,
+                  release_history: (prev.release_history || []).filter((h) => h.version !== version),
+                }));
+              }}
+            />
+          </section>
+        </div>
+
+        <div className="ps-actions">
+          <span className={`ps-hint ${dirty ? 'dirty' : ''}`} role="status">
+            {dirty ? 'You have unsaved changes' : 'All changes saved'}
+          </span>
+          <div className="ps-buttons">
+            {dirty && (
+              <button
+                type="button"
+                className="ps-btn ps-btn--ghost"
+                onClick={() => setForm(baseline)}
+                disabled={saving}
+              >
+                Discard
+              </button>
+            )}
+            <button
+              type="submit"
+              className="ps-btn ps-btn--primary"
+              disabled={saving || !dirty}
+              aria-label="Save changes"
+              title="Save changes"
+            >
+              <Save size={16} aria-hidden="true" />
+              <span>{saving ? 'Saving…' : 'Save changes'}</span>
+            </button>
+          </div>
+        </div>
+      </form>
+    </BoneSkeleton>
+  );
+};
+
 const SECTIONS = [
   { id: 'general', title: 'General', desc: 'Name, support and defaults', icon: SlidersHorizontal },
+  { id: 'versions', title: 'Versions', desc: 'Stage, notes and history', icon: History },
   { id: 'email', title: 'Email', desc: 'Mail server and sign-in', icon: Plug, superAdminOnly: true },
   { id: 'storage', title: 'Storage', desc: 'Cloudinary for photos', icon: Cloud, superAdminOnly: true },
   { id: 'push', title: 'Push notifications', desc: 'Firebase connection', icon: Bell, superAdminOnly: true },
@@ -418,12 +769,21 @@ export const PlatformSettingsTab = () => {
   const isDarkMode = useIsDark();
   const { isSuperAdmin } = useAccess();
   const { settings } = usePlatformSettings();
+  const { release } = usePlatformRelease();
   const [section, setSection] = useState('general');
 
   const sections = SECTIONS.filter((item) => !item.superAdminOnly || isSuperAdmin);
   const active = sections.some((item) => item.id === section && !item.disabled) ? section : 'general';
   const bannerOn = settings.maintenance.enabled && Boolean(settings.maintenance.message);
   const tzLabel = TIMEZONE_OPTIONS.find((o) => o.value === settings.default_timezone)?.value || settings.default_timezone;
+  const releaseLabel = (() => {
+    const stage = settings.release?.stage || release?.stage;
+    const version = settings.release?.version || release?.version || '—';
+    const nonProd = stage && stage !== 'production';
+    const stageLabel =
+      RELEASE_STAGE_OPTIONS.find((o) => o.value === stage)?.label || release?.stage_label || stage;
+    return nonProd ? `${stageLabel} · v${version}` : `v${version}`;
+  })();
 
   return (
     <div className="ps-layout">
@@ -436,6 +796,15 @@ export const PlatformSettingsTab = () => {
           <span className="ps-identity-sub">Platform settings</span>
 
           <ul className="ps-facts">
+            <li className="ps-fact">
+              <span className="ps-fact-icon"><Tag size={15} aria-hidden="true" /></span>
+              <span className="ps-fact-body">
+                <span className="ps-fact-label">Deploy stage</span>
+                <span className="ps-fact-value" title="Managed in Versions">
+                  {releaseLabel}
+                </span>
+              </span>
+            </li>
             <li className="ps-fact">
               <span className="ps-fact-icon"><Megaphone size={15} aria-hidden="true" /></span>
               <span className="ps-fact-body">
@@ -491,6 +860,7 @@ export const PlatformSettingsTab = () => {
         {active === 'email' && <EmailSettingsPanel isDarkMode={isDarkMode} />}
         {active === 'storage' && <StorageSettingsPanel />}
         {active === 'push' && <PushSettingsPanel />}
+        {active === 'versions' && <VersionsSettings isDarkMode={isDarkMode} />}
         {active === 'general' && <GeneralSettings isDarkMode={isDarkMode} />}
       </div>
     </div>

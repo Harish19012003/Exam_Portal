@@ -57,9 +57,13 @@ app.get('/health', async (_req, res) => {
   } catch {
     cache = { driver: env.CACHE_DRIVER, redis: 'unknown' };
   }
+  const { getPlatformRelease } = await import('./api/v1/settings/platform-release.service.js');
+  const release = await getPlatformRelease();
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
+    stage: release.stage,
+    version: release.version,
     cache,
   });
 });

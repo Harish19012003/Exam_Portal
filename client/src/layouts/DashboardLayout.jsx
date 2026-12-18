@@ -57,12 +57,20 @@ import {
   PhoneCall,
   UsersRound,
   Smartphone,
+  Monitor,
 } from 'lucide-react';
 import { ExamSwitcher } from './ExamSwitcher';
 import { HelpModal } from '../components/HelpModal/HelpModal';
 import { FeedbackModal } from '../components/Feedback/FeedbackModal';
+import {
+  PlatformStageChip,
+  ReleaseInfoModal,
+} from '../components/PlatformRelease';
+import { useReleaseInfoPrompt } from '../components/PlatformRelease/useReleaseInfoPrompt';
 import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
 import { useLocalBranding } from '../hooks/useLocalBranding';
+import { isBioMetricService } from '../utils/bioService';
+import { pick } from '../pages/exams/examLabel';
 import {
   DEFAULT_DEVICE_MASTER_VIEW,
   DEVICE_MASTER_VIEWS,
@@ -74,9 +82,10 @@ import './ExamSidebar.css';
 /** Shown under "Exams" while an exam is open. */
 const EXAM_SUB_ITEMS = [
   { tab: 'center-list', label: 'Center list', icon: MapPin },
-  { tab: 'bio-address', label: 'Bio Address', icon: BookUser },
+  { tab: 'bio-address', label: 'Bio Address', icon: BookUser, bioOnly: true },
   { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound },
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
+  { tab: 'tv-data', label: 'TV Data', icon: Monitor, bioOnly: true },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
   { tab: 'exam-day', label: 'Exam Day', icon: CalendarClock },
   { tab: 'map-view', label: 'Map view', icon: Map },
@@ -432,11 +441,25 @@ const DashboardLayoutInner = () => {
   const { settings: platform } = usePlatformSettings();
   const localBranding = useLocalBranding(platform.logo_url, platform.favicon_url);
   const sidebarLogoSrc = preferBrandingUrl(localBranding.logo, platform.logo_url, optimizedLogoUrl);
+  const {
+    release,
+    releaseOpen,
+    releaseAutoPrompt,
+    openReleaseInfo,
+    closeReleaseInfo,
+  } = useReleaseInfoPrompt();
   const [helpOpen, setHelpOpen] = useState(false);
   const [reportKind, setReportKind] = useState(null); // 'bug' | 'feature' | null
   // Tab title + favicon come from DocumentBranding (works on login too).
   const { data: examsForSidebar } = useExamsList();
   const fallbackExamId = examsForSidebar?.[0]?.id ? String(examsForSidebar[0].id) : '';
+  const targetExamIdForSubnav = examPageId || lastExamId || fallbackExamId;
+  const targetExamForSubnav = (examsForSidebar || []).find(
+    (e) => String(e?.id || '') === String(targetExamIdForSubnav || ''),
+  );
+  const targetExamIsBio = isBioMetricService(
+    pick(targetExamForSubnav?.values || {}, ['service']),
+  );
   const {
     examId: deviceMasterBioExamId,
     label: deviceMasterBioExamLabel,
@@ -460,6 +483,12 @@ const DashboardLayoutInner = () => {
         initialKind={reportKind || 'bug'}
         onClose={() => setReportKind(null)}
       />
+      <ReleaseInfoModal
+        open={releaseOpen}
+        onClose={closeReleaseInfo}
+        release={release}
+        autoPrompt={releaseAutoPrompt}
+      />
       {/* SIDEBAR (LogicPanda design: dark green, hover-expand on desktop, drawer on mobile) */}
       <div className="xs-shell">
       {mobileOpen && <div className="xs-backdrop" onClick={closeMobile} aria-hidden="true" />}
@@ -473,7 +502,12 @@ const DashboardLayoutInner = () => {
               <LayoutGrid size={20} strokeWidth={2.5} />
             )}
           </div>
-          <span className="xs-logo-text" title={platform.portal_name}>{platform.portal_name}</span>
+          <div className="xs-logo-copy">
+            <span className="xs-logo-text" title={platform.portal_name}>{platform.portal_name}</span>
+            <div className="xs-logo-meta">
+              <PlatformStageChip release={release} onOpen={openReleaseInfo} />
+            </div>
+          </div>
         </div>
 
         <nav className="xs-nav" aria-label="Main Navigation">
@@ -506,10 +540,10 @@ const DashboardLayoutInner = () => {
                 </NavLink>
                 {item.page === 'exams' && (
                   <div className="xs-subnav" role="group" aria-label="Exam sections">
-                    {EXAM_SUB_ITEMS.map((sub) => {
+                    {EXAM_SUB_ITEMS.filter((sub) => !sub.bioOnly || targetExamIsBio).map((sub) => {
                       const SubIcon = sub.icon;
                       // Without an open exam, use the last one opened; with none, send to the exam list.
-                      const targetExam = examPageId || lastExamId || fallbackExamId;
+                      const targetExam = targetExamIdForSubnav;
                       const isActive = Boolean(examPageId) && location.pathname.replace(/\/$/, '').endsWith(`/${sub.tab}`);
                       return (
                         <NavLink
@@ -810,7 +844,7 @@ const DashboardLayoutInner = () => {
             <Outlet context={{ setBreadcrumbTail, topbarSlot }} />
           </SectionErrorBoundary>
         </main>
-        <AppFooter />
+        <AppFooter onOpenRelease={openReleaseInfo} release={release} />
       </div>
     </div>
   );

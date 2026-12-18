@@ -1,14 +1,23 @@
 /**
- * Platform-wide settings (portal name, support contact, default timezone, maintenance banner).
+ * Platform-wide settings (portal name, support contact, default timezone, maintenance banner,
+ * deploy stage / version / What’s new notes).
  * Stored as one JSON document in the generic SystemSetting store under PLATFORM_SETTINGS_KEY.
  * Every reader gets a fully-populated object (defaults filled in), so callers never null-check.
  */
 import * as settingsRepository from './settings.repository.js';
 import { AppError } from '../../../core/errors.js';
-import { ERROR_CODES } from '@exam-view/shared';
+import {
+  APP_STAGES,
+  ERROR_CODES,
+  RELEASE_NOTES,
+  RELEASE_VERSION,
+  normalizeAppStage,
+  resolveAppStage,
+} from '@exam-view/shared';
 import { URL } from 'node:url';
 import { CLOUDINARY_PATHS } from '../../../integrations/cloudinary.js';
 import { getCloudinaryConfig } from '../../../services/cloudinary-config.service.js';
+import env from '../../../config/env.js';
 import {
   cachedPlatformSettings,
   invalidatePlatformSettingsCache,
@@ -39,6 +48,91 @@ export const ALLOWED_HEADING_FONTS = [
   'DM Serif Display',
 ];
 
+const defaultReleaseStage = () =>
+  resolveAppStage({ appStage: env.APP_STAGE, nodeEnv: env.NODE_ENV });
+
+const defaultReleaseVersion = () =>
+  String(env.APP_VERSION || '').trim() || RELEASE_VERSION;
+
+/** Lines for What’s new / known issues (array or newline text). */
+const coerceStringList = (value, fallback, { maxItems = 20, maxLen = 240 } = {}) => {
+  let list;
+  if (value === undefined || value === null) {
+    list = fallback ? [...fallback] : [];
+  } else if (Array.isArray(value)) {
+    list = value;
+  } else if (typeof value === 'string') {
+    list = value.split('\n');
+  } else {
+    list = fallback ? [...fallback] : [];
+  }
+  return list
+    .map((item) => str(item))
+    .filter(Boolean)
+    .map((item) => (item.length > maxLen ? item.slice(0, maxLen) : item))
+    .slice(0, maxItems);
+};
+
+const RELEASE_HISTORY_MAX = 50;
+
+const withReleaseDefaults = (rawRelease) => {
+  const r = rawRelease && typeof rawRelease === 'object' ? rawRelease : {};
+  const stage = normalizeAppStage(r.stage) || defaultReleaseStage();
+  return {
+    stage,
+    version: str(r.version) || defaultReleaseVersion(),
+    title: str(r.title) || RELEASE_NOTES.title || '',
+    date: str(r.date) || RELEASE_NOTES.date || '',
+    highlights: coerceStringList(r.highlights, RELEASE_NOTES.highlights, { maxItems: 12, maxLen: 240 }),
+    known_issues: coerceStringList(r.known_issues ?? r.knownIssues, RELEASE_NOTES.knownIssues, {
+      maxItems: 8,
+      maxLen: 240,
+    }),
+    caution: str(r.caution),
+  };
+};
+
+/** Snapshot of a past deploy (archived when version bumps). */
+const coerceHistoryEntry = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const version = str(raw.version);
+  if (!version) return null;
+  const stage = normalizeAppStage(raw.stage) || 'development';
+  return {
+    version: version.slice(0, 40),
+    stage,
+    title: str(raw.title).slice(0, 120),
+    date: str(raw.date).slice(0, 32),
+    highlights: coerceStringList(raw.highlights, [], { maxItems: 12, maxLen: 240 }),
+    known_issues: coerceStringList(raw.known_issues ?? raw.knownIssues, [], {
+      maxItems: 8,
+      maxLen: 240,
+    }),
+    caution: str(raw.caution).slice(0, 400),
+    archived_at: str(raw.archived_at) || '',
+  };
+};
+
+const coerceReleaseHistory = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const entry = coerceHistoryEntry(item);
+    if (!entry || seen.has(entry.version)) continue;
+    seen.add(entry.version);
+    out.push(entry);
+    if (out.length >= RELEASE_HISTORY_MAX) break;
+  }
+  return out;
+};
+
+const snapshotRelease = (release, archivedAt = '') =>
+  coerceHistoryEntry({
+    ...release,
+    archived_at: archivedAt || new Date().toISOString(),
+  });
+
 export const PLATFORM_DEFAULTS = Object.freeze({
   portal_name: 'Exam View',
   support_email: '',
@@ -47,6 +141,16 @@ export const PLATFORM_DEFAULTS = Object.freeze({
   default_timezone: 'Asia/Kolkata',
   heading_font: '',
   maintenance: Object.freeze({ enabled: false, message: '' }),
+  release: Object.freeze({
+    stage: 'development',
+    version: RELEASE_VERSION,
+    title: RELEASE_NOTES.title || '',
+    date: RELEASE_NOTES.date || '',
+    highlights: Object.freeze([...(RELEASE_NOTES.highlights || [])]),
+    known_issues: Object.freeze([...(RELEASE_NOTES.knownIssues || [])]),
+    caution: '',
+  }),
+  release_history: Object.freeze([]),
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,6 +174,8 @@ const withDefaults = (raw) => {
       enabled: Boolean(maintenance.enabled),
       message: str(maintenance.message),
     },
+    release: withReleaseDefaults(input.release),
+    release_history: coerceReleaseHistory(input.release_history),
   };
 };
 
@@ -163,6 +269,35 @@ export const validatePlatformPatch = (body) => {
     patch.maintenance = { enabled: Boolean(m.enabled), message };
   }
 
+  if (body.release !== undefined) {
+    const r = body.release;
+    if (!r || typeof r !== 'object' || Array.isArray(r)) {throw invalid('Invalid release settings');}
+    const stage = normalizeAppStage(r.stage);
+    if (!stage || !APP_STAGES.includes(stage)) {
+      throw invalid('Pick a deploy stage: Development, Testing, Beta, or Production');
+    }
+    const version = str(r.version);
+    if (!version) {throw invalid('Version is required');}
+    if (version.length > 40) {throw invalid('Version must be 40 characters or fewer');}
+    const title = str(r.title);
+    if (title.length > 120) {throw invalid('Release title must be 120 characters or fewer');}
+    const date = str(r.date);
+    if (date.length > 32) {throw invalid('Release date & time must be 32 characters or fewer');}
+    const caution = str(r.caution);
+    if (caution.length > 400) {throw invalid('Caution message must be 400 characters or fewer');}
+    const highlights = coerceStringList(r.highlights, [], { maxItems: 12, maxLen: 240 });
+    const known_issues = coerceStringList(r.known_issues ?? r.knownIssues, [], {
+      maxItems: 8,
+      maxLen: 240,
+    });
+    patch.release = { stage, version, title, date, highlights, known_issues, caution };
+  }
+
+  if (body.release_history !== undefined) {
+    if (!Array.isArray(body.release_history)) {throw invalid('Invalid release history');}
+    patch.release_history = coerceReleaseHistory(body.release_history);
+  }
+
   return patch;
 };
 
@@ -178,6 +313,27 @@ export const savePlatformSettings = async (body, updatedBy) => {
   }
   const current = await getPlatformSettings();
   const next = { ...current, ...patch };
+
+  // When the version number changes, archive the previous current release into history.
+  if (patch.release) {
+    const prev = current.release || {};
+    const prevVersion = str(prev.version);
+    const nextVersion = str(patch.release.version);
+    let history = coerceReleaseHistory(
+      patch.release_history !== undefined ? patch.release_history : current.release_history,
+    );
+    if (prevVersion && nextVersion && prevVersion !== nextVersion) {
+      const archived = snapshotRelease(prev);
+      if (archived) {
+        history = [archived, ...history.filter((h) => h.version !== archived.version)].slice(
+          0,
+          RELEASE_HISTORY_MAX,
+        );
+      }
+    }
+    next.release_history = history;
+  }
+
   await settingsRepository.upsertSetting(
     PLATFORM_SETTINGS_KEY,
     next,
