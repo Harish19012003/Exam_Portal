@@ -13,8 +13,8 @@ import {
   isExamDayView,
   isExamViewKey,
   isOperatorGuardCallingView,
-  normalizeCallingLabel,
   resolveCallingExpandForLabel,
+  resolveCallingLabelConfig,
   supportsServerUniqueRollup,
 } from '@exam-view/shared';
 import { useExamRowFacets, useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
@@ -339,10 +339,11 @@ export const ExamExplorePage = () => {
 
   const examDayLive = isExamDayView(view);
   const callingLive = isOperatorGuardCallingView(view);
-  const callingLabel = useMemo(() => {
-    if (features?.callingLabel != null) return normalizeCallingLabel(features.callingLabel);
-    return normalizeCallingLabel(matchedPreset?.features?.callingLabel);
-  }, [features?.callingLabel, matchedPreset?.features?.callingLabel]);
+  const callingLabel = useMemo(
+    () =>
+      resolveCallingLabelConfig(features?.callingLabel, matchedPreset?.features?.callingLabel),
+    [features?.callingLabel, matchedPreset?.features?.callingLabel],
+  );
   const callingExpand = useMemo(() => {
     const raw =
       features?.callingExpand != null
@@ -477,21 +478,6 @@ export const ExamExplorePage = () => {
     () => findPresetForService(presets, exam?.values?.service, DEFAULT_EXAM_VIEW),
     [presets, exam?.values?.service],
   );
-  const centerListDateShifts = useMemo(() => {
-    if (!needsCenterDateShifts) return effectiveDateShifts;
-    return resolveDateShiftsConfig(
-      centerTableQuery.data?.features?.dateShifts,
-      centerListPreset?.features?.dateShifts ||
-        presetWithDateShifts?.features?.dateShifts ||
-        effectiveDateShifts,
-    );
-  }, [
-    needsCenterDateShifts,
-    centerTableQuery.data?.features?.dateShifts,
-    centerListPreset,
-    presetWithDateShifts,
-    effectiveDateShifts,
-  ]);
   const centerListFields = useMemo(() => {
     const fromTable = centerTableQuery.data?.fields;
     if (Array.isArray(fromTable) && fromTable.length) return fromTable;
@@ -500,6 +486,23 @@ export const ExamExplorePage = () => {
     }
     return [];
   }, [centerTableQuery.data?.fields, centerListPreset]);
+  const centerListDateShifts = useMemo(() => {
+    if (!needsCenterDateShifts) return effectiveDateShifts;
+    return resolveDateShiftsConfig(
+      centerTableQuery.data?.features?.dateShifts,
+      centerListPreset?.features?.dateShifts ||
+        presetWithDateShifts?.features?.dateShifts ||
+        effectiveDateShifts,
+      centerListFields,
+    );
+  }, [
+    needsCenterDateShifts,
+    centerTableQuery.data?.features?.dateShifts,
+    centerListPreset,
+    presetWithDateShifts,
+    effectiveDateShifts,
+    centerListFields,
+  ]);
   /** Center-list columnVisibility + chip-off keys → hidden shift ids for Exam Day. */
   const hiddenExamDayShiftIds = useMemo(() => {
     if (!examDayLive) return new Set();

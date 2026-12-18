@@ -14,6 +14,8 @@ import {
   CALLING_EXPAND_MODES,
   CALLING_LABEL_MODES,
   DEFAULT_EXAM_VIEW,
+  isOwnRowSetView,
+  isSharedImportedField,
   normalizeCallingExpand,
   normalizeCallingLabel,
 } from '@exam-view/shared';
@@ -32,6 +34,8 @@ import {
 import { resolveAssigneeFieldsForImport } from './resolveAssigneeImport';
 import { isFromExamField, isLinkedField, isTableSourceField } from './tableLookupApi';
 import { hasDateShiftTemplate } from './dateShiftsConfig';
+import { isCombinedField } from './examCombinedFields';
+import { isSummaryField } from './examSummaryFields';
 import { tableFeaturesFor } from './examExploreFeatures';
 
 /**
@@ -378,27 +382,50 @@ export function useExamExploreImportOps({
   const handleImportRows = async (csvRows, handlers) => {
     const mode = handlers?.mode || 'add';
     const matchKey = String(handlers?.matchKey || '').trim();
-    // Only columns this user may fill. Auto-filled, computed and table-lookup fields (they hold a
-    // row id, not text) are left out.
-    const importable = createFields.filter(
-      (f) =>
-        !(f.autoFill && f.autoFill !== 'none') &&
-        f.dataType !== 'formula' &&
-        f.dataType !== 'composite' &&
-        !isLinkedField(f) &&
-        !isFromExamField(f) &&
-        !isTableSourceField(f),
-    );
+    // Full tab fields so Center Code, materials (TAB/FPS/…), shifts all save on Upsert.
+    // createFields alone can omit columns that still appear in the paste grid.
+    const ownRowSet = isOwnRowSetView(view);
+    const importable = (fields || []).filter((f) => {
+      if (!f?.key) return false;
+      if (f.autoFill && f.autoFill !== 'none') return false;
+      if (f.dataType === 'formula' || f.dataType === 'composite') return false;
+      if (isLinkedField(f) || isFromExamField(f) || isTableSourceField(f)) return false;
+      if (isCombinedField(f) || isSummaryField(f)) return false;
+      if (!ownRowSet && isSharedImportedField(f)) return false;
+      const kind = String(f.dateShift?.kind || '');
+      if (kind === 'summary' || kind === 'allDay') return false;
+      return true;
+    });
     const byKey = new Map(importable.map((f) => [String(f.key).trim().toLowerCase(), f]));
     const byLabel = new Map(importable.map((f) => [String(f.label || f.key).trim().toLowerCase(), f]));
+    const byToken = new Map();
+    importable.forEach((f) => {
+      const token = String(f.label || f.key || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+      if (token && !byToken.has(token)) byToken.set(token, f);
+      const keyToken = String(f.key || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+      if (keyToken && !byToken.has(keyToken)) byToken.set(keyToken, f);
+    });
+
+    const resolveImportField = (header) => {
+      const h = String(header || '').trim().toLowerCase();
+      if (!h) return null;
+      const token = h.replace(/[^a-z0-9]+/g, '');
+      return byKey.get(h) || byLabel.get(h) || (token ? byToken.get(token) : null) || null;
+    };
 
     const prepared = (Array.isArray(csvRows) ? csvRows : [])
       .map((row) => {
         const values = {};
         Object.entries(row || {}).forEach(([header, raw]) => {
-          const h = String(header || '').trim().toLowerCase();
-          const field = byKey.get(h) || byLabel.get(h);
-          if (!field || raw === '' || raw == null) return;
+          const field = resolveImportField(header);
+          // Keep numeric 0; only skip blank strings / null.
+          if (!field || raw == null || raw === '') return;
           const multi =
             field.dataType === 'tags' ||
             field.dataType === 'multiselect' ||

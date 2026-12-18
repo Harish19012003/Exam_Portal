@@ -127,6 +127,7 @@ export function FocusEditorModal({
       onClose={onClose}
       size="screen"
       compact
+      closeOnBackdrop={false}
       header={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 pr-12">
           <h2 className="text-[15px] font-bold text-gray-900 dark:text-white">{bothChannels ? 'Message' : 'Email body'}</h2>

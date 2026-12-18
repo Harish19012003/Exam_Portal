@@ -27,7 +27,9 @@ import {
   buildUserColumns,
   buildUserImportColumns,
   ROLE_LABELS,
+  ROLE_VALUE_FROM_LABEL,
   STATUS_LABELS,
+  STATUS_VALUE_FROM_LABEL,
   USER_TABLE_DEFAULTS,
 } from './usersPageHelpers';
 import { importUsersRows } from './usersImportHandler';
@@ -39,7 +41,11 @@ export function useUsersPageState() {
   const tagsQuery = useUserTags();
   const groupsQuery = useUserGroups();
   const queryClient = useQueryClient();
-  const { invalidateList: invalidateUsersList, refetchList: refetchUsersList } = useInvalidateUsers();
+  const {
+    invalidateList: invalidateUsersList,
+    refetchList: refetchUsersList,
+    setList: setUsersList,
+  } = useInvalidateUsers();
 
   const users = usersQuery.data || [];
   const loading = usersQuery.isPending && !usersQuery.data;
@@ -500,8 +506,12 @@ export function useUsersPageState() {
   };
 
   const handleTableDelete = (row) => {
-    const u = users.find((x) => String(x.id) === row.rowId);
-    if (!u) return;
+    const rowId = String(row?.rowId || row?.id || '').trim();
+    const u = users.find((x) => String(x.id) === rowId);
+    if (!u) {
+      setError('Could not find that user in the list. Refresh and try again.');
+      return;
+    }
     if (!isSuperAdmin) {
       showFeedback('alert.warning', { title: 'Not allowed', message: 'Only super admins can delete users.' });
       return;
@@ -580,7 +590,7 @@ export function useUsersPageState() {
     }
   };
 
-  // ── Delete user ───────────────────────────────────────────────────────────
+  // ── Delete user (single row — confirm here) ───────────────────────────────
   const handleDeleteUser = async (user) => {
     if (user.is_primary) {
       showFeedback('alert.warning', {
@@ -589,7 +599,7 @@ export function useUsersPageState() {
       });
       return;
     }
-    if (user.id === currentUser.id) {
+    if (String(user.id) === String(currentUser.id)) {
       showFeedback('alert.warning', {
         title: 'Not allowed',
         message: 'You cannot delete your own account.',
@@ -604,14 +614,165 @@ export function useUsersPageState() {
       destructive: true,
     });
     if (!ok) return;
-    try {
-      await apiClient.delete(`/users/${user.id}`);
-      setSuccessMsg(`User ${user.email} removed.`);
-      if (isEditModalOpen) setIsEditModalOpen(false);
-      fetchUsers();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to delete user');
+    await deleteUsersByIds([String(user.id)], { closeEdit: true });
+  };
+
+  /**
+   * Persist deletes for one or many user ids (API). Used by single-row after confirm
+   * and by bulk delete after the table’s BulkDeleteModal confirm.
+   */
+  const deleteUsersByIds = async (rowIds, { closeEdit = false } = {}) => {
+    const ids = [...new Set((Array.isArray(rowIds) ? rowIds : [rowIds]).map(String).filter(Boolean))];
+    if (!ids.length) return;
+
+    const selfId = String(currentUser?.id || '');
+    const targets = [];
+    let skipped = 0;
+    ids.forEach((id) => {
+      const u = users.find((x) => String(x.id) === id);
+      if (!u) {
+        skipped += 1;
+        return;
+      }
+      if (u.is_primary || (selfId && String(u.id) === selfId)) {
+        skipped += 1;
+        return;
+      }
+      targets.push(u);
+    });
+
+    if (!targets.length) {
+      setError(
+        skipped
+          ? 'Nothing deleted — selected users are protected (Primary / your own account) or missing.'
+          : 'No users to delete.',
+      );
+      await fetchUsers();
+      return;
     }
+
+    const DELETE_CONCURRENCY = 6;
+    const deletedIds = [];
+    const failures = [];
+    for (let i = 0; i < targets.length; i += DELETE_CONCURRENCY) {
+      const slice = targets.slice(i, i + DELETE_CONCURRENCY);
+      await Promise.all(
+        slice.map(async (u) => {
+          try {
+            await apiClient.delete(`/users/${encodeURIComponent(u.id)}`);
+            deletedIds.push(String(u.id));
+          } catch (err) {
+            failures.push(err.response?.data?.message || err.message || u.email || 'Delete failed');
+          }
+        }),
+      );
+    }
+
+    if (deletedIds.length) {
+      const gone = new Set(deletedIds);
+      setUsersList((prev) => (Array.isArray(prev) ? prev.filter((u) => !gone.has(String(u.id))) : prev));
+      if (closeEdit && isEditModalOpen) setIsEditModalOpen(false);
+      setSuccessMsg(
+        deletedIds.length === 1
+          ? 'User removed.'
+          : `${deletedIds.length} users removed.${skipped ? ` (${skipped} skipped)` : ''}`,
+      );
+    }
+    if (failures.length) {
+      setError(failures[0] + (failures.length > 1 ? ` (+${failures.length - 1} more)` : ''));
+    } else if (!deletedIds.length && skipped) {
+      setError('Nothing deleted — selected users are protected or could not be removed.');
+    }
+    await invalidateUsersList();
+    await fetchUsers();
+  };
+
+  /** Bulk delete from DynamicTable (BulkDeleteModal already confirmed). */
+  const handleRowDelete = async (rowIds) => {
+    if (!isSuperAdmin) {
+      showFeedback('alert.warning', { title: 'Not allowed', message: 'Only super admins can delete users.' });
+      await fetchUsers();
+      return;
+    }
+    await deleteUsersByIds(rowIds);
+  };
+
+  /**
+   * Mass Edit → PUT /users/:id (and tags endpoint when Tags is in the patch).
+   * Table cells store display labels for role/status; map those back to API keys.
+   */
+  const handleBulkUpdate = async (items) => {
+    if (!isSuperAdmin) {
+      showFeedback('alert.warning', { title: 'Not allowed', message: 'Only super admins can mass-edit users.' });
+      return;
+    }
+    if (!Array.isArray(items) || !items.length) return;
+
+    const tagNameToId = new Map((tags || []).map((t) => [String(t.name), String(t.id)]));
+    const UPDATE_CONCURRENCY = 6;
+    let done = 0;
+    const failures = [];
+
+    for (let i = 0; i < items.length; i += UPDATE_CONCURRENCY) {
+      const slice = items.slice(i, i + UPDATE_CONCURRENCY);
+      await Promise.all(
+        slice.map(async (item) => {
+          const id = String(item.rowId || '');
+          const u = users.find((x) => String(x.id) === id);
+          if (!u) {
+            failures.push('User not found');
+            return;
+          }
+          if (u.is_primary && String(u.id) !== String(currentUser?.id)) {
+            failures.push(`${u.email || id}: Primary Super Admin is protected`);
+            return;
+          }
+          const raw = item.values && typeof item.values === 'object' ? item.values : {};
+          const payload = {};
+          if (raw.role !== undefined) {
+            const label = String(raw.role);
+            payload.role = ROLE_VALUE_FROM_LABEL[label] || label;
+          }
+          if (raw.status !== undefined) {
+            const label = String(raw.status);
+            payload.status = STATUS_VALUE_FROM_LABEL[label] || label;
+          }
+          if (raw.timezone !== undefined) payload.timezone = String(raw.timezone || 'UTC');
+          if (raw.user_code !== undefined) payload.user_code = String(raw.user_code || '').trim() || null;
+          if (raw.phone_number !== undefined) {
+            payload.phone_number = String(raw.phone_number || '').trim() || null;
+          }
+
+          try {
+            if (Object.keys(payload).length) {
+              await apiClient.put(`/users/${encodeURIComponent(id)}`, payload);
+            }
+            if (Object.prototype.hasOwnProperty.call(raw, 'tags')) {
+              const names = Array.isArray(raw.tags)
+                ? raw.tags.map(String)
+                : String(raw.tags || '')
+                    .split(/[,;|]/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+              const tagIds = [...new Set(names.map((n) => tagNameToId.get(n)).filter(Boolean))];
+              await apiClient.put(`/users/${encodeURIComponent(id)}/tags`, { tagIds });
+            }
+            done += 1;
+          } catch (err) {
+            failures.push(
+              err.response?.data?.message || err.message || `${u.email || id}: update failed`,
+            );
+          }
+        }),
+      );
+    }
+
+    if (done) setSuccessMsg(`${done} user${done === 1 ? '' : 's'} updated.`);
+    if (failures.length) {
+      setError(failures[0] + (failures.length > 1 ? ` (+${failures.length - 1} more)` : ''));
+    }
+    await invalidateUsersList();
+    await fetchUsers();
   };
 
   // ── Bulk Import ───────────────────────────────────────────────────────────
@@ -739,6 +900,8 @@ export function useUsersPageState() {
     handleOpenEdit,
     handleTableEdit,
     handleTableDelete,
+    handleRowDelete,
+    handleBulkUpdate,
     handleCreateSubmit,
     handleEditSubmit,
     handleDisable2FA,

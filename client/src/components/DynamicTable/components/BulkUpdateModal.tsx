@@ -261,9 +261,10 @@ export function BulkUpdateModal({
           />
         );
 
+      case 'tags':
       case 'multiselect': {
         const selected = Array.isArray(value) ? value.map(String) : value ? [String(value)] : [];
-        const options = col.options ?? [];
+        const options = (col.options ?? []).map(String);
         return (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {options.length === 0 ? (

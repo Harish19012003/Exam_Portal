@@ -55,7 +55,7 @@ export function ImportDataPastePanel(props: ImportDataPastePanelProps) {
                   <p className={`flex items-center gap-1.5 text-[12.5px] ${muted}`}>
                     <ClipboardPaste className="h-4 w-4 flex-shrink-0 text-[#13C296]" />
                     <span>
-                      Copy cells from Excel / Sheets, click the starting cell, then press{' '}
+                      Paste Table Data: copy rows in the same column order as this grid (data only is fine). Click Center Code, then{' '}
                       <kbd className={`rounded border px-1 py-px font-sans text-[10.5px] font-semibold ${border}`}>⌘/Ctrl</kbd>
                       {' + '}
                       <kbd className={`rounded border px-1 py-px font-sans text-[10.5px] font-semibold ${border}`}>V</kbd>

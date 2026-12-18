@@ -31,11 +31,26 @@ export const shiftKeysForDate = (dateShiftsConfig, dateId) => {
 /**
  * Centers that have at least one shift count > 0 on this exam date
  * (same rule Exam Day expand uses to skip Max Day N = 0).
+ * Uses $convert so both numeric `1` and string `"1"` (paste/import) match.
  */
 export const buildExamDayDateActivityMatch = (dateShiftsConfig, dateId) => {
   const keys = shiftKeysForDate(dateShiftsConfig, dateId);
   if (!keys.length) return null;
   return {
-    $or: keys.map((key) => ({ [`values.${key}`]: { $gt: 0 } })),
+    $or: keys.map((key) => ({
+      $expr: {
+        $gt: [
+          {
+            $convert: {
+              input: `$values.${key}`,
+              to: 'double',
+              onError: 0,
+              onNull: 0,
+            },
+          },
+          0,
+        ],
+      },
+    })),
   };
 };

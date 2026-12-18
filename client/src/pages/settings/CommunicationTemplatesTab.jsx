@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
   FileText,
@@ -13,8 +14,12 @@ import {
 } from 'lucide-react';
 import { useConfirm } from '../../feedback';
 import { useToast } from '../../components/ui/Toast';
+import { queryKeys } from '../../api/queryKeys';
+import { listExamPresets } from '../exams/examPresetApi';
+import { fetchExamTableConfig } from '../exams/examTableConfig';
 import { useCommunicationTemplates } from './useCommunicationTemplates';
 import { useEmailAccountChoices } from './useEmailAccountChoices';
+import { templateVariablesFromExamPresets } from './examTableTemplateVariables';
 import './CommunicationTemplatesTab.css';
 
 // The composer (editors, previews, device frames) is large — load it only when someone opens it.
@@ -62,6 +67,27 @@ export const CommunicationTemplatesTab = ({ actionsSlot = null }) => {
   const [busyId, setBusyId] = useState('');
 
   const emailAccounts = useEmailAccountChoices(composerOpen);
+  // Field presets + exam form headers → `{{center_code}}`, `{{cso_designation}}`, … in Variables.
+  const presetsQuery = useQuery({
+    queryKey: queryKeys.exams.presets(),
+    queryFn: listExamPresets,
+    enabled: composerOpen,
+    staleTime: 5 * 60_000,
+  });
+  const examHeadersQuery = useQuery({
+    queryKey: queryKeys.exams.config(),
+    queryFn: fetchExamTableConfig,
+    enabled: composerOpen,
+    staleTime: 5 * 60_000,
+  });
+  const examTableVariables = useMemo(
+    () =>
+      templateVariablesFromExamPresets(
+        presetsQuery.data || [],
+        examHeadersQuery.data?.fields || [],
+      ),
+    [presetsQuery.data, examHeadersQuery.data],
+  );
 
   const inTrash = view === 'trash';
   const source = inTrash ? trashed : templates;
@@ -253,6 +279,8 @@ export const CommunicationTemplatesTab = ({ actionsSlot = null }) => {
             mode={editing ? 'edit' : 'create'}
             initial={editing ?? undefined}
             emailAccounts={emailAccounts}
+            extraVariables={examTableVariables}
+            extraVariablesLabel="From exam tables"
             onClose={() => setComposerOpen(false)}
             onSave={handleSave}
           />
