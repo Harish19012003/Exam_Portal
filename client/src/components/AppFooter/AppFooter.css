@@ -61,6 +61,18 @@
   opacity: 0.6;
 }
 
+.app-footer-chip {
+  vertical-align: middle;
+  pointer-events: auto;
+}
+
+.app-footer-version {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: inherit;
+}
+
 /* Phones: one centred line that never wraps or gets clipped by the desktop's 64px right padding */
 @media (max-width: 640px) {
   .app-footer--bar {

@@ -74,6 +74,117 @@
 
 @media (max-width: 768px) {
   .msg-templates-container.sk-root .msg-studio-grid { grid-template-columns: 1fr; }
+  .fpe-skeleton-split { grid-template-columns: 1fr; }
+  .fpe-skeleton-rail { display: none; }
+}
+
+/* Field preset editor loading shell */
+.fpe-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--bg-card, #fff);
+  overflow: hidden;
+}
+
+.fpe-skeleton-split {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  min-height: min(62vh, 560px);
+}
+
+.fpe-skeleton-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #f9fafb);
+  box-sizing: border-box;
+}
+
+.fpe-skeleton-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.fpe-skeleton-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.fpe-skeleton-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.fpe-skeleton-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fpe-skeleton-rows {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+}
+
+.fpe-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color, #f3f4f6);
+  box-sizing: border-box;
+}
+
+.fpe-skeleton-row .sk-stack {
+  flex: 1;
+}
+
+.fpe-skeleton-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  background: var(--bg-primary, #f9fafb);
+}
+
+.fpe-skeleton-foot-actions {
+  display: flex;
+  gap: 8px;
+}
+
+[data-theme='dark'] .fpe-skeleton,
+[data-theme='dark'] .fpe-skeleton-rail,
+[data-theme='dark'] .fpe-skeleton-foot {
+  background: #111827;
+  border-color: #1f2937;
+}
+
+[data-theme='dark'] .fpe-skeleton-toolbar,
+[data-theme='dark'] .fpe-skeleton-row,
+[data-theme='dark'] .fpe-skeleton-split {
+  border-color: #1f2937;
 }
 
 @media (prefers-reduced-motion: reduce) {

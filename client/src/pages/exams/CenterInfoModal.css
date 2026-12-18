@@ -1,0 +1,368 @@
+/*
+ * Theme-aware Center info callout — dense field grid + share actions.
+ */
+.center-info-popover {
+  --ci-bg: #ffffff;
+  --ci-chip: #f4f4f5;
+  --ci-ink: #0f172a;
+  --ci-muted: #64748b;
+  --ci-soft: #94a3b8;
+  --ci-edge: rgba(15, 23, 42, 0.1);
+  --ci-accent: var(--primary-color, #5c43fa);
+  --ci-accent-soft: color-mix(in srgb, var(--ci-accent) 14%, transparent);
+  --ci-progress-track: rgba(15, 23, 42, 0.08);
+  position: fixed;
+  z-index: 1200;
+  width: min(360px, calc(100vw - 16px));
+  box-sizing: border-box;
+  opacity: 0;
+  transform: translate3d(0, 5px, 0) scale(0.98);
+  transition: opacity 0.15s ease, transform 0.16s ease;
+  filter: drop-shadow(0 0 1px rgba(15, 23, 42, 0.12))
+    drop-shadow(0 8px 20px rgba(15, 23, 42, 0.12));
+}
+
+.center-info-popover.is-dark {
+  --ci-bg: #1c1c1e;
+  --ci-chip: #2c2c2e;
+  --ci-ink: #f5f5f7;
+  --ci-muted: #a1a1a6;
+  --ci-soft: #8e8e93;
+  --ci-edge: rgba(255, 255, 255, 0.1);
+  --ci-progress-track: rgba(255, 255, 255, 0.08);
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.4));
+}
+
+.center-info-popover.is-ready {
+  opacity: 1;
+  transform: none;
+}
+
+.center-info-bubble {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--ci-bg);
+  border: 1px solid var(--ci-edge);
+  box-sizing: border-box;
+}
+
+.center-info-caret-wrap {
+  position: absolute;
+  z-index: 4;
+  display: block;
+  line-height: 0;
+  pointer-events: none;
+  color: var(--ci-bg);
+}
+
+.center-info-caret {
+  display: block;
+  fill: currentColor;
+}
+
+.center-info-popover.is-right .center-info-caret-wrap {
+  left: 8px;
+  transform: translate(-100%, -50%);
+}
+
+.center-info-popover.is-left .center-info-caret-wrap {
+  left: auto;
+  right: 8px;
+  transform: translate(100%, -50%);
+}
+
+.center-info-popover.is-below .center-info-caret-wrap {
+  top: 8px;
+  transform: translate(-50%, -100%);
+}
+
+.center-info-popover.is-above .center-info-caret-wrap {
+  top: auto;
+  bottom: 8px;
+  transform: translate(-50%, 100%);
+}
+
+.center-info-progress {
+  height: 3px;
+  background: var(--ci-progress-track);
+}
+
+.center-info-progress > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ci-accent) 70%, #fff),
+    var(--ci-accent)
+  );
+  transition: width 0.25s ease;
+}
+
+.center-info-body {
+  padding: 10px 12px 8px;
+  /* Prefer showing all fields on screen for share / screenshot */
+  max-height: min(78vh, 560px);
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.center-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.center-info-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ci-accent);
+}
+
+.center-info-code-chip {
+  margin: 0;
+  max-width: 7rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--ci-ink);
+  background: var(--ci-chip);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.center-info-filled-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--ci-muted);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--ci-muted) 28%, transparent);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.center-info-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0;
+  min-height: 0;
+  border: none;
+}
+
+.center-info-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.center-info-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ci-muted);
+  cursor: pointer;
+}
+
+.center-info-icon-btn:hover {
+  background: var(--ci-chip);
+  color: var(--ci-ink);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.center-info-empty {
+  margin: 0;
+  padding: 6px 2px;
+  font-size: 0.8rem;
+  color: var(--ci-muted);
+}
+
+/* Field list shell — layout-specific rules use [data-layout] so grid never leaks into list */
+.center-info-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.center-info-action {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.center-info-action-label,
+.center-info-action-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.center-info-action.is-blank .center-info-action-value {
+  font-weight: 500;
+  color: var(--ci-soft);
+}
+
+/* —— Grid: 2-col cards + optional full-row pins —— */
+.center-info-popover[data-layout='grid'] .center-info-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.center-info-popover[data-layout='grid'] .center-info-actions > li.is-full-row {
+  grid-column: 1 / -1;
+}
+
+.center-info-popover[data-layout='grid'] .center-info-action {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ci-chip);
+}
+
+.center-info-popover[data-layout='grid'] .center-info-action-label {
+  width: 100%;
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ci-muted);
+}
+
+.center-info-popover[data-layout='grid'] .center-info-action-value {
+  width: 100%;
+  font-size: 0.8rem;
+  font-weight: 650;
+  color: var(--ci-ink);
+  text-align: left;
+}
+
+.center-info-popover[data-layout='grid'] .center-info-action:not(.is-blank) {
+  box-shadow: inset 3px 0 0 var(--ci-accent);
+  background: color-mix(in srgb, var(--ci-accent) 5%, var(--ci-chip));
+}
+
+/* —— List: single-column label | value rows (no card / accent / full-row rules) —— */
+.center-info-popover[data-layout='list'] .center-info-actions {
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+
+.center-info-popover[data-layout='list'] .center-info-actions > li.is-full-row {
+  grid-column: auto;
+}
+
+.center-info-popover[data-layout='list'] .center-info-action {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  background: transparent;
+}
+
+.center-info-popover[data-layout='list'] .center-info-actions > li:nth-child(odd) .center-info-action {
+  background: var(--ci-chip);
+}
+
+.center-info-popover[data-layout='list'] .center-info-action:not(.is-blank) {
+  box-shadow: none;
+}
+
+.center-info-popover[data-layout='list'] .center-info-action-label {
+  flex: 0 1 42%;
+  width: auto;
+  min-width: 0;
+  font-size: 0.72rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ci-muted);
+}
+
+.center-info-popover[data-layout='list'] .center-info-action-value {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-align: right;
+  color: var(--ci-ink);
+}
+
+@media (max-width: 480px) {
+  .center-info-popover {
+    width: min(100vw - 12px, 360px);
+  }
+
+  .center-info-popover[data-layout='grid'] .center-info-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .center-info-icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .center-info-popover[data-layout='grid'] .center-info-action {
+    min-height: 44px;
+  }
+
+  .center-info-popover[data-layout='list'] .center-info-action {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .center-info-popover {
+    transition: none;
+  }
+}

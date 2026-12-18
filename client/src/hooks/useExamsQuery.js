@@ -1,9 +1,31 @@
 import { useCallback } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import { listExams } from '../pages/exams/examApi';
 import { examRowsFiltersSig, listExamRows, listExamRowFacets } from '../pages/exams/examTableApi';
 import { fetchExamTableConfig } from '../pages/exams/examTableConfig';
+
+/**
+ * Keep previous page/search/filter results while refetching the same exam+view.
+ * Do not keep data across exam or tab switches (avoids painting the wrong grid).
+ * Query key: ['exams', 'rows', examId, view, ...]
+ */
+const keepSameViewRows = (examId, viewKey) => (previousData, previousQuery) => {
+  if (previousData == null || !previousQuery?.queryKey) return undefined;
+  const key = previousQuery.queryKey;
+  if (key[2] !== String(examId || '')) return undefined;
+  if (key[3] !== String(viewKey || 'center-list')) return undefined;
+  return previousData;
+};
+
+/** Same scope rule for facets: ['exams', 'row-facets', examId, view, ...] */
+const keepSameViewFacets = (examId, viewKey) => (previousData, previousQuery) => {
+  if (previousData == null || !previousQuery?.queryKey) return undefined;
+  const key = previousQuery.queryKey;
+  if (key[2] !== String(examId || '')) return undefined;
+  if (key[3] !== String(viewKey || 'center-list')) return undefined;
+  return previousData;
+};
 
 export const useExamsList = (options = {}) =>
   useQuery({
@@ -94,7 +116,7 @@ export const useExamRows = (
       };
     },
     enabled: enabled !== undefined ? enabled : Boolean(examId),
-    placeholderData: keepPreviousData,
+    placeholderData: keepSameViewRows(examId, viewKey),
     ...options,
   });
 };
@@ -133,7 +155,7 @@ export const useExamRowFacets = (
         ? enabled
         : Boolean(examId) && keyList.length > 0,
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
+    placeholderData: keepSameViewFacets(examId, viewKey),
     ...options,
   });
 };

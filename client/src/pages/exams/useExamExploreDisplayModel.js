@@ -94,6 +94,7 @@ export function useExamExploreDisplayModel({
   focusDateId,
   focusDateTitle = '',
   callingStatusCounts = undefined,
+  centerInfoPopupActive = false,
   rows,
   exam,
   rowsSearch,
@@ -106,7 +107,10 @@ export function useExamExploreDisplayModel({
   // ── Column derivation ──────────────────────────────────────────────
   const tableColumns = useMemo(() => {
     const cols = applyColumnAccess(
-      buildExamTableColumns(fields, { dateShifts: effectiveDateShifts }),
+      buildExamTableColumns(fields, {
+        dateShifts: effectiveDateShifts,
+        centerInfoPopupActive: Boolean(centerInfoPopupActive),
+      }),
       'exam_rows',
       access,
     );
@@ -176,6 +180,7 @@ export function useExamExploreDisplayModel({
     hiddenExamDayShiftIds,
     centerListDateShifts,
     callingStatusCounts,
+    centerInfoPopupActive,
   ]);
 
   // Exam Day is a live Center-list view — do not offer row delete.

@@ -1,5 +1,7 @@
 import React from 'react';
 import { usePlatformSettings } from '../../hooks/usePlatformSettings';
+import { usePlatformRelease } from '../../hooks/usePlatformRelease';
+import { PlatformStageChip } from '../PlatformRelease';
 import './AppFooter.css';
 
 /**
@@ -19,13 +21,43 @@ const SupportLink = () => {
   );
 };
 
-export const AppFooter = ({ variant = 'bar' }) => {
-  // Signed-in shell: support link when configured. Public/inline: nothing (no credit name).
+export const AppFooter = ({ variant = 'bar', release: releaseProp, onOpenRelease }) => {
+  const { release: releaseQuery } = usePlatformRelease({
+    enabled: variant === 'bar' && !releaseProp,
+  });
+  const release = releaseProp || releaseQuery;
+  const showVersion = Boolean(release?.version);
+
+  // Signed-in shell: support + version chip. Public/inline: nothing (matches dev).
   if (variant !== 'bar') return null;
+
+  const versionChip = showVersion && onOpenRelease ? (
+    <PlatformStageChip
+      release={release}
+      onOpen={onOpenRelease}
+      compact
+      className="app-footer-chip"
+    />
+  ) : showVersion ? (
+    <span
+      className="app-footer-version"
+      title={`${release.stage_label} · v${release.version}`}
+    >
+      {release.is_non_production
+        ? `${release.stage_short || release.stage_label} · v${release.version}`
+        : `v${release.version}`}
+    </span>
+  ) : null;
 
   return (
     <footer className={`app-footer app-footer--${variant}`}>
       <SupportLink />
+      {versionChip ? (
+        <>
+          <span className="app-footer-sep" aria-hidden="true">·</span>
+          {versionChip}
+        </>
+      ) : null}
     </footer>
   );
 };

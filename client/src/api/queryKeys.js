@@ -95,6 +95,8 @@ export const queryKeys = {
   },
   configLists: ['config-lists'],
   platformSettings: ['platform-settings'],
+  /** Public deploy stage + version + What’s new. */
+  platformRelease: ['platform-release'],
   supportSettings: ['support-settings'],
   feedback: {
     all: ['feedback'],

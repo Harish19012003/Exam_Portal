@@ -6,11 +6,21 @@ import { createRateWindow } from '../../../core/rate-window.js';
 import { getCloudinaryConfig, isCloudinaryConfigured } from '../../../services/cloudinary-config.service.js';
 import * as localBranding from '../../../services/local-branding.service.js';
 import * as platformSettingsService from './platform-settings.service.js';
+import * as platformReleaseService from './platform-release.service.js';
 
 /** GET /settings/platform/branding — public (login tab icon / portal name before sign-in). */
 export const getPublicBranding = async (_req, res, next) => {
   try {
     return successResponse(res, await platformSettingsService.getPublicBranding(), 200);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/** GET /settings/platform/release — public stage + version + What’s new (no auth). */
+export const getPlatformRelease = async (_req, res, next) => {
+  try {
+    return successResponse(res, await platformReleaseService.getPlatformRelease(), 200);
   } catch (error) {
     next(error);
   }

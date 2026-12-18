@@ -70,6 +70,11 @@ import { useExamExploreCreateForm } from './exams/useExamExploreCreateForm.jsx';
 import { useExamExploreBootstrap } from './exams/useExamExploreBootstrap';
 import { useExamExploreFieldAndFeatures } from './exams/useExamExploreFieldAndFeatures';
 import { ExamExploreAuxiliaryModals } from './exams/ExamExploreAuxiliaryModals';
+import { CenterInfoModal } from './exams/CenterInfoModal';
+import {
+  isCenterInfoPopupActive,
+  normalizeCenterInfoPopup,
+} from './exams/centerInfoPopup';
 
 export const ExamExplorePage = () => {
   const confirm = useConfirm();
@@ -112,6 +117,8 @@ export const ExamExplorePage = () => {
   const [presets, setPresets] = useState([]);
   const [message, setMessage] = useState('');
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  /** Center Code popover: row + cell anchor for positioning. */
+  const [centerInfo, setCenterInfo] = useState(null);
   const [isDateShiftsOpen, setIsDateShiftsOpen] = useState(false);
   const [isSavingDateShifts, setIsSavingDateShifts] = useState(false);
   /** Bumped when date×shift template widths/colors save — forces table remount. */
@@ -126,6 +133,22 @@ export const ExamExplorePage = () => {
 
   const featuresRef = useRef(features);
   featuresRef.current = features;
+
+  const centerInfoPopup = useMemo(
+    () => normalizeCenterInfoPopup(features?.centerInfoPopup),
+    [
+      features?.centerInfoPopup,
+      features?.centerInfoPopup?.layout,
+      features?.centerInfoPopup?.fieldKeys,
+      features?.centerInfoPopup?.fullRowKeys,
+      features?.centerInfoPopup?.enabled,
+    ],
+  );
+  const centerInfoPopupActive = isCenterInfoPopupActive(features);
+
+  useEffect(() => {
+    setCenterInfo(null);
+  }, [view, examId]);
 
   // Shared by service + tab (all Bio-Metric Center lists share one layout). Extra
   // exam-only columns stay on that exam; missing keys in the shared layout are ignored.
@@ -367,20 +390,22 @@ export const ExamExplorePage = () => {
         }),
     enabled: rowsQueryEnabled,
   });
-  // keepPreviousData can briefly hand us the prior tab's rows — never paint those.
-  const rowsArePlaceholder = rowsQuery.isPlaceholderData === true;
-  const rows = rowsArePlaceholder ? [] : rowsQuery.data?.rows || [];
-  const rowsTotal = rowsArePlaceholder ? 0 : Number(rowsQuery.data?.total) || 0;
-  // Placeholder rows are from another tab — don't treat them as "this view is ready",
-  // but also don't full-skeleton when React Query already has this view cached.
-  const rowsHaveCurrentData =
-    Boolean(rowsQuery.data) && !rowsArePlaceholder;
+  // Same-view search/filter keeps previous rows via placeholderData; show them
+  // (with a top loading strip) instead of blanking the grid. Tab/exam switches
+  // do not keep placeholder data (see keepSameViewRows in useExamsQuery).
+  const rows = rowsQuery.data?.rows || [];
+  const rowsTotal = Number(rowsQuery.data?.total) || 0;
+  const rowsHaveCurrentData = Boolean(rowsQuery.data);
   const rowsLoading =
     Boolean(tableInfo) &&
     (status !== 'ready' ||
       resolvedRowsPageSize == null ||
-      rowsArePlaceholder ||
       (rowsQuery.isPending && !rowsHaveCurrentData));
+  /** In-place refetch (search / filter / page) — strip only, not full skeleton. */
+  const rowsFetching =
+    Boolean(tableInfo) &&
+    rowsHaveCurrentData &&
+    (rowsQuery.isFetching || rowsQuery.isPlaceholderData === true);
   const rowsPageKey = loadAllSharedCenters
     ? { all: true, view, slimForView: rowsSlimForView }
     : {
@@ -603,7 +628,7 @@ export const ExamExplorePage = () => {
     (viewApplied &&
       Boolean(tableInfo) &&
       fields.length > 0 &&
-      (rowsLoading || !layoutReady || rowsArePlaceholder) &&
+      (rowsLoading || !layoutReady) &&
       !rowsHaveCurrentData);
   // Only show "Load preset" / empty after this tab's snapshot is applied with no table.
   // Mid-switch must never flash PresetActions over a working exam.
@@ -653,6 +678,7 @@ export const ExamExplorePage = () => {
     focusDateId,
     focusDateTitle,
     callingStatusCounts: features?.callingStatusCounts,
+    centerInfoPopupActive,
     rows,
     exam,
     rowsSearch,
@@ -998,6 +1024,7 @@ export const ExamExplorePage = () => {
         hasTable={hasTable}
         fields={fields}
         rowsLoading={rowsLoading}
+        rowsFetching={rowsFetching}
         layoutReady={layoutReady}
         isDarkMode={isDarkMode}
         viewTitle={viewTitle}
@@ -1060,6 +1087,23 @@ export const ExamExplorePage = () => {
         rowsFilters={rowsFilters}
         setRowsFilters={setRowsFilters}
         filterFacets={filterFacets}
+        onCenterInfoOpen={
+          centerInfoPopupActive
+            ? (row, anchor) => setCenterInfo({ row, anchor })
+            : null
+        }
+      />
+
+      <CenterInfoModal
+        open={Boolean(centerInfo?.row)}
+        row={centerInfo?.row}
+        anchor={centerInfo?.anchor}
+        fields={fields}
+        fieldKeys={centerInfoPopup.fieldKeys}
+        layout={centerInfoPopup.layout}
+        fullRowKeys={centerInfoPopup.fullRowKeys}
+        isDarkMode={isDarkMode}
+        onClose={() => setCenterInfo(null)}
       />
 
       <ExamExploreAuxiliaryModals

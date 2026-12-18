@@ -26,5 +26,7 @@ export const useSetPlatformSettingsCache = () => {
       favicon_url: next?.favicon_url || '',
       heading_font: next?.heading_font || '',
     });
+    // Stage / What’s new come from a separate public endpoint — refresh after save.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.platformRelease });
   };
 };

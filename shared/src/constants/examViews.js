@@ -28,6 +28,9 @@ export const MAP_VIEW = 'map-view';
 /** Op/Guard Calling tab — own row bag expanded from Center list. */
 export const OPERATOR_GUARD_CALLING_VIEW = 'operator-guard-calling';
 
+/** TV Data tab — Bio-Metric exams only (standard Explore sheet like Mock Day). */
+export const TV_DATA_VIEW = 'tv-data';
+
 /**
  * Nested bag on each Center list row for Exam Day–only values per exam date
  * (Reached, status, First T., Last T., and other Exam Day fields).
@@ -72,6 +75,7 @@ export const EXAM_VIEWS = [
   { key: BIO_ADDRESS_VIEW, label: 'Bio Address' },
   { key: 'op-guard-list', label: 'Op/Guard List' },
   { key: 'mock-day', label: 'Mock Day' },
+  { key: TV_DATA_VIEW, label: 'TV Data' },
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },
   { key: EXAM_DAY_VIEW, label: 'Exam Day' },
   { key: MAP_VIEW, label: 'Map view' },
@@ -86,6 +90,8 @@ export const isBioAddressView = (view) => String(view || '').trim() === BIO_ADDR
 
 export const isOperatorGuardCallingView = (view) =>
   String(view || '').trim() === OPERATOR_GUARD_CALLING_VIEW;
+
+export const isTvDataView = (view) => String(view || '').trim() === TV_DATA_VIEW;
 
 /**
  * Views that Unique-import on the server (rollup + page) instead of all=1 in the browser.

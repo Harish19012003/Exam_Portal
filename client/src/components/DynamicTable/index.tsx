@@ -49,6 +49,8 @@ import { DEFAULT_FEATURES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_
 import type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
 export type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
 
+import { CenterInfoClickContext } from './CenterInfoClickContext';
+
 export { TableSkeleton } from './components/TableSkeleton';
 
 export function DynamicTable({
@@ -93,9 +95,11 @@ export function DynamicTable({
   showAddRow,
   permissions,
   serverPagination,
+  rowsFetching = false,
   getExportRows,
   visibilityApiRef,
   onVisibilityApiReady,
+  onCenterInfoOpen = null,
 }: DynamicTableProps) {
   const allow = (key: keyof TablePermissions) => permissions?.[key] !== false;
   const onImportRows = allow('import') ? onImportRowsProp : undefined;
@@ -835,6 +839,7 @@ export function DynamicTable({
     (showActionsCol ? 1 : 0);
 
   return (
+    <CenterInfoClickContext.Provider value={onCenterInfoOpen || null}>
     <div
       className={isFullScreen ? `fixed inset-0 z-[9999] flex flex-col ${isDarkMode ? 'bg-gray-950' : 'bg-transparent'}` : `flex-1 flex flex-col overflow-hidden print:overflow-visible print:h-auto print:block bg-transparent gap-2 sm:gap-3`}
     >
@@ -845,6 +850,16 @@ export function DynamicTable({
         data-dt-stripe={tableColors.stripe ? '' : undefined}
         style={tableColorStyle(tableColors.set)}
       >
+        {(rowsFetching || serverPagination?.isFetching) && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden print:hidden"
+            role="progressbar"
+            aria-busy="true"
+            aria-label="Loading rows"
+          >
+            <div className="h-full w-1/3 rounded-full bg-[#13C296] animate-indeterminate-bar" />
+          </div>
+        )}
         <SummaryChipsChromeProvider>
         <TableToolbar
           search={toolbarSearch}
@@ -1035,5 +1050,6 @@ export function DynamicTable({
         showSuccess={showSuccess}
       />
     </div>
+    </CenterInfoClickContext.Provider>
   );
 }

@@ -3,7 +3,6 @@ import { PageTitle } from '../components/PageHeading';
 import { createPortal } from 'react-dom';
 import { useSearchParams, useOutletContext } from 'react-router-dom';
 import { UsersPage } from './UsersPage';
-import { MessageTemplatesTab } from './settings/MessageTemplatesTab';
 import { CommunicationTemplatesTab } from './settings/CommunicationTemplatesTab';
 import { ConfigTab } from './settings/ConfigTab';
 import { PlatformSettingsTab } from './settings/PlatformSettingsTab';
@@ -12,7 +11,6 @@ import { FeedbackAdminTab } from './settings/FeedbackAdminTab';
 import { useAccess } from '../hooks/useAccess';
 import {
   Users,
-  Mail,
   FileText,
   SlidersHorizontal,
   Building2,
@@ -33,15 +31,6 @@ const TABS_CONFIG = [
     badgeType: 'admin',
     page: 'users',
     description: 'Manage portal accounts, assign role-based access control, configure granular permissions, and bulk import.',
-  },
-  {
-    id: 'templates',
-    title: 'Message Templates',
-    icon: Mail,
-    badge: '6',
-    badgeType: 'orange',
-    page: null,
-    description: 'Customizable email & notification templates for OTPs, exams, and alerts.',
   },
   {
     id: 'communications',
@@ -101,7 +90,7 @@ export const SettingsPage = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Tabs follow the page rights from the user's groups (templates are open to everyone)
+  // Tabs follow the page rights from the user's groups.
   const { canPage, access } = useAccess();
   const availableTabs = useMemo(
     () => TABS_CONFIG.filter((t) => !t.page || canPage(t.page)),
@@ -110,16 +99,30 @@ export const SettingsPage = () => {
   );
   const showTab = (id) => availableTabs.some((t) => t.id === id);
 
-  // Determine active tab
-  const urlTab = searchParams.get('tab');
+  // Determine active tab (legacy ?tab=templates → Communication Templates)
+  const urlTabRaw = searchParams.get('tab');
+  const urlTab = urlTabRaw === 'templates' ? 'communications' : urlTabRaw;
   const initialTab = useMemo(() => {
     if (urlTab && availableTabs.some((t) => t.id === urlTab)) {
       return urlTab;
     }
-    return availableTabs[0]?.id || 'templates';
+    return availableTabs[0]?.id || 'users';
   }, [urlTab, availableTabs]);
 
   const [activeTab, setActiveTab] = useState(initialTab);
+
+  // Old Message Templates links → Communication Templates.
+  useEffect(() => {
+    if (urlTabRaw !== 'templates') return;
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        params.set('tab', 'communications');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [urlTabRaw, setSearchParams]);
 
   // Sync tab state when URL changes
   useEffect(() => {
@@ -344,14 +347,7 @@ export const SettingsPage = () => {
           </div>
         )}
 
-        {/* 2. MESSAGE TEMPLATES */}
-        {activeTab === 'templates' && (
-          <div className="settings-panel-view">
-            <MessageTemplatesTab actionsSlot={actionsSlot} />
-          </div>
-        )}
-
-        {/* 2b. COMMUNICATION TEMPLATES */}
+        {/* COMMUNICATION TEMPLATES */}
         {activeTab === 'communications' && showTab('communications') && (
           <div className="settings-panel-view">
             <CommunicationTemplatesTab actionsSlot={actionsSlot} />

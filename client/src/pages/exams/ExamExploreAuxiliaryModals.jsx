@@ -15,6 +15,8 @@ import {
   normalizeUniqueRowAggregates,
   normalizeUniqueRowKeys,
 } from './examUniqueRows';
+import { CenterInfoPopupPanel } from './CenterInfoPopupPanel';
+import { normalizeCenterInfoPopup } from './centerInfoPopup';
 
 export function ExamExploreAuxiliaryModals({
   isCreateOpen,
@@ -92,6 +94,18 @@ export function ExamExploreAuxiliaryModals({
         bulkWorkingContext={[label || 'Exam', viewTitle].filter(Boolean).join(' · ')}
         onClose={() => setIsBuilderOpen?.(false)}
         onChange={handleFieldsChange}
+        topSlot={
+          <CenterInfoPopupPanel
+            fields={fields}
+            value={features?.centerInfoPopup}
+            onChange={(centerInfoPopup) => {
+              handleSaveFeatures({
+                ...featuresRef.current,
+                centerInfoPopup: normalizeCenterInfoPopup(centerInfoPopup),
+              });
+            }}
+          />
+        }
         dateShifts={view === DEFAULT_EXAM_VIEW ? effectiveDateShifts : null}
         onDateShiftsChange={
           view === DEFAULT_EXAM_VIEW

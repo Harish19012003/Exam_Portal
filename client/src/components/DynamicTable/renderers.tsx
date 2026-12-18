@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { isCompositeColumn, isFieldColumn } from './types';
 import type { CellRendererProps, ColumnConfig, CompositeColumnDef, AttachmentItem } from './types';
+import { useCenterInfoClick } from './CenterInfoClickContext';
 import { resolveStatusColors, avatarColor, countryToFlag, formatCurrency, formatDate, formatDatetime, formatTime, formatNumber, getInitials } from './utils';
 import { evaluateFormulaHelper, normalizeFormulaResult } from './utils/evaluateFormula';
 import { Icon } from '@iconify/react';
@@ -270,6 +271,8 @@ function PhoneCell({ str, isDarkMode }: { str: string; isDarkMode: boolean }) {
 }
 
 export function CellRenderer({ value, row, column, allColumns: _allColumns, isDarkMode, onDirectEdit }: CellRendererProps) {
+  const onCenterInfoOpen = useCenterInfoClick();
+
   if (isCompositeColumn(column)) {
     return <CompositeCell column={column} row={row} allColumns={_allColumns} isDarkMode={isDarkMode} />;
   }
@@ -307,6 +310,32 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
       // Formula Max Status (resultType text) and similar → same colored status chips.
       if (str && resolveStatusColors(str)) {
         return <StatusBadge value={str} isDarkMode={isDarkMode} />;
+      }
+      if (column.openCenterInfo && onCenterInfoOpen && str) {
+        return (
+          <button
+            type="button"
+            className={`text-[13px] truncate block max-w-full text-left underline-offset-2 hover:underline ${
+              isDarkMode ? 'text-indigo-300' : 'text-indigo-600'
+            }`}
+            title={str.includes('\n') ? str : str}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              onCenterInfoOpen(row, {
+                top: r.top,
+                left: r.left,
+                bottom: r.bottom,
+                right: r.right,
+                width: r.width,
+                height: r.height,
+              });
+            }}
+          >
+            {str.includes('\n') ? str.replace(/\s*\n+\s*/g, ' ↵ ') : str}
+          </button>
+        );
       }
       return (
         <div

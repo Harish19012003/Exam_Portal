@@ -152,7 +152,18 @@ export interface DynamicTableProps {
      * When set, filter dropdowns use these DB totals instead of page-local counts.
      */
     filterFacets?: Record<string, Record<string, number>>;
+    /**
+     * True while the parent is refetching the current page (search / filter / pager).
+     * Shows a thin top loading strip; keeps existing rows mounted.
+     */
+    isFetching?: boolean;
   };
+  /**
+   * Show a thin indeterminate loading strip at the top of the table card while
+   * rows are refetching in place (search / filter / page). Prefer this over
+   * unmounting into `TableSkeleton` once the grid has already painted.
+   */
+  rowsFetching?: boolean;
   /**
    * Optional handle for pages that bulk-toggle column visibility
    * (e.g. Center list shift chips). Always reads live table state.
@@ -160,6 +171,11 @@ export interface DynamicTableProps {
   visibilityApiRef?: MutableRefObject<DynamicTableVisibilityApi | null>;
   /** Fired after `visibilityApiRef.current` is attached (and cleared on unmount). */
   onVisibilityApiReady?: () => void;
+  /** Exam Explore: open Center Code info popover for a row (columns with openCenterInfo). */
+  onCenterInfoOpen?: (
+    row: DataRow,
+    anchor: Pick<DOMRect, 'top' | 'left' | 'bottom' | 'right' | 'width' | 'height'>,
+  ) => void;
 }
 
 export interface DynamicTableVisibilityApi {

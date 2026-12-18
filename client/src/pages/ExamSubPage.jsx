@@ -1,8 +1,17 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import { isExamViewKey } from '@exam-view/shared';
+import { useQuery } from '@tanstack/react-query';
+import { BIO_ADDRESS_VIEW, isExamViewKey, TV_DATA_VIEW } from '@exam-view/shared';
+import { queryKeys } from '../api/queryKeys';
+import { useExamsList } from '../hooks/useExamsQuery';
+import { isBioMetricService } from '../utils/bioService';
 import { ExamExplorePage } from './ExamExplorePage';
+import { getExam } from './exams/examApi';
+import { pick } from './exams/examLabel';
 import { examIdFromUrl, examPath } from './exams/examUrl';
+
+/** Tabs that only exist for Bio-Metric exams. */
+const BIO_ONLY_VIEWS = new Set([BIO_ADDRESS_VIEW, TV_DATA_VIEW]);
 
 /** Old links (/exams/:examId) land on the exam's Center list. */
 export const ExamIndexRedirect = () => {
@@ -20,10 +29,43 @@ export const ExamIndexRedirect = () => {
  */
 export const ExamSubRoute = () => {
   const { examId: urlExamId, subTab } = useParams();
+  const examId = examIdFromUrl(urlExamId);
   // Device Master moved out of Exams to its own global page.
   if (subTab === 'device-master') return <Navigate to="/device-master/devices" replace />;
   if (!isExamViewKey(subTab)) {
-    return <Navigate to={examPath(examIdFromUrl(urlExamId))} replace />;
+    return <Navigate to={examPath(examId)} replace />;
   }
+
+  return <ExamSubRouteBody examId={examId} subTab={subTab} />;
+};
+
+/** Separated so hooks run only after the subTab is a known exam view. */
+const ExamSubRouteBody = ({ examId, subTab }) => {
+  const bioOnlyTab = BIO_ONLY_VIEWS.has(String(subTab || ''));
+  const { data: exams } = useExamsList();
+  const listHit = useMemo(
+    () => (exams || []).find((e) => String(e?.id || '') === String(examId || '')),
+    [exams, examId],
+  );
+  const needsDetail = bioOnlyTab && Boolean(examId) && !listHit;
+  const { data: detail, isPending: detailPending } = useQuery({
+    queryKey: queryKeys.exams.detail(examId),
+    queryFn: () => getExam(examId),
+    enabled: needsDetail,
+    staleTime: 5 * 60_000,
+  });
+  const exam = listHit || detail;
+
+  if (bioOnlyTab) {
+    if (!exam && (needsDetail ? detailPending : !exams)) {
+      // Wait for list/detail before deciding bio vs redirect — avoid a false Explore flash.
+      return null;
+    }
+    const service = pick(exam?.values || {}, ['service']);
+    if (exam && !isBioMetricService(service)) {
+      return <Navigate to={examPath(examId)} replace />;
+    }
+  }
+
   return <ExamExplorePage />;
 };
