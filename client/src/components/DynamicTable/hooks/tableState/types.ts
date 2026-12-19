@@ -52,6 +52,10 @@ export interface TableStateHandlers {
   rowDrafts: Record<string, Record<string, unknown>>;
   focusedCell: { rowId: string; colKey: string } | null;
   setFocusedCell: React.Dispatch<React.SetStateAction<{ rowId: string; colKey: string } | null>>;
+  cellAnchor: { rowId: string; colKey: string } | null;
+  setCellAnchor: React.Dispatch<React.SetStateAction<{ rowId: string; colKey: string } | null>>;
+  editSeed: string | null;
+  setEditSeed: React.Dispatch<React.SetStateAction<string | null>>;
   setRowDrafts: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   handleRowDraftChange: (rowId: string, colKey: string, newValue: unknown) => void;
   commitRowDraft: (rowId: string) => void;

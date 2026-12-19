@@ -16,7 +16,13 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
   const {
     scrollWrapperRef,
     handleScroll,
-    handleKeyDown,
+    handlePaste,
+    selectCell,
+    onCellMouseEnter,
+    startDrag,
+    cellRange,
+    clipRange,
+    clipMode,
     gridLines,
     isDarkMode,
     totalWidth,
@@ -65,6 +71,10 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
     setEditingRecordSidebarRow,
   } = props as any;
 
+  const paginatedRowIndex = new Map<string, number>(
+    (paginatedRows as DataRow[]).map((row, index) => [row.rowId, index]),
+  );
+
   return (
     <>
         <div
@@ -72,7 +82,7 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
           className="flex-1 overflow-auto overscroll-x-none print:overflow-visible min-h-0 print:min-h-auto relative outline-none print:block"
           onScroll={handleScroll}
           tabIndex={0}
-          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
         >
           <table
             className="dt-grid"
@@ -167,6 +177,12 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
                 const rowHasSubRows = usesNestedSubRowPanel(row, activeFeatures.subRowsConfig);
 
                 const isExpanded = state.expandedRowIds.has(row.rowId);
+                const pageIndex = paginatedRowIndex.get(row.rowId) ?? -1;
+                const rowInRange = Boolean(cellRange && pageIndex >= cellRange.r1 && pageIndex <= cellRange.r2);
+                const focusedColKey = state.focusedCell?.rowId === row.rowId ? state.focusedCell.colKey : null;
+                const rangeC1 = rowInRange ? cellRange.c1 : -1;
+                const rangeC2 = rowInRange ? cellRange.c2 : -1;
+                const rowInClip = Boolean(clipRange && pageIndex >= clipRange.r1 && pageIndex <= clipRange.r2);
 
                 return (
                   <Fragment key={row.rowId}>
@@ -190,7 +206,15 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
                       isEditingCellRow={state.editingCell?.rowId === row.rowId}
                       isEditingThisRow={state.editingRowIds.has(row.rowId)}
                       editingCellColKey={state.editingCell?.colKey ?? null}
-                      focusedCell={state.focusedCell}
+                      focusedColKey={focusedColKey}
+                      rangeC1={rangeC1}
+                      rangeC2={rangeC2}
+                      clipC1={rowInClip ? clipRange.c1 : -1}
+                      clipC2={rowInClip ? clipRange.c2 : -1}
+                      clipTop={rowInClip && pageIndex === clipRange.r1}
+                      clipBottom={rowInClip && pageIndex === clipRange.r2}
+                      clipCut={clipMode === 'cut'}
+                      editSeed={focusedColKey ? state.editSeed : null}
                       rowDraft={state.rowDrafts[row.rowId]}
                       theme={theme}
                       isDarkMode={isDarkMode}
@@ -199,6 +223,9 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
                       onToggleSelect={() => state.handleToggleRowSelect(row.rowId)}
                       onContextMenu={e => handleContextMenu(e, row.rowId)}
                       onSetFocusedCell={state.setFocusedCell}
+                      onSelectCell={selectCell}
+                      onCellMouseEnter={onCellMouseEnter}
+                      onStartDrag={startDrag}
                       onSetEditingCell={state.setEditingCell}
                       onOpenRecordSidebar={target => setEditingRecordSidebarRow(target ?? row)}
                       onStartRowEdit={() => {

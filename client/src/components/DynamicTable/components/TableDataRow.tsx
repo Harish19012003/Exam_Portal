@@ -5,6 +5,7 @@ import type { ColumnConfig, ConditionalFormatRule, DataRow, RowActionsConfig, Se
 import type { TableThemeTokens } from '../utils/tableTheme';
 import { getStickyCellClassName, getStickyCellBackground, opaqueAccentBackground } from '../utils/tableTheme';
 import '../stickyCells.css';
+import '../../clipboardMarquee.css';
 import {
   getCellFormatStyle,
   getRowFormatStyle,
@@ -16,6 +17,7 @@ import { CellRenderer } from '../renderers';
 import { CellEditor } from '../editors';
 
 import { DynamicIcon } from './DynamicIcon';
+import { tableDataRowPropsEqual } from './tableDataRowMemo';
 
 interface TableDataRowProps {
   row: DataRow;
@@ -37,7 +39,15 @@ interface TableDataRowProps {
   isEditingCellRow: boolean;
   isEditingThisRow: boolean;
   editingCellColKey: string | null;
-  focusedCell: { rowId: string; colKey: string } | null;
+  focusedColKey?: string | null;
+  rangeC1?: number;
+  rangeC2?: number;
+  clipC1?: number;
+  clipC2?: number;
+  clipTop?: boolean;
+  clipBottom?: boolean;
+  clipCut?: boolean;
+  editSeed?: string | null;
   rowDraft: Record<string, unknown> | undefined;
   theme: TableThemeTokens;
   isDarkMode: boolean;
@@ -46,6 +56,9 @@ interface TableDataRowProps {
   onToggleSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onSetFocusedCell: (cell: { rowId: string; colKey: string }) => void;
+  onSelectCell?: (cell: { rowId: string; colKey: string }, extend?: boolean) => void;
+  onCellMouseEnter?: (cell: { rowId: string; colKey: string }) => void;
+  onStartDrag?: () => void;
   onSetEditingCell: (cell: { rowId: string; colKey: string } | null) => void;
   onStartRowEdit: () => void;
   onCancelRowDraft: () => void;
@@ -93,7 +106,15 @@ function TableDataRowComponent({
   isEditingCellRow,
   isEditingThisRow,
   editingCellColKey,
-  focusedCell,
+  focusedColKey = null,
+  rangeC1 = -1,
+  rangeC2 = -1,
+  clipC1 = -1,
+  clipC2 = -1,
+  clipTop = false,
+  clipBottom = false,
+  clipCut = false,
+  editSeed = null,
   rowDraft,
   theme,
   isDarkMode,
@@ -102,6 +123,9 @@ function TableDataRowComponent({
   onToggleSelect,
   onContextMenu,
   onSetFocusedCell,
+  onSelectCell,
+  onCellMouseEnter,
+  onStartDrag,
   onSetEditingCell,
   onStartRowEdit,
   onCancelRowDraft,
@@ -324,7 +348,7 @@ function TableDataRowComponent({
 
 
       {/* Data cells */}
-      {visibleColumns.map(col => {
+      {visibleColumns.map((col, colIndex) => {
         const targetColConfig = col;
 
         const isComposite = isCompositeColumn(col);
@@ -348,10 +372,18 @@ function TableDataRowComponent({
             ? draftValue
             : row.values[col.key];
 
+        const isEditingThisCell =
+          (isEditingCellRow && editingCellColKey === col.key) ||
+          (isEditingThisRow && canEdit && !isComposite);
+        const isFocusedCell = focusedColKey === col.key;
+        const isRangeCell = rangeC1 >= 0 && colIndex >= rangeC1 && colIndex <= rangeC2;
+        const isClipCell = clipC1 >= 0 && colIndex >= clipC1 && colIndex <= clipC2;
+
         // Assignees / table-lookups show labels in `values` but persist ids in `rawValues`.
         // Editors must receive ids or a blur/save will write the label and get reverted.
         const editorValue = (() => {
           if (isComposite) return undefined;
+          if (isFocusedCell && editSeed != null) return editSeed;
           if (isEditingThisRow && draftValue !== undefined) return draftValue;
           const field = isFieldColumn(targetColConfig) ? targetColConfig : null;
           if (field && (field.userTags || field.lookup) && row.rawValues && field.key in row.rawValues) {
@@ -359,10 +391,6 @@ function TableDataRowComponent({
           }
           return row.values[col.key];
         })();
-
-        const isEditingThisCell =
-          (isEditingCellRow && editingCellColKey === col.key) ||
-          (isEditingThisRow && canEdit && !isComposite);
 
         const cellFormatStyle = getCellFormatStyle(row, col.key, conditionalFormats, allColumns);
         const mergedFormat = mergeFormatStyles(rowFormatStyle, cellFormatStyle);
@@ -379,7 +407,7 @@ function TableDataRowComponent({
             ? isDarkMode
               ? 'bg-[#13C296]/12 transition-all duration-300'
               : 'bg-[#13C296]/10 shadow-[inset_0_0_15px_rgba(19,194,150,0.2)] transition-all duration-300'
-            : 'transition-[background-color,box-shadow,color] duration-300';
+            : '';
 
         const isLeftPinned = offset?.left !== undefined;
         const isRightPinned = offset?.right !== undefined;
@@ -432,7 +460,7 @@ function TableDataRowComponent({
                 maxWidth: actualW,
                 paddingLeft: isHiding ? 0 : undefined,
                 paddingRight: isHiding ? 0 : undefined,
-                opacity: isHiding ? 0 : 1,
+                opacity: isHiding ? 0 : undefined,
                 '--target-width': `${colWidth}px`,
                 ...(accentHex && !isReadonlyCol
                   ? ({
@@ -452,7 +480,24 @@ function TableDataRowComponent({
                 ? getStickyCellClassName(isRightPinned ? 'right' : 'left', { isSelected })
                 : 'dt-scroll-cell'}
               ${isLastLeftPinned ? 'shadow-[4px_0_12px_-4px_rgba(0,0,0,0.1)]' : ''}
-              ${isFirstRightPinned ? 'shadow-[-4px_0_12px_-4px_rgba(0,0,0,0.1)]' : ''}`}
+              ${isFirstRightPinned ? 'shadow-[-4px_0_12px_-4px_rgba(0,0,0,0.1)]' : ''}
+              ${isRangeCell ? 'dt-cell-range' : ''}
+              ${isFocusedCell ? 'dt-cell-focus' : ''}
+              ${isClipCell ? 'dt-clip' : ''}
+              ${isClipCell && clipTop ? 'dt-clip-top' : ''}
+              ${isClipCell && clipBottom ? 'dt-clip-bottom' : ''}
+              ${isClipCell && colIndex === clipC1 ? 'dt-clip-left' : ''}
+              ${isClipCell && colIndex === clipC2 ? 'dt-clip-right' : ''}
+              ${isClipCell && clipCut ? 'dt-clip-cut' : ''}`}
+            onMouseDown={e => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              onStartDrag?.();
+              if (onSelectCell) onSelectCell({ rowId: row.rowId, colKey: col.key }, e.shiftKey);
+              else onSetFocusedCell({ rowId: row.rowId, colKey: col.key });
+              scrollWrapperRef.current?.focus();
+            }}
+            onMouseEnter={() => onCellMouseEnter?.({ rowId: row.rowId, colKey: col.key })}
             onDoubleClick={e => {
               if (canEdit) {
                 e.stopPropagation();
@@ -474,8 +519,6 @@ function TableDataRowComponent({
                 fontWeight: formatCss.fontWeight,
               }}
               onClick={() => {
-                onSetFocusedCell({ rowId: row.rowId, colKey: col.key });
-                scrollWrapperRef.current?.focus();
                 // Assignees: one click opens the picker.
                 if (
                   canEdit &&
@@ -731,4 +774,4 @@ function TableDataRowComponent({
   );
 }
 
-export const TableDataRow = memo(TableDataRowComponent);
+export const TableDataRow = memo(TableDataRowComponent, tableDataRowPropsEqual);

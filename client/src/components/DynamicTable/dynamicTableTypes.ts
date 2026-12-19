@@ -40,6 +40,8 @@ export interface DynamicTableProps {
   hasUserLayoutOverride?: boolean;
   onRowUpdate?: (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => Promise<void> | void;
   onRowDelete?: (rowIds: string[]) => Promise<void> | void;
+  /** Persist a blank row for Ctrl+Shift+= . When omitted, insert stays local-only on non-server tables. */
+  onInsertRow?: () => Promise<void> | void;
   /** Called once for a bulk update (all selected rows). Falls back to onRowUpdate per row. */
   onBulkUpdate?: (items: { rowId: string; values: Record<string, unknown>; row: DataRow }[]) => Promise<void> | void;
   /**

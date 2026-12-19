@@ -55,6 +55,7 @@ interface TableToolbarProps {
   onLoadView?: (id: string) => void;
   onDeleteView?: (id: string) => void;
   features?: TableFeaturesConfig;
+  onOpenShortcuts?: () => void;
 }
 
 export function TableToolbar({
@@ -99,6 +100,7 @@ export function TableToolbar({
   onLoadView,
   onDeleteView,
   features,
+  onOpenShortcuts,
 }: TableToolbarProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [showDensity, setShowDensity] = useState(false);
@@ -564,6 +566,18 @@ export function TableToolbar({
                   </div>
                 )}
               </div>
+            )}
+
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className={iconBtnCls}
+                title="Keyboard shortcuts"
+                aria-label="Keyboard shortcuts"
+              >
+                <span className="text-[11px] font-bold leading-none">⌘</span>
+              </button>
             )}
 
             {/* Fullscreen Toggle */}
