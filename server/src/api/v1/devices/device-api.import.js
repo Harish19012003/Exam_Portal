@@ -33,6 +33,7 @@ import {
   isCurrentShiftAll,
   TS_PARAM_ROW_KEY,
 } from './device-api.fetch.js';
+import { loadParamShiftsFromToken } from './device-api.shifts.js';
 
 // ─── Response item extraction ─────────────────────────────────────────────────
 export const pickItems = (json, dataPath) => {
@@ -230,6 +231,11 @@ export const runSync = async (config, confirmReplace, examId, viewKey = 'devices
 
   if (key === 'training') {
     return runTrainingSummarySync(config, confirmReplace, scopedExamId);
+  }
+
+  // Param: token loads every shift id, date, name, and ES/TS type.
+  if (key === 'devices') {
+    return loadParamShiftsFromToken(config, scopedExamId, confirmReplace);
   }
 
   let syncConfig = enforceEnrollmentRawFetchRules(config, key);

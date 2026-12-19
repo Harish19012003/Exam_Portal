@@ -158,6 +158,11 @@ export const syncFromApi = handle(
     ),
   ),
 );
+export const loadShiftsFromToken = handle(
+  configureOnly((req) =>
+    apiService.loadShiftsFromToken(examIdFromReq(req), req.body?.confirmReplace === true),
+  ),
+);
 
 const reportViewFromReq = (req) => {
   const key = String(req.params?.view || req.query?.view || req.body?.view || '').trim();

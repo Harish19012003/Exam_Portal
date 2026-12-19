@@ -45,6 +45,7 @@ import {
 } from './device-api.validate.js';
 
 import { callApi, TS_PARAM_ROW_KEY } from './device-api.fetch.js';
+import { loadParamShiftsFromToken, previewParamShiftsFromToken } from './device-api.shifts.js';
 
 import {
   getFieldsForView as _getFieldsForView,
@@ -257,6 +258,7 @@ export const testApiConfig = async (body, view = 'devices', examId = '') => {
   let resolved = await resolveConfig(body, viewKey);
   if (viewKey === 'training') resolved = withTrainingReportType(resolved);
   else resolved = withEnrollmentSourceType(resolved, viewKey);
+  if (viewKey === 'devices') return previewParamShiftsFromToken(resolved);
   const [{ status, json, skippedShifts }, fields] = await Promise.all([
     callApi(resolved, {
       examId,
@@ -342,6 +344,12 @@ export const syncFromApi = async (
   } finally {
     syncing = false;
   }
+};
+
+/** Load Param shifts from the saved token (shift id, date, name, ES/TS). */
+export const loadShiftsFromToken = async (examId, confirmReplace = false) => {
+  const config = await resolveConfig(null, 'devices');
+  return loadParamShiftsFromToken(config, examId, confirmReplace);
 };
 
 /** Called by the scheduler tick: runs a fetch when the schedule is on and its time has come. */
