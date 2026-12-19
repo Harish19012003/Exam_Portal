@@ -179,6 +179,8 @@ export function useTableState(
   const rowDraftsRef = useRef(rowDrafts);
   rowDraftsRef.current = rowDrafts;
   const [focusedCell, setFocusedCell] = useState<{ rowId: string; colKey: string } | null>(null);
+  const [cellAnchor, setCellAnchor] = useState<{ rowId: string; colKey: string } | null>(null);
+  const [editSeed, setEditSeed] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; rowId: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [pendingEdit, setPendingEdit] = useState<PendingEdit | null>(null);
@@ -911,7 +913,12 @@ export function useTableState(
     editingCell, setEditingCell,
     editingRowIds, setEditingRowIds,
     rowDrafts, setRowDrafts,
-    focusedCell, setFocusedCell,
+    focusedCell,
+    setFocusedCell,
+    cellAnchor,
+    setCellAnchor,
+    editSeed,
+    setEditSeed,
     handleRowDraftChange, commitRowDraft, cancelRowDraft,
     handleEditSelectedRows, handleCellSave, handleCellsSave,
     handleDeleteRow, handleUndoDelete, handleDeleteSelected, handleAddRow,

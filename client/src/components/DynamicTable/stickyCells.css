@@ -1,3 +1,21 @@
+/* Spreadsheet-style cell selection on the exam / portal table */
+.dt-grid td {
+  user-select: none;
+}
+.dt-grid td.dt-cell-range,
+.dt-grid td.dt-cell-focus {
+  transition: none !important;
+}
+.dt-grid td.dt-cell-range {
+  background-color: color-mix(in srgb, #2563eb 16%, transparent) !important;
+}
+.dt-grid td.dt-cell-focus {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+  position: relative;
+  z-index: 1;
+}
+
 /* Sticky checkbox / actions / pinned columns — must stay fully opaque while scrolling */
 
 /*
