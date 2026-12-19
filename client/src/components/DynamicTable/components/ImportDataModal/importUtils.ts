@@ -39,6 +39,9 @@ export const matchImportColumnKey = (
   // Prefer writable columns first so "Center Code" never binds a skip placeholder.
   const writable = list.find((c) => !c?.skip && columnHeaderMatches(raw, token, c));
   if (writable?.key) return writable.key;
+  // Shared Unique keys (State / City / Vendor) — capture for matching even when skip.
+  const matchCap = list.find((c) => c?.matchCapture && columnHeaderMatches(raw, token, c));
+  if (matchCap?.key) return matchCap.key;
   if (!allowSkip) return null;
   const skipped = list.find((c) => c?.skip && columnHeaderMatches(raw, token, c));
   return skipped?.key || null;
@@ -74,7 +77,7 @@ export const writablePasteColumnsFrom = (
     const idx = list.findIndex((c) => c.key === startColKey);
     start = idx >= 0 ? idx : 0;
   }
-  return list.slice(start).filter((c) => c && !c.skip);
+  return list.slice(start).filter((c) => c && (!c.skip || c.matchCapture));
 };
 
 // Browser storage holds only the unsaved paste draft; the import itself goes through the API.

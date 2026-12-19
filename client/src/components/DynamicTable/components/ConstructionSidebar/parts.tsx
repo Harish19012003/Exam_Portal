@@ -2,8 +2,15 @@ import { startTransition, useEffect, useState, useRef, type ReactNode } from 're
 import { Check, Palette, ChevronDown, Trash2, Settings, GripVertical } from 'lucide-react';
 import { ToggleRow } from '../../../DynamicData/FeatureBuilderParts';
 import { InfoTip } from '../../../DynamicData/RecordDesignSidebar';
-import type { ColumnConfig, DetailViewMode, TableColorSet, TableColorsConfig } from '../../types';
+import type {
+  ColumnConfig,
+  DetailViewMode,
+  StatusColorsConfig,
+  TableColorSet,
+  TableColorsConfig,
+} from '../../types';
 import { TABLE_COLOR_PRESETS } from '../../utils/tableColors';
+import { STATUS_COLOR_PRESETS } from '../../utils/statusColors';
 import { GRID_LINE_MAX_PX, GRID_LINE_MIN_PX } from '../../types';
 import { COLOR_FIELDS } from './builderConstants';
 
@@ -739,6 +746,61 @@ export function TableColorsEditor({
           Light and dark are saved separately. Pick a preset first, then adjust any color.
         </p>
       </div>
+    </div>
+  );
+}
+
+/** Exam Day status dots (completed · partial · pending). */
+export function StatusColorsEditor({
+  config,
+  onPatch,
+  isDarkMode,
+}: {
+  config: StatusColorsConfig | undefined;
+  onPatch: (patch: StatusColorsConfig) => void;
+  isDarkMode: boolean;
+}) {
+  const preset = config?.preset || 'classic';
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {STATUS_COLOR_PRESETS.map((p) => {
+          const active = preset === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => onPatch({ preset: p.id })}
+              aria-pressed={active}
+              className={`flex flex-col gap-2 rounded-xl border p-2.5 text-left transition-colors min-h-[44px] ${
+                active
+                  ? 'border-[#13C296] ring-1 ring-[#13C296]/40'
+                  : isDarkMode
+                    ? 'border-gray-700 hover:border-gray-500'
+                    : 'border-gray-200 hover:border-gray-400'
+              }`}
+            >
+              <span className="flex items-center gap-1.5" aria-hidden="true">
+                {(['completed', 'partial', 'pending'] as const).map((tone) => (
+                  <span
+                    key={tone}
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ background: p.dots[tone] }}
+                    title={tone}
+                  />
+                ))}
+                <span className="ml-1 text-[11px] font-semibold capitalize">{p.label}</span>
+              </span>
+              <span className={`text-[10px] leading-snug ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                {p.hint}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className={`text-[11px] leading-snug ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+        Colors the status pills (completed / partial / pending) on Male, Female, Max Status, and similar columns.
+      </p>
     </div>
   );
 }

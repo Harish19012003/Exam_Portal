@@ -6,7 +6,7 @@ import { resolveStatusColors, avatarColor, countryToFlag, formatCurrency, format
 import { evaluateFormulaHelper, normalizeFormulaResult } from './utils/evaluateFormula';
 import { Icon } from '@iconify/react';
 import { SafeIcon } from '../../icons/SafeIcon';
-import { getAssigneeLabel } from './editors/assigneeLabels';
+import { assigneeFieldShowsCode, getAssigneeLabel } from './editors/assigneeLabels';
 
 export { evaluateFormulaHelper } from './utils/evaluateFormula';
 
@@ -38,19 +38,37 @@ const getBadgeColors = (text: string, isDarkMode: boolean) => {
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
 
-export function StatusBadge({ value }: { value: string; isDarkMode?: boolean }) {
-  // Only the dot carries the status colour; the label stays neutral (no pill background).
-  const dot = resolveStatusColors(value)?.dot ?? 'bg-gray-400';
+export function StatusBadge({ value, isDarkMode }: { value: string; isDarkMode?: boolean }) {
+  // Colored pill chip (not plain text) — Exam Day tones use Status Colors theme CSS vars.
+  const raw = String(value ?? '').trim();
+  const tone = raw.toLowerCase();
+  const themed = tone === 'completed' || tone === 'partial' || tone === 'pending';
+  const colors = resolveStatusColors(value);
+  const label = themed ? tone.charAt(0).toUpperCase() + tone.slice(1) : raw;
+  const fallbackChip = colors
+    ? isDarkMode
+      ? colors.dark
+      : colors.light
+    : isDarkMode
+      ? 'bg-gray-800 text-gray-300'
+      : 'bg-gray-100 text-gray-600';
+  const fallbackDot = colors?.dot ?? 'bg-gray-400';
+
   return (
     <span
-      className="dt-status-badge inline-flex items-center gap-2 text-[13px] font-medium select-none"
-      aria-label={`Status: ${value}`}
+      className={`dt-status-badge inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold capitalize select-none ${
+        themed ? '' : fallbackChip
+      }`}
+      data-status={themed ? tone : undefined}
+      aria-label={`Status: ${raw}`}
+      title={raw}
     >
       <span
-        className={`dt-status-dot w-2 h-2 rounded-full flex-shrink-0 ${dot}`}
+        className={`dt-status-dot h-1.5 w-1.5 rounded-full flex-shrink-0 ${themed ? '' : fallbackDot}`}
+        data-status={themed ? tone : undefined}
         aria-hidden="true"
       />
-      {value}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
@@ -460,7 +478,12 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
         const looksLikeUserId =
           /^[a-f0-9]{24}$/i.test(raw) ||
           /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
-        const label = !raw ? '' : looksLikeUserId ? getAssigneeLabel(raw) || '…' : raw;
+        const withCode = assigneeFieldShowsCode(column);
+        const label = !raw
+          ? ''
+          : looksLikeUserId
+            ? getAssigneeLabel(raw, { withCode }) || '…'
+            : raw;
         return label ? (
           <div className="flex flex-wrap gap-1 items-center min-w-0">
             <span
@@ -488,11 +511,12 @@ export function CellRenderer({ value, row, column, allColumns: _allColumns, isDa
         /^[a-f0-9]{24}$/i.test(s) ||
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
       // Assignee cells store user ids — resolve to names; keep plain option labels as-is.
+      const withCode = isAssigneeCol ? assigneeFieldShowsCode(column) : true;
       const labels = tags.map((raw) => {
         const s = String(raw);
         if (!isAssigneeCol && !looksLikeUserId(s)) return s;
         if (!looksLikeUserId(s)) return s; // already a display name from useAssigneeDisplayRows
-        return getAssigneeLabel(s) || '…';
+        return getAssigneeLabel(s, { withCode }) || '…';
       });
       return (
         <div className="flex flex-wrap gap-1 items-center min-w-0">

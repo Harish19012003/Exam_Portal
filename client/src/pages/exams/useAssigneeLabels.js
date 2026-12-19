@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  assigneeFieldShowsCode,
   findAssigneeIdByLabel,
+  formatAssigneeDisplay,
   getAssigneeLabel,
   seedAssigneeLabels,
   subscribeAssigneeLabels,
@@ -68,9 +70,10 @@ export const useAssigneeDisplayRows = (rows, fields) => {
         setLabels((prev) => {
           const merged = { ...prev };
           Object.entries(next).forEach(([id, u]) => {
+            // Name-only fallback; column paint picks Name · Code via getAssigneeLabel opts.
             const name =
               typeof u === 'object'
-                ? [u.name || u.email, u.user_code].filter(Boolean).join(' · ') || id
+                ? formatAssigneeDisplay(u, { withCode: false }) || id
                 : String(u);
             merged[id] = name;
           });
@@ -125,7 +128,10 @@ export const useAssigneeDisplayRows = (rows, fields) => {
           values[f.key] = Array.isArray(raw) ? ids : ids[0];
           return;
         }
-        const text = ids.map((id) => getAssigneeLabel(id) || labels[id] || '…');
+        const withCode = assigneeFieldShowsCode(f);
+        const text = ids.map(
+          (id) => getAssigneeLabel(id, { withCode }) || labels[id] || '…',
+        );
         // Dropdown / Status user-tags = one person even if older saves stored [id].
         const multi = f.dataType === 'multiselect' || f.dataType === 'tags';
         values[f.key] = multi ? text : text[0];

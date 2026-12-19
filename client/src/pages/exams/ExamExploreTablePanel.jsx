@@ -61,6 +61,7 @@ export const ExamExploreTablePanel = ({
   handleImportRows,
   importMatchKeys,
   importDefaultMatchKey,
+  importMatchCompositeKeys,
   importExistingRows,
   tablePerms,
   handleFeaturesChange,
@@ -175,6 +176,7 @@ export const ExamExploreTablePanel = ({
           onImportRows={examDayLive ? undefined : handleImportRows}
           importMatchKeys={importMatchKeys}
           importDefaultMatchKey={importDefaultMatchKey}
+          importMatchCompositeKeys={importMatchCompositeKeys}
           importExistingRows={importExistingRows}
           importAllowReplaceAll={!examDayLive}
           permissions={tablePerms}

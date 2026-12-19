@@ -241,6 +241,18 @@ export function useTableFeatureConfig({
     });
   }, []);
 
+  const patchStatusColors = useCallback((patch: { preset?: string }) => {
+    startTransition(() => {
+      setCustomFeatures((prev) => ({
+        ...prev,
+        statusColors: {
+          ...(prev.statusColors || {}),
+          ...patch,
+        },
+      }));
+    });
+  }, []);
+
   const setRowHeight = useCallback((px: number) => {
     setCustomFeatures((prev) => ({ ...prev, rowHeight: px }));
   }, []);
@@ -409,6 +421,7 @@ export function useTableFeatureConfig({
     setDefaultPageSize,
     setHeaderTextWrap,
     patchTableColors,
+    patchStatusColors,
     updateSummaryChips,
     resolvedFeatures,
   };

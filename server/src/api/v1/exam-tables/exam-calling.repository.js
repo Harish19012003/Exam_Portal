@@ -12,6 +12,8 @@ import {
   CALLING_SORT_SLOT_KEY,
   CALLING_SYSTEM_KEYS,
   CENTER_CODE_KEY,
+  callingPhoneValueVariants,
+  normalizeCallingPhone,
   normalizeSortCenterCode,
 } from '@exam-view/shared';
 import { getDb, getEm } from '../../../database/connection.js';
@@ -24,7 +26,7 @@ import {
   rowMatchesQuery,
   safeSearchKeysFromFields,
 } from './rowFilterMatch.js';
-import { effectiveType } from './exam-table.repository.js';
+import { effectiveType, nativeRowIdFilter } from './exam-table.repository.js';
 
 const DEFAULT_PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
@@ -368,6 +370,101 @@ export const listAllLite = async (examId, fields) => {
   return raw.map((r) => mapRow(r, fields, null));
 };
 
+/**
+ * Lightweight rows for phone×center uniqueness on one exam date.
+ * Prefer `date_id` (indexed); fall back to all rows when date is display-only.
+ * Used for bulk create/patch (one read per date). Prefer `findOtherCenterWithPhone` for single saves.
+ */
+export const listPhoneCenterIndex = async (examId, { dateId = '', phoneKeys = [] } = {}) => {
+  const eid = String(examId || '');
+  if (!eid) return [];
+  const match = { exam_id: eid };
+  const did = String(dateId || '').trim();
+  if (did) match.date_id = did;
+  const keys = [...new Set((phoneKeys || []).map(String).filter(Boolean))];
+  const projection = {
+    id: 1,
+    _id: 1,
+    date_id: 1,
+    sort_center_code: 1,
+    [`values.${CENTER_CODE_KEY}`]: 1,
+    [`values.${CALLING_DATE_ID_KEY}`]: 1,
+    'values.exam_date': 1,
+  };
+  keys.forEach((k) => {
+    projection[`values.${k}`] = 1;
+  });
+  const raw = await callingCol().find(match, { projection }).toArray();
+  return (raw || []).map((r) => {
+    const bag = r.values && typeof r.values === 'object' ? r.values : {};
+    return {
+      id: String(r.id ?? r._id),
+      date_id: r.date_id || bag[CALLING_DATE_ID_KEY] || null,
+      sort_center_code: r.sort_center_code || null,
+      values: bag,
+    };
+  });
+};
+
+/**
+ * Hot path for one cell save: indexed `exam_id` + `date_id`, then `$in` on phone variants.
+ * Returns a lite row if another center already has this number on that date.
+ */
+export const findOtherCenterWithPhone = async (
+  examId,
+  { dateId = '', phoneKeys = [], phone = '', centerCode = '', excludeIds = [] } = {},
+) => {
+  const eid = String(examId || '');
+  const keys = [...new Set((phoneKeys || []).map(String).filter(Boolean))];
+  const wanted = normalizeCallingPhone(phone);
+  const variants = callingPhoneValueVariants(phone);
+  if (!eid || !wanted || !keys.length || !variants.length) return null;
+
+  const match = { exam_id: eid };
+  const did = String(dateId || '').trim();
+  if (did) match.date_id = did;
+  match.$or = keys.map((k) => ({ [`values.${k}`]: { $in: variants } }));
+
+  const exclude = new Set((excludeIds || []).map(String).filter(Boolean));
+  const centerNorm = String(centerCode || '')
+    .trim()
+    .toLowerCase();
+
+  const projection = {
+    id: 1,
+    _id: 1,
+    date_id: 1,
+    sort_center_code: 1,
+    [`values.${CENTER_CODE_KEY}`]: 1,
+    [`values.${CALLING_DATE_ID_KEY}`]: 1,
+    'values.exam_date': 1,
+  };
+  keys.forEach((k) => {
+    projection[`values.${k}`] = 1;
+  });
+
+  const raw = await callingCol().find(match, { projection }).limit(40).toArray();
+  for (const r of raw || []) {
+    const id = String(r.id ?? r._id);
+    if (exclude.has(id)) continue;
+    const bag = r.values && typeof r.values === 'object' ? r.values : {};
+    const otherCenter = String(bag[CENTER_CODE_KEY] || r.sort_center_code || '')
+      .trim()
+      .toLowerCase();
+    if (!otherCenter || (centerNorm && otherCenter === centerNorm)) continue;
+    const hitKey = keys.find((k) => normalizeCallingPhone(bag[k]) === wanted);
+    if (!hitKey) continue;
+    return {
+      id,
+      date_id: r.date_id || bag[CALLING_DATE_ID_KEY] || null,
+      sort_center_code: r.sort_center_code || null,
+      values: bag,
+      phoneKey: hitKey,
+    };
+  }
+  return null;
+};
+
 /** Visible Calling rows (not soft-hidden) — used for post-sync completeness checks. */
 export const countVisible = async (examId) => {
   const eid = String(examId || '');
@@ -404,16 +501,18 @@ export const backfillSortCenterCodes = async (examId, { chunkSize = 1000 } = {})
       const next = normalizeSortCenterCode(bag[CENTER_CODE_KEY]);
       if (!next) continue;
       if (String(row.sort_center_code || '') === next) continue;
+      const filter = nativeRowIdFilter(eid, row.id ?? row._id);
+      if (!filter) continue;
       ops.push({
         updateOne: {
-          filter: { exam_id: eid, id: String(row.id ?? row._id) },
+          filter,
           update: { $set: { sort_center_code: next } },
         },
       });
     }
     if (!ops.length) continue;
     const res = await col.bulkWrite(ops, { ordered: false });
-    touched += Number(res?.modifiedCount || res?.matchedCount || ops.length) || ops.length;
+    touched += Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
   return touched;
 };
@@ -554,15 +653,18 @@ export const updateRowsIndividual = async (
         $set.hidden = link.hidden;
       }
       if (link.natural_key) $set.natural_key = link.natural_key;
+      const filter = nativeRowIdFilter(eid, patch.id);
+      if (!filter) return null;
       return {
         updateOne: {
-          filter: { exam_id: eid, id: String(patch.id) },
+          filter,
           update: { $set },
         },
       };
-    });
+    }).filter(Boolean);
+    if (!ops.length) continue;
     const res = await col.bulkWrite(ops, { ordered: false });
-    touched += Number(res?.matchedCount || res?.modifiedCount || ops.length) || ops.length;
+    touched += Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
   return touched;
 };

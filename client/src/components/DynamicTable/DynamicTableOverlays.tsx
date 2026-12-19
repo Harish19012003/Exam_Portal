@@ -61,6 +61,7 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
     tableId,
     importMatchKeys,
     importDefaultMatchKey,
+    importMatchCompositeKeys,
     importExistingRows,
     importAllowReplaceAll,
     importScopeLabel,
@@ -168,6 +169,7 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
           onSetDefaultPageSize={featureConfig.setDefaultPageSize}
           onSetHeaderTextWrap={featureConfig.setHeaderTextWrap}
           onPatchTableColors={featureConfig.patchTableColors}
+          onPatchStatusColors={featureConfig.patchStatusColors}
         />
       )}
 
@@ -472,6 +474,7 @@ export function DynamicTableOverlays(props: DynamicTableOverlaysProps) {
           subtitle="Upload CSV, Excel, or JSON — or paste table data to add or update rows."
           matchKeyOptions={importMatchKeys}
           defaultMatchKey={importDefaultMatchKey}
+          matchCompositeKeys={importMatchCompositeKeys}
           existingRows={importExistingRows}
           allowReplaceAll={importAllowReplaceAll}
           scopeLabel={importScopeLabel}
