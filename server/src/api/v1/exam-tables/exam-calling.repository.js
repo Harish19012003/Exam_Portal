@@ -256,16 +256,28 @@ export const listRows = async (examId, fields, options = {}) => {
     let mongoQuery = query;
     let centerEquals = null;
     const centerFilter = query.filters?.[CENTER_CODE_KEY];
-    if (
-      centerFilter &&
-      typeof centerFilter === 'object' &&
-      centerFilter.op === 'equals' &&
-      centerFilter.value != null &&
-      String(centerFilter.value).trim() !== ''
-    ) {
-      const sorted = normalizeSortCenterCode(centerFilter.value);
-      if (sorted) {
-        centerEquals = { sort_center_code: sorted };
+    if (centerFilter && typeof centerFilter === 'object') {
+      let sortedCodes = [];
+      if (
+        centerFilter.op === 'equals' &&
+        centerFilter.value != null &&
+        String(centerFilter.value).trim() !== ''
+      ) {
+        const sorted = normalizeSortCenterCode(centerFilter.value);
+        if (sorted) sortedCodes = [sorted];
+      } else if (centerFilter.op === 'in' && Array.isArray(centerFilter.value)) {
+        const blank = centerFilter.value.some((v) => !String(v ?? '').trim() || String(v) === '__dt_blank__');
+        if (!blank) {
+          sortedCodes = [
+            ...new Set(centerFilter.value.map((v) => normalizeSortCenterCode(v)).filter(Boolean)),
+          ];
+        }
+      }
+      if (sortedCodes.length) {
+        centerEquals =
+          sortedCodes.length === 1
+            ? { sort_center_code: sortedCodes[0] }
+            : { sort_center_code: { $in: sortedCodes } };
         const restFilters = { ...query.filters };
         delete restFilters[CENTER_CODE_KEY];
         mongoQuery = { ...query, filters: restFilters };
@@ -331,6 +343,44 @@ export const listRows = async (examId, fields, options = {}) => {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit) || 1),
   };
+};
+
+/**
+ * Calling rows for a Center-CSR join. Projects stored values only — no user labels,
+ * sort, or live Center overlay. Pass centerCodes to stay on the indexed sort key.
+ */
+export const listJoinRows = async (examId, fields, { centerCodes, keepKeys } = {}) => {
+  const eid = String(examId || '').trim();
+  if (!eid) return [];
+  const match = { exam_id: eid, hidden: { $ne: true } };
+  const codes = Array.isArray(centerCodes)
+    ? [...new Set(centerCodes.map((c) => normalizeSortCenterCode(c)).filter(Boolean))]
+    : [];
+  if (Array.isArray(centerCodes)) {
+    if (!codes.length) return [];
+    match.sort_center_code = codes.length === 1 ? codes[0] : { $in: codes };
+  }
+  const keep = keepKeys instanceof Set && keepKeys.size ? keepKeys : null;
+  const projection = {
+    id: 1,
+    center_row_id: 1,
+    date_id: 1,
+    slot: 1,
+    shift_id: 1,
+    hidden: 1,
+  };
+  if (keep) {
+    keep.forEach((key) => {
+      projection[`values.${key}`] = 1;
+    });
+  } else {
+    projection.values = 1;
+  }
+  const raw = await callingCol().find(match).project(projection).toArray();
+  return raw.map((r) => ({
+    id: String(r.id ?? r._id),
+    values: decodeValues(r, fields, keep),
+  }));
 };
 
 export const findRow = async (examId, fields, rowId) => {

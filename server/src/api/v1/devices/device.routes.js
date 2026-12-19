@@ -23,12 +23,14 @@ router.post('/shifts/load', deviceController.loadShiftsFromToken);
 /** Report tabs (Stats Center, Training, …) — rows live in device_* collections. */
 router.get('/tabs/:view/fields', deviceController.getTabFields);
 router.get('/tabs/:view/rows', deviceController.listTabRows);
+router.get('/tabs/:view/facets', deviceController.listTabFacets);
 router.post('/tabs/:view/delete', deviceController.deleteTabRows);
 
 router.post('/import', deviceController.importDevices);
 router.post('/delete', deviceController.deleteDevices);
 
 router.get('/', deviceController.listDevices);
+router.get('/facets', deviceController.listDeviceFacets);
 router.post('/', deviceController.createDevice);
 router.get('/:id', deviceController.getDevice);
 router.patch('/:id', deviceController.updateDevice);

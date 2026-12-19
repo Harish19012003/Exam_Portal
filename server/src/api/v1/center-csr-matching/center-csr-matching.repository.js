@@ -55,6 +55,33 @@ export class CenterCsrMatchingRepository {
     return docs.map(toApi);
   }
 
+  async countByExamId(examId) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return 0;
+    const [row] = await em.aggregate(CenterCsrMatching, [
+      { $match: { exam_id: id } },
+      { $count: 'total' },
+    ]);
+    return Number(row?.total) || 0;
+  }
+
+  /** One page, same newest-first order as findByExamId. */
+  async findPageByExamId(examId, page, limit) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return [];
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.max(1, Number(limit) || 50);
+    const docs = await em.aggregate(CenterCsrMatching, [
+      { $match: { exam_id: id } },
+      { $sort: { created_at: -1 } },
+      { $skip: (safePage - 1) * safeLimit },
+      { $limit: safeLimit },
+    ]);
+    return docs.map(toApi);
+  }
+
   /** @param {object} data flat custom field values (already validated/encoded) */
   async create(data) {
     const em = getEm();

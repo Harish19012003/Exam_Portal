@@ -18,10 +18,15 @@ import { TABLE_IDS } from '../constants/tableIds';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
 import {
+  fetchDeviceTabPage,
+  useDeviceTabFacets,
   useDeviceTabFields,
   useDeviceTabList,
   useInvalidateDeviceTab,
 } from '../hooks/useDeviceTabQuery';
+import { deviceFacetKeysFromColumns, deviceListFiltersSig } from '../hooks/deviceListQueryHelpers';
+import { useDeviceMasterListPage } from '../hooks/useDeviceMasterListPage';
+import { queryKeys } from '../api/queryKeys';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { DeviceApiModal } from './DeviceApiModal';
 import { buildFieldColumns } from './exams/examTableAdapter';
@@ -99,14 +104,42 @@ export const DeviceMasterReportPage = ({ view }) => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(layoutTableId);
 
+  const {
+    rowsPage,
+    setRowsPage,
+    rowsPageSize,
+    rowsSearch,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsFilters,
+    onPageSizeChange,
+    onFiltersChange,
+  } = useDeviceMasterListPage(bioExamId, layoutPrefs);
+
   const fieldsQuery = useDeviceTabFields(viewKey);
-  const listQuery = useDeviceTabList(viewKey, bioExamId);
+  const listQuery = useDeviceTabList(viewKey, bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
+  const listKey = queryKeys.deviceTabs.list(
+    viewKey,
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    deviceListFiltersSig(rowsFilters),
+  );
   const { invalidateList, invalidateFields, refetchList, setList } = useInvalidateDeviceTab(
     viewKey,
     bioExamId,
+    listKey,
   );
   const fields = fieldsQuery.data || [];
-  const rows = listQuery.data || [];
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
   const showSkeleton =
     !layoutReady ||
     (fieldsQuery.isPending && !fieldsQuery.data) ||
@@ -247,6 +280,25 @@ export const DeviceMasterReportPage = ({ view }) => {
     );
   }, [fields, access, accessTableId, configVersion, viewKey, isAggregatedSummary]);
 
+  const facetKeys = useMemo(() => deviceFacetKeysFromColumns(columns), [columns]);
+  const facetsQuery = useDeviceTabFacets(viewKey, bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
+
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchDeviceTabPage({
+      view: viewKey,
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [viewKey, bioExamId, rowsSearch, rowsFilters]);
+
   const refreshRows = useCallback(async () => {
     await Promise.all([refetchList(), invalidateFields()]);
   }, [refetchList, invalidateFields]);
@@ -302,6 +354,21 @@ export const DeviceMasterReportPage = ({ view }) => {
             shareState={false}
             initialColumns={columns}
             initialRows={rows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange,
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange,
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}

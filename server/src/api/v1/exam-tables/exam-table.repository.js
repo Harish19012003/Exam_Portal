@@ -390,6 +390,35 @@ const countAndPageRows = async (em, match, page, limit) => {
 };
 
 /**
+ * Shared Center-list rows for cross-table joins.
+ * Skips user labels and Unique-import rollup so each center keeps its own values.
+ */
+export const listSharedJoinRows = async (examId, fields, keepKeys = null) => {
+  const id = String(examId || '').trim();
+  if (!id) return [];
+  const keep = keepKeys instanceof Set && keepKeys.size ? keepKeys : null;
+  const projection = { id: 1 };
+  if (keep) {
+    keep.forEach((key) => {
+      projection[`values.${key}`] = 1;
+    });
+  } else {
+    projection.values = 1;
+  }
+  // Project only join columns — exam rows store hundreds of keys the CSR grid never reads.
+  const rows = await getDb()
+    .collection('exam_rows')
+    .find({ exam_id: id, ...rowViewMatch() })
+    .project(projection)
+    .toArray();
+  const index = buildFieldIndex(fields);
+  return rows.map((r) => ({
+    id: String(r.id ?? r._id),
+    values: decodeRowValuesWithIndex(r, index, keep),
+  }));
+};
+
+/**
  * Lightweight id + decoded values for server-side filter matching (no user joins).
  */
 export const listRowValues = async (tableId, fields, options = {}) => {
