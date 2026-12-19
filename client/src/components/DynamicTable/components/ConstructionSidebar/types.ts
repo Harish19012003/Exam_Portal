@@ -58,6 +58,7 @@ export interface ConstructionSidebarProps {
   onSetDefaultPageSize?: (rows: number) => void;
   onSetHeaderTextWrap?: (mode: HeaderTextWrap) => void;
   onPatchTableColors?: (patch: TableColorsConfig) => void;
+  onPatchStatusColors?: (patch: import('../../types').StatusColorsConfig) => void;
   onPatchRowActions?: (patch: {
     showExplore?: boolean;
     showDuplicate?: boolean;

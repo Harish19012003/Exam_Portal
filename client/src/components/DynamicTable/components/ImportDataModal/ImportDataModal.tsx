@@ -49,6 +49,7 @@ import {
   rowHasData,
   writeDraft,
   emptyRow,
+  writablePasteColumnsFrom,
 } from './importUtils';
 import { ImportDataUploadPanel } from './ImportDataUploadPanel';
 import { ImportDataPastePanel } from './ImportDataPastePanel';
@@ -76,6 +77,7 @@ export function ImportDataModal({
   matchKeyOptions,
   existingRows,
   defaultMatchKey,
+  matchCompositeKeys,
   allowReplaceAll = false,
   scopeLabel,
   scopeHint,
@@ -91,12 +93,11 @@ export function ImportDataModal({
       mountedRef.current = false;
     };
   }, []);
-  const gridCols = useMemo(() => getGridColumns(columns, visibleKeys), [columns, visibleKeys]);
+  /** Match options stay available even when the key column is shared/auto (Op/Guard Unique keys). */
   const matchKeys = useMemo(() => {
     if (!Array.isArray(matchKeyOptions) || !matchKeyOptions.length) return [];
-    const importable = new Set(importCols.map((c) => c.key));
-    return matchKeyOptions.filter((m) => importable.has(m.key));
-  }, [matchKeyOptions, importCols]);
+    return matchKeyOptions.filter((m) => m?.key);
+  }, [matchKeyOptions]);
   /** Mode bar when Update/Upsert (match keys) and/or Replace all is available. */
   const replaceEnabled = matchKeys.length > 0 || allowReplaceAll;
   const showImportHelp = Boolean(scopeLabel) || replaceEnabled || matchKeys.length > 0;
@@ -106,6 +107,23 @@ export function ImportDataModal({
     if (defaultMatchKey && matchKeys.some((m) => m.key === defaultMatchKey)) return defaultMatchKey;
     return matchKeys[0]?.key || '';
   });
+  /** Only Unique-import join columns (State · City · Vendor) — not every shared field. */
+  const matchCaptureKeyList = useMemo(() => {
+    const importable = new Set(importCols.map((c) => c.key));
+    const fromComposite = (Array.isArray(matchCompositeKeys) ? matchCompositeKeys : [])
+      .map(String)
+      .filter((k) => k && !importable.has(k));
+    if (fromComposite.length) return fromComposite;
+    // Single Match-on key that is shared/auto (rare).
+    if (matchKey && !String(matchKey).startsWith('__') && !importable.has(matchKey)) {
+      return [matchKey];
+    }
+    return [];
+  }, [importCols, matchCompositeKeys, matchKey]);
+  const gridCols = useMemo(
+    () => getGridColumns(columns, visibleKeys, matchCaptureKeyList),
+    [columns, visibleKeys, matchCaptureKeyList],
+  );
   const [draftRestored, setDraftRestored] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -226,8 +244,9 @@ export function ImportDataModal({
 
   /**
    * Paste Table Data (not Upload File):
-   * - Data-only: columns align left→right with the paste grid from the clicked cell.
-   *   Auto columns (Max All Day) still take a slot so TAB/FPS/shifts do not shift.
+   * - Data-only: map clipboard cells onto writable columns only (skip Max All Day /
+   *   formula placeholders) so TAB/FPS/shifts stay aligned with Excel sheets that
+   *   omit those calculated columns.
    * - If the first clipboard row is clearly headers, map by column name instead.
    */
   const handlePasteOnGrid = (
@@ -242,12 +261,9 @@ export function ImportDataModal({
     setError('');
     setPasting(true);
 
-    const startColIdx = Math.max(
-      0,
-      startColKey ? gridCols.findIndex((c) => c.key === startColKey) : 0,
-    );
     const startRowIdx = Math.max(0, startRow);
     const colsSnapshot = gridCols;
+    const writableFromStart = writablePasteColumnsFrom(colsSnapshot, startColKey);
 
     void (async () => {
       try {
@@ -275,14 +291,30 @@ export function ImportDataModal({
           return;
         }
 
+        const startColIdx = Math.max(
+          0,
+          startColKey ? colsSnapshot.findIndex((c) => c.key === startColKey) : 0,
+        );
+        const slotFromStart = colsSnapshot.slice(startColIdx);
+        const sampleWidth = dataLines.reduce(
+          (max, cells) => Math.max(max, (cells || []).length),
+          0,
+        );
+        // Full-table copies (including Max All Day) match grid width → keep slot alignment.
+        // Sheets that omit formula columns match writable width → skip those placeholders.
+        const slotDelta = Math.abs(sampleWidth - slotFromStart.length);
+        const writableDelta = Math.abs(sampleWidth - writableFromStart.length);
+        const alignWritableOnly =
+          !headerMap &&
+          writableFromStart.length > 0 &&
+          writableDelta <= slotDelta;
+
+        const pasteableFromStart = slotFromStart.filter((c) => c && (!c.skip || c.matchCapture));
         const canWrite = headerMap
           ? headerMap.some(Boolean)
-          : dataLines.some((cells) =>
-              cells.some((_, ci) => {
-                const col = colsSnapshot[startColIdx + ci];
-                return Boolean(col) && !col.skip;
-              }),
-            );
+          : alignWritableOnly
+            ? pasteableFromStart.length > 0
+            : pasteableFromStart.length > 0;
         if (!canWrite) {
           setError('Nothing to paste — click a writable starting cell (e.g. Center Code).');
           return;
@@ -301,11 +333,18 @@ export function ImportDataModal({
                 if (!key) return;
                 row[key] = cells[i] ?? '';
               });
+            } else if (alignWritableOnly) {
+              // Editable + match-capture (shared Unique keys) — skip pure formula placeholders.
+              pasteableFromStart.forEach((col, ci) => {
+                if (ci >= cells.length) return;
+                row[col.key] = cells[ci] ?? '';
+              });
             } else {
-              // Keep grid column positions — skip/auto cols consume a slot but are not written.
+              // Full grid slots: formula placeholders consume a column; match-capture still stores.
               cells.forEach((val, ci) => {
-                const col = colsSnapshot[startColIdx + ci];
-                if (!col || col.skip) return;
+                const col = slotFromStart[ci];
+                if (!col) return;
+                if (col.skip && !col.matchCapture) return;
                 row[col.key] = val ?? '';
               });
             }
@@ -361,16 +400,42 @@ export function ImportDataModal({
     ).length;
   }, [activeRows, importCols]);
 
+  const compositeKeys = useMemo(
+    () =>
+      (Array.isArray(matchCompositeKeys) ? matchCompositeKeys : []).map(String).filter(Boolean),
+    [matchCompositeKeys],
+  );
+  const isCompositeMatch = Boolean(matchKey) && String(matchKey).startsWith('__');
+
+  const rowMatchToken = (row: Record<string, unknown> | null | undefined) => {
+    if (!row) return '';
+    if (isCompositeMatch && compositeKeys.length) {
+      const parts = compositeKeys.map((k) => normalizeMatchValue(row[k]));
+      // Empty Vendor (etc.) is still a valid Unique part — only reject all-blank.
+      if (!parts.some(Boolean)) return '';
+      return parts.join('\0');
+    }
+    return normalizeMatchValue(row[matchKey]);
+  };
+
   const existingLookup = useMemo(() => {
     const map = new Map<string, string>();
     if (!matchKey || !Array.isArray(existingRows)) return map;
     existingRows.forEach((r) => {
-      const v = normalizeMatchValue(r?.values?.[matchKey]);
+      const bag = r?.values && typeof r.values === 'object' ? r.values : {};
+      let v = '';
+      if (isCompositeMatch && compositeKeys.length) {
+        const parts = compositeKeys.map((k) => normalizeMatchValue(bag[k]));
+        if (!parts.some(Boolean)) return;
+        v = parts.join('\0');
+      } else {
+        v = normalizeMatchValue(bag[matchKey]);
+      }
       if (!v || map.has(v)) return;
       map.set(v, String(r.id));
     });
     return map;
-  }, [existingRows, matchKey]);
+  }, [existingRows, matchKey, isCompositeMatch, compositeKeys]);
 
   const matchPreview = useMemo(() => {
     if (!replaceEnabled || importMode === 'add' || importMode === 'replace' || !matchKey) {
@@ -381,7 +446,8 @@ export function ImportDataModal({
     let unmatched = 0;
     let blankKey = 0;
     activeRows.forEach((row) => {
-      const v = normalizeMatchValue(row[matchKey]);
+      const v = rowMatchToken(row);
+      // Composite: blank Vendor is OK if State/City (or any Unique part) is filled.
       if (!v) {
         blankKey += 1;
         return;
@@ -391,7 +457,15 @@ export function ImportDataModal({
       else unmatched += 1;
     });
     return { update, create, unmatched, blankKey };
-  }, [replaceEnabled, importMode, matchKey, activeRows, existingLookup]);
+  }, [
+    replaceEnabled,
+    importMode,
+    matchKey,
+    activeRows,
+    existingLookup,
+    isCompositeMatch,
+    compositeKeys,
+  ]);
 
   const needsMatchKey = importMode === 'update' || importMode === 'upsert';
 
@@ -422,10 +496,13 @@ export function ImportDataModal({
         return;
       }
       if (importMode === 'update' && matchPreview.update === 0) {
+        const matchLabel = matchKeys.find((m) => m.key === matchKey)?.label || matchKey;
         setError(
           matchPreview.blankKey
-            ? `No matching rows. ${matchPreview.blankKey} pasted row${matchPreview.blankKey === 1 ? '' : 's'} missing “${matchKeys.find((m) => m.key === matchKey)?.label || matchKey}”.`
-            : 'No pasted rows match existing records for the selected key.',
+            ? `No matching rows. ${matchPreview.blankKey} pasted row${matchPreview.blankKey === 1 ? '' : 's'} have no “${matchLabel}” values to match on.`
+            : matchPreview.unmatched
+              ? `No pasted rows match existing records on “${matchLabel}”. Blank Vendor only matches groups that also have blank Vendor.`
+              : 'No pasted rows match existing records for the selected key.',
         );
         return;
       }
@@ -435,12 +512,19 @@ export function ImportDataModal({
       return;
     }
 
-    // Emit rows keyed by label so ExamsPage mapping (label/key) still works
+    // Emit rows keyed by label so ExamsPage mapping (label/key) still works.
+    // Include match-capture columns (shared Unique keys) so Upsert can join on them.
     const payload = activeRows.map((row) => {
       const out: Record<string, string> = {};
       importCols.forEach((c) => {
         out[c.label] = row[c.key] ?? '';
         out[c.key] = row[c.key] ?? '';
+      });
+      matchCaptureKeyList.forEach((key) => {
+        const col = gridCols.find((c) => c.key === key);
+        const label = col?.label || key;
+        out[label] = row[key] ?? '';
+        out[key] = row[key] ?? '';
       });
       return out;
     });

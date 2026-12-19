@@ -39,5 +39,22 @@ Thumbs.db
 # Test coverage
 coverage/
 
+# Local browser/session captures and scratch API scripts — never commit
+state.json
+gemini_logged_in.py
+gemini_test.py
+grok_test.py
+save_login.py
+screenshots/
+screenshots2/
+page.png
+report.txt
+report_full.txt
+test1.py
+test_all.py
+test_features.py
+test_full.py
+
+
 # TypeScript build info
 *.tsbuildinfo

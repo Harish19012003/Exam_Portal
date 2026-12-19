@@ -5,6 +5,7 @@ import {
   EXAM_DAY_META_KEY,
   EXAM_DAY_VIEW,
 } from '@exam-view/shared';
+import { ObjectId } from '@mikro-orm/mongodb';
 import { getDb, getEm } from '../../../database/connection.js';
 import { Exam, ExamTable, ExamRow, User } from '../../../database/entities/index.js';
 import { encodeCellValue, decodeCellValue } from '../exams/exam.repository.js';
@@ -20,6 +21,22 @@ const SAFE_VALUE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 /** Must match client FILTER_BLANK_VALUE / rowFilterMatch. */
 const FILTER_BLANK_VALUE = '__dt_blank__';
 const MAX_FACET_KEYS = 24;
+const OBJECT_ID_HEX = /^[a-f0-9]{24}$/i;
+
+/**
+ * Native Mongo filter for exam_rows / exam_calling_rows.
+ * Docs are stored with `_id` only (MikroORM serializedPrimaryKey); API ids are that hex string.
+ * Filtering `{ id: "…" }` alone matches nothing and Bulk Import looked like a silent success.
+ */
+export const nativeRowIdFilter = (examId, rowId) => {
+  const sid = String(rowId || '').trim();
+  if (!sid) return null;
+  const base = { exam_id: String(examId) };
+  if (OBJECT_ID_HEX.test(sid)) {
+    return { ...base, $or: [{ id: sid }, { _id: new ObjectId(sid) }] };
+  }
+  return { ...base, id: sid };
+};
 
 export const SYSTEM_COLUMNS = ['id', 'sys_created_by', 'sys_updated_by', 'sys_created_at', 'sys_updated_at'];
 
@@ -906,9 +923,11 @@ export const updateRowsIndividual = async (tableId, fields, patches, userId, { c
       .map((patch) => {
         const $set = valuesPatchToSet(fields, patch.values, userId, now);
         if (Object.keys($set).length <= 2) return null; // only audit fields
+        const filter = nativeRowIdFilter(examId, patch.id);
+        if (!filter) return null;
         return {
           updateOne: {
-            filter: { exam_id: examId, id: String(patch.id) },
+            filter,
             update: { $set },
           },
         };
@@ -916,7 +935,8 @@ export const updateRowsIndividual = async (tableId, fields, patches, userId, { c
       .filter(Boolean);
     if (!ops.length) continue;
     const res = await col.bulkWrite(ops, { ordered: false });
-    touched += Number(res?.matchedCount || res?.modifiedCount || ops.length) || ops.length;
+    // Do not fall back to ops.length — that hid 0-match no-ops as "updated N".
+    touched += Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
   return touched;
 };

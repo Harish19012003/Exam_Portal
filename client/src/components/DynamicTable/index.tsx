@@ -44,6 +44,7 @@ import { useTableFeatureConfig } from './hooks/useTableFeatureConfig';
 
 import type { RowActionsConfig, TableFeaturesConfig, DataRow, FilterValue } from './types';
 import { resolveTableColors, tableColorStyle } from './utils/tableColors';
+import { statusColorStyle } from './utils/statusColors';
 import { DEFAULT_FEATURES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_PX, ROW_HEIGHT_MIN_PX, resolveActionsColumnWidthPx, resolveGridLines } from './types';
 
 import type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
@@ -84,6 +85,7 @@ export function DynamicTable({
   onImportRows: onImportRowsProp,
   importMatchKeys,
   importDefaultMatchKey,
+  importMatchCompositeKeys,
   importExistingRows,
   importAllowReplaceAll = false,
   importModalColumns,
@@ -417,6 +419,7 @@ export function DynamicTable({
   const theme = getTableTheme(isDarkMode);
   const gridLines = resolveGridLines(activeFeatures.gridLines);
   const tableColors = resolveTableColors(activeFeatures.tableColors, isDarkMode);
+  const statusThemeStyle = statusColorStyle(activeFeatures.statusColors);
   const { showSuccess, showNotice } = useDynamicTableFeedback(state);
 
   // When a field joins/leaves the quick-filter bar, migrate its value so both UIs stay in sync.
@@ -848,7 +851,7 @@ export function DynamicTable({
         data-dt-head={tableColors.set.headerBg ? '' : undefined}
         data-dt-foot={tableColors.set.footerBg ? '' : undefined}
         data-dt-stripe={tableColors.stripe ? '' : undefined}
-        style={tableColorStyle(tableColors.set)}
+        style={{ ...tableColorStyle(tableColors.set), ...statusThemeStyle }}
       >
         {(rowsFetching || serverPagination?.isFetching) && (
           <div
@@ -1036,6 +1039,7 @@ export function DynamicTable({
         tableId={tableId}
         importMatchKeys={importMatchKeys}
         importDefaultMatchKey={importDefaultMatchKey}
+        importMatchCompositeKeys={importMatchCompositeKeys}
         importExistingRows={importExistingRows}
         importAllowReplaceAll={importAllowReplaceAll}
         importScopeLabel={importScopeLabel}

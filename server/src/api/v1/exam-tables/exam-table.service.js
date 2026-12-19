@@ -71,6 +71,11 @@ import {
   rollupRowsByUniqueKeys,
 } from './unique-row-rollup.js';
 import { cachedUniqueRollup } from './unique-rollup.cache.js';
+import {
+  assertCallingPhoneBatch,
+  assertCallingPhoneNotOnOtherCenter,
+  assertCallingPhonePatches,
+} from './exam-table.calling-phone-unique.js';
 import env from '../../../config/env.js';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
@@ -638,6 +643,7 @@ export const createRow = (examId, body, userId) =>
     if (!writable.length) throw validationError('Add at least one editable column before adding rows');
     const cleaned = cleanRowValues(writable, body?.values);
     if (isOperatorGuardCallingView(viewKey)) {
+      await assertCallingPhoneNotOnOtherCenter(examId, fields, cleaned);
       const naturalKey =
         callingNaturalKeyFromValues(cleaned, 'max_day_n') ||
         `manual::${Date.now()}::${Math.random().toString(36).slice(2, 8)}`;
@@ -737,6 +743,14 @@ export const createRows = (examId, body, userId) =>
     });
 
     if (callingRows) {
+      if (valid.length) {
+        try {
+          await assertCallingPhoneBatch(examId, fields, valid);
+        } catch (err) {
+          failures.push({ index: 0, message: err?.message || 'Phone conflict' });
+          return { created: 0, failures };
+        }
+      }
       const items = valid.map((cleaned, i) => ({
         values: cleaned,
         naturalKey:
@@ -805,6 +819,13 @@ export const updateRow = (examId, rowId, body, userId) =>
       const existing = await callingRepo.findRow(examId, allFields, rowId);
       if (!existing) throw notFound('Row not found');
       const nextValues = { ...(existing.values || {}), ...cleaned };
+      if (existing.dateId && !nextValues[CALLING_DATE_ID_KEY]) {
+        nextValues[CALLING_DATE_ID_KEY] = existing.dateId;
+      }
+      await assertCallingPhoneNotOnOtherCenter(examId, fields, nextValues, {
+        excludeIds: [String(rowId)],
+        changedKeys: Object.keys(cleaned),
+      });
       const naturalKey =
         existing.naturalKey ||
         callingNaturalKeyFromValues(nextValues, 'max_day_n') ||
@@ -895,6 +916,15 @@ export const bulkUpdateRows = (examId, body, userId) =>
         if (!targetIds.length) return { updated: 0, all: true, filtered: false, ids: [] };
       }
       const patches = (targetIds || []).map((id) => ({ id, values: cleaned }));
+      if (patches.length) {
+        const existing = await callingRepo.findRowsByIds(
+          examId,
+          fields,
+          patches.map((p) => p.id),
+        );
+        const byId = new Map(existing.map((r) => [String(r.id), r]));
+        await assertCallingPhonePatches(examId, fields, byId, patches);
+      }
       const updated = await callingRepo.updateRowsIndividual(
         examId,
         writableFields,
@@ -986,6 +1016,15 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
     }
 
     if (isOperatorGuardCallingView(viewKey)) {
+      if (cleanedPatches.length) {
+        const existing = await callingRepo.findRowsByIds(
+          examId,
+          fields,
+          cleanedPatches.map((p) => p.id),
+        );
+        const byId = new Map(existing.map((r) => [String(r.id), r]));
+        await assertCallingPhonePatches(examId, fields, byId, cleanedPatches);
+      }
       const updated = await callingRepo.updateRowsIndividual(
         examId,
         writableFields,

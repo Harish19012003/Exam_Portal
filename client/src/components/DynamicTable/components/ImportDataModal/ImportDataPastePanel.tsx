@@ -55,7 +55,7 @@ export function ImportDataPastePanel(props: ImportDataPastePanelProps) {
                   <p className={`flex items-center gap-1.5 text-[12.5px] ${muted}`}>
                     <ClipboardPaste className="h-4 w-4 flex-shrink-0 text-[#13C296]" />
                     <span>
-                      Paste Table Data: copy rows in the same column order as this grid (data only is fine). Click Center Code, then{' '}
+                      Paste Table Data: prefer a header row. Without headers, paste aligns to editable columns (Max All Day / formulas skipped unless your copy includes them). Click Center Code, then{' '}
                       <kbd className={`rounded border px-1 py-px font-sans text-[10.5px] font-semibold ${border}`}>⌘/Ctrl</kbd>
                       {' + '}
                       <kbd className={`rounded border px-1 py-px font-sans text-[10.5px] font-semibold ${border}`}>V</kbd>
@@ -128,14 +128,26 @@ export function ImportDataPastePanel(props: ImportDataPastePanelProps) {
                       {gridCols.map((c) => (
                         <th
                           key={c.key}
-                          title={c.skip ? 'Calculated / read-only in the table — not imported' : undefined}
+                          title={
+                            c.matchCapture
+                              ? 'Used only to find the existing group (State · City · Vendor) — not saved as Op/Guard data'
+                              : c.skip
+                                ? 'Calculated / read-only in the table — not imported'
+                                : undefined
+                          }
                           className={`sticky top-0 z-[1] px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide whitespace-nowrap border-b ${border}
-                            ${c.skip
+                            ${c.matchCapture
+                              ? (isDarkMode ? 'bg-[#1a2e28] text-sky-300' : 'bg-[#eefaf5] text-sky-700')
+                              : c.skip
                               ? (isDarkMode ? 'bg-[#1a2e28] text-gray-500' : 'bg-[#eefaf5] text-gray-400')
                               : (isDarkMode ? 'bg-[#1a2e28] text-[#13C296]' : 'bg-[#eefaf5] text-[#0f766e]')}`}
                         >
                           {c.label}
-                          {c.skip && <span className="ml-1 normal-case font-medium opacity-80">(auto)</span>}
+                          {c.matchCapture ? (
+                            <span className="ml-1 normal-case font-medium opacity-80">(match)</span>
+                          ) : c.skip ? (
+                            <span className="ml-1 normal-case font-medium opacity-80">(auto)</span>
+                          ) : null}
                           {c.required && <span className="text-rose-500 ml-0.5">*</span>}
                         </th>
                       ))}
@@ -155,7 +167,8 @@ export function ImportDataPastePanel(props: ImportDataPastePanelProps) {
                         <td className={`px-2 py-1 border-b text-[11px] tabular-nums ${border} ${muted}`}>
                           {ri + 1}
                         </td>
-                        {gridCols.map((c) => c.skip ? (
+                        {gridCols.map((c) =>
+                          c.skip && !c.matchCapture ? (
                           <td
                             key={c.key}
                             className={`px-3 py-1 border-b text-[13px] select-none ${border} ${muted}
@@ -165,15 +178,21 @@ export function ImportDataPastePanel(props: ImportDataPastePanelProps) {
                             <span className="inline-block min-w-[100px]">—</span>
                           </td>
                         ) : (
-                          <td key={c.key} className={`px-1.5 py-1 border-b ${border}`}>
+                          <td key={c.key} className={`px-1.5 py-1 border-b ${border}
+                            ${c.matchCapture ? (isDarkMode ? 'bg-sky-500/5' : 'bg-sky-50/80') : ''}`}>
                             <input
                               value={row[c.key] ?? ''}
                               onChange={(e) => updatePasteCell(ri, c.key, e.target.value)}
                               onPaste={(e) => handlePasteOnGrid(e, ri, c.key)}
                               className={`w-full min-w-[100px] px-2 py-2 text-[13px] rounded-lg border-0 outline-none bg-transparent
                                 focus:ring-2 focus:ring-[#13C296]/35 ${isDarkMode ? 'text-gray-100' : 'text-gray-800'}`}
-                              placeholder={c.label}
+                              placeholder={c.matchCapture ? `${c.label} (to match)` : c.label}
                               aria-label={`${c.label} row ${ri + 1}`}
+                              title={
+                                c.matchCapture
+                                  ? 'Paste State / City / Vendor here to match the group — values are not saved on Op/Guard'
+                                  : undefined
+                              }
                             />
                           </td>
                         ))}

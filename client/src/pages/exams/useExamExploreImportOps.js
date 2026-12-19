@@ -30,6 +30,7 @@ import {
   syncCallingRows,
   updateExamRow,
   updateExamRowsBulkIndividual,
+  bulkUpdateExamRows,
 } from './examTableApi';
 import { resolveAssigneeFieldsForImport } from './resolveAssigneeImport';
 import { isFromExamField, isLinkedField, isTableSourceField } from './tableLookupApi';
@@ -37,6 +38,11 @@ import { hasDateShiftTemplate } from './dateShiftsConfig';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import { tableFeaturesFor } from './examExploreFeatures';
+import {
+  UNIQUE_COMPOSITE_MATCH_KEY,
+  normalizeUniqueRowKeys,
+  uniqueRowComposite,
+} from './examUniqueRows';
 
 /**
  * @param {object} deps
@@ -44,6 +50,8 @@ import { tableFeaturesFor } from './examExploreFeatures';
  * @param {string}   deps.view
  * @param {object[]} deps.fields
  * @param {object[]} deps.createFields
+ * @param {boolean}  [deps.uniqueImportActive]
+ * @param {string[]} [deps.uniqueRowKeys]
  * @param {boolean}  deps.callingLive
  * @param {object}   deps.callingExpand
  * @param {object}   deps.callingLabel
@@ -65,6 +73,8 @@ export function useExamExploreImportOps({
   view,
   fields,
   createFields,
+  uniqueImportActive = false,
+  uniqueRowKeys = [],
   callingLive,
   callingExpand,
   callingLabel,
@@ -382,6 +392,16 @@ export function useExamExploreImportOps({
   const handleImportRows = async (csvRows, handlers) => {
     const mode = handlers?.mode || 'add';
     const matchKey = String(handlers?.matchKey || '').trim();
+    const uniqueKeys = normalizeUniqueRowKeys(uniqueRowKeys);
+    const useUniqueComposite =
+      Boolean(uniqueImportActive) &&
+      uniqueKeys.length > 0 &&
+      matchKey === UNIQUE_COMPOSITE_MATCH_KEY;
+    const matchKeyList = useUniqueComposite
+      ? uniqueKeys
+      : matchKey && matchKey !== UNIQUE_COMPOSITE_MATCH_KEY
+        ? [matchKey]
+        : [];
     // Full tab fields so Center Code, materials (TAB/FPS/…), shifts all save on Upsert.
     // createFields alone can omit columns that still appear in the paste grid.
     const ownRowSet = isOwnRowSetView(view);
@@ -396,10 +416,15 @@ export function useExamExploreImportOps({
       if (kind === 'summary' || kind === 'allDay') return false;
       return true;
     });
-    const byKey = new Map(importable.map((f) => [String(f.key).trim().toLowerCase(), f]));
-    const byLabel = new Map(importable.map((f) => [String(f.label || f.key).trim().toLowerCase(), f]));
+    // Shared Unique keys (State/City/Vendor) are match-only — capture for join, never write.
+    const matchCaptureFields = (fields || []).filter(
+      (f) => f?.key && matchKeyList.includes(f.key) && !importable.some((x) => x.key === f.key),
+    );
+    const parseFields = [...importable, ...matchCaptureFields];
+    const byKey = new Map(parseFields.map((f) => [String(f.key).trim().toLowerCase(), f]));
+    const byLabel = new Map(parseFields.map((f) => [String(f.label || f.key).trim().toLowerCase(), f]));
     const byToken = new Map();
-    importable.forEach((f) => {
+    parseFields.forEach((f) => {
       const token = String(f.label || f.key || '')
         .trim()
         .toLowerCase()
@@ -419,6 +444,7 @@ export function useExamExploreImportOps({
       return byKey.get(h) || byLabel.get(h) || (token ? byToken.get(token) : null) || null;
     };
 
+    const importableKeySet = new Set(importable.map((f) => f.key));
     const prepared = (Array.isArray(csvRows) ? csvRows : [])
       .map((row) => {
         const values = {};
@@ -439,7 +465,7 @@ export function useExamExploreImportOps({
       })
       .filter(Boolean);
 
-    if (!prepared.length) throw new Error('CSV columns did not match any field of this center list');
+    if (!prepared.length) throw new Error('CSV columns did not match any field of this list');
 
     // People columns (user tags): resolve pasted user codes / emails / names → user ids.
     // Codes alone are enough (e.g. AAD5005), including chip text like "Aadarsh · AAD5005".
@@ -519,78 +545,181 @@ export function useExamExploreImportOps({
       return;
     }
 
-    // Slim match index (id + one column) — not a full-table download.
-    const matchRes = await listExamRowMatchIndex(examId, matchKey, view);
-    const matchRows = Array.isArray(matchRes?.rows) ? matchRes.rows : [];
-
-    const lookup = new Map();
-    matchRows.forEach((r) => {
-      const v = norm(r?.value);
-      if (!v || lookup.has(v)) return;
-      lookup.set(v, String(r.id));
-    });
-
-    const toUpdate = [];
-    const toCreate = [];
-    workRows.forEach((values) => {
-      const v = norm(values[matchKey]);
-      // Skip rows with an empty match key — nothing reliable to join on.
-      if (!v) return;
-      const id = lookup.get(v);
-      if (id) toUpdate.push({ id, values });
-      else if (mode === 'upsert') toCreate.push(values);
-    });
-
-    if (mode === 'update' && !toUpdate.length) {
-      throw new Error(`No existing rows matched on "${matchKey}". Nothing was updated.`);
+    // Build id → match values. Unique-import (Op/Guard) joins on State·City·Vendor composite.
+    const byIdValues = new Map();
+    const keysForIndex = matchKeyList.length
+      ? matchKeyList
+      : matchKey && matchKey !== UNIQUE_COMPOSITE_MATCH_KEY
+        ? [matchKey]
+        : [];
+    for (const key of keysForIndex) {
+      const matchRes = await listExamRowMatchIndex(examId, key, view);
+      const matchRows = Array.isArray(matchRes?.rows) ? matchRes.rows : [];
+      matchRows.forEach((r) => {
+        const id = String(r?.id || '');
+        if (!id) return;
+        if (!byIdValues.has(id)) byIdValues.set(id, {});
+        byIdValues.get(id)[key] = r?.value;
+      });
     }
 
-    const totalWork = toUpdate.length + toCreate.length;
-    let finished = 0;
-    const bump = () => {
-      finished += 1;
-      handlers?.onProgress?.(finished, Math.max(totalWork, 1));
+    const lookup = new Map(); // match token → row id[] (all Unique siblings share one token)
+    byIdValues.forEach((vals, id) => {
+      const token = useUniqueComposite
+        ? uniqueRowComposite(vals, uniqueKeys)
+        : norm(vals[keysForIndex[0]]);
+      if (!token) return;
+      if (!lookup.has(token)) lookup.set(token, []);
+      lookup.get(token).push(id);
+    });
+
+    const stripMatchOnly = (values) => {
+      const out = {};
+      Object.entries(values || {}).forEach(([k, v]) => {
+        if (!importableKeySet.has(k)) return;
+        out[k] = v;
+      });
+      return out;
     };
 
-    // Batch updates in chunks of 200 for high speed and minimal backend load
+    /** One entry per pasted match — Unique groups may expand to many center ids. */
+    const updateGroups = [];
+    const toCreate = [];
+    let skippedNoMatch = 0;
+    workRows.forEach((values) => {
+      const token = useUniqueComposite
+        ? uniqueRowComposite(values, uniqueKeys)
+        : norm(values[keysForIndex[0] || matchKey]);
+      // Skip rows with an empty match key — nothing reliable to join on.
+      if (!token) return;
+      const ids = lookup.get(token);
+      const writeValues = stripMatchOnly(values);
+      if (ids?.length) {
+        updateGroups.push({ ids: ids.map(String), values: writeValues });
+      } else if (mode === 'upsert') {
+        // Unique-import keys (State·City·Vendor) are match-only / shared — creating
+        // without them piles orphan centers into a blank rollup row. Skip instead.
+        if (useUniqueComposite) {
+          skippedNoMatch += 1;
+          return;
+        }
+        toCreate.push(writeValues);
+      }
+    });
+
+    if (mode === 'update' && !updateGroups.length) {
+      const label = useUniqueComposite
+        ? uniqueKeys.join(' · ')
+        : matchKey;
+      throw new Error(`No existing rows matched on "${label}". Nothing was updated.`);
+    }
+
+    // Progress tracks pasted groups (143), not every sibling center (2,933).
+    const totalGroups = updateGroups.length + toCreate.length;
+    let groupsDone = 0;
+    const reportGroupProgress = () => {
+      handlers?.onProgress?.(
+        Math.min(groupsDone, Math.max(totalGroups, 1)),
+        Math.max(totalGroups, 1),
+      );
+    };
+
     const BATCH_SIZE = 200;
-    for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
-      const batch = toUpdate.slice(i, i + BATCH_SIZE);
-      try {
-        const res = await updateExamRowsBulkIndividual(examId, batch, view);
-        updated += res?.updated ?? batch.length;
-      } catch (err) {
-        // Fallback to per-row updates if batch endpoint encounters an error
-        for (const item of batch) {
-          try {
-            await updateExamRow(examId, item.id, item.values, view);
-            updated += 1;
-          } catch (subErr) {
-            failures.push(`${item.id}: ${apiErrorMessage(subErr, 'could not be updated')}`);
+
+    if (useUniqueComposite) {
+      // Same patch for every center in the State·City·Vendor group — one progress step per paste row.
+      for (const group of updateGroups) {
+        const ids = (group.ids || []).filter(Boolean);
+        const values = group.values || {};
+        if (!ids.length || !Object.keys(values).length) {
+          groupsDone += 1;
+          reportGroupProgress();
+          continue;
+        }
+        try {
+          for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+            const chunk = ids.slice(i, i + BATCH_SIZE);
+            const res = await bulkUpdateExamRows(examId, { ids: chunk, values, view });
+            updated += Number(res?.updated) || chunk.length;
+          }
+        } catch (err) {
+          for (const id of ids) {
+            try {
+              await updateExamRow(examId, id, values, view);
+              updated += 1;
+            } catch (subErr) {
+              failures.push(`${id}: ${apiErrorMessage(subErr, 'could not be updated')}`);
+            }
           }
         }
-      } finally {
-        finished += batch.length;
-        handlers?.onProgress?.(Math.min(finished, totalWork), Math.max(totalWork, 1));
+        groupsDone += 1;
+        reportGroupProgress();
       }
+    } else {
+      const toUpdate = updateGroups.flatMap((g) =>
+        (g.ids || []).map((id) => ({ id, values: g.values })),
+      );
+      const totalWork = toUpdate.length + toCreate.length;
+      let finished = 0;
+      for (let i = 0; i < toUpdate.length; i += BATCH_SIZE) {
+        const batch = toUpdate
+          .slice(i, i + BATCH_SIZE)
+          .filter((item) => Object.keys(item.values || {}).length);
+        if (!batch.length) {
+          finished += Math.min(BATCH_SIZE, toUpdate.length - i);
+          handlers?.onProgress?.(Math.min(finished, totalWork), Math.max(totalWork, 1));
+          continue;
+        }
+        try {
+          const res = await updateExamRowsBulkIndividual(examId, batch, view);
+          updated += res?.updated ?? batch.length;
+        } catch (err) {
+          for (const item of batch) {
+            try {
+              await updateExamRow(examId, item.id, item.values, view);
+              updated += 1;
+            } catch (subErr) {
+              failures.push(`${item.id}: ${apiErrorMessage(subErr, 'could not be updated')}`);
+            }
+          }
+        } finally {
+          finished += batch.length;
+          handlers?.onProgress?.(Math.min(finished, totalWork), Math.max(totalWork, 1));
+        }
+      }
+      groupsDone = updateGroups.length;
     }
 
     await createBatches(toCreate);
+    groupsDone = totalGroups;
+    reportGroupProgress();
     await loadRows();
 
     if (updated === 0 && created === 0) {
-      throw new Error(`Nothing was saved. ${failures[0] || ''}`.trim());
+      const skipHint = skippedNoMatch
+        ? `${skippedNoMatch} pasted row${skippedNoMatch === 1 ? '' : 's'} did not match any State · City · Vendor group.`
+        : '';
+      throw new Error(`Nothing was saved. ${skipHint || failures[0] || ''}`.trim());
     }
     const parts = [];
-    if (updated) parts.push(`updated ${updated}`);
+    if (updated) {
+      parts.push(
+        useUniqueComposite
+          ? `updated ${updateGroups.length} group${updateGroups.length === 1 ? '' : 's'} (${updated.toLocaleString()} centers)`
+          : `updated ${updated}`,
+      );
+    }
     if (created) parts.push(`added ${created}`);
+    if (skippedNoMatch) {
+      parts.push(
+        `skipped ${skippedNoMatch} unmatched (Unique import does not create blank groups)`,
+      );
+    }
     setMessage(
       failures.length
         ? `${parts.join(', ')} (${failures.length} failed — ${failures[0]})`
         : parts.join(', '),
     );
-
-    void bump; // bump is used inside BATCH_SIZE loop — silence unused-var lint
   };
 
   /* ══════════════════════════════════════════════════════════════════

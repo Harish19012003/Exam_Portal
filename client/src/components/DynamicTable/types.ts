@@ -551,9 +551,17 @@ export const resolveHeaderTextWrap = (value: unknown): HeaderTextWrap => {
   return DEFAULT_HEADER_TEXT_WRAP;
 };
 
+/** Exam Day / status chip palette (completed · partial · pending). */
+export interface StatusColorsConfig {
+  /** Preset id from STATUS_COLOR_PRESETS (`classic`, `ocean`, …). */
+  preset?: string;
+}
+
 export interface TableFeaturesConfig {
   gridLines?: GridLinesConfig;
   tableColors?: TableColorsConfig;
+  /** Colored status dots (Male/Female/Max Status, etc.). */
+  statusColors?: StatusColorsConfig;
   /** Fixed row height in px. 0 / unset = follow the Density setting. */
   rowHeight?: number;
   /** Rows shown per page when the table opens (users can still change it in the footer). */
@@ -607,9 +615,10 @@ export interface SubRowsConfig {
   getRenderSubRows?: (parentRow: DataRow) => ((props: SubRowRenderProps) => React.ReactNode) | undefined;
 }
 
-export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' | 'selectionColumn' | 'subRowsConfig' | 'summaryChips' | 'gridLines' | 'tableColors'>> & {
+export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' | 'selectionColumn' | 'subRowsConfig' | 'summaryChips' | 'gridLines' | 'tableColors' | 'statusColors'>> & {
   gridLines: GridLinesConfig;
   tableColors: TableColorsConfig;
+  statusColors: StatusColorsConfig;
   selectionColumn: SelectionColumnConfig;
   rowActions: RowActionsConfig;
   subRowsConfig?: SubRowsConfig;
@@ -623,6 +632,7 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   defaultPageSize: DEFAULT_PAGE_SIZE,
   headerTextWrap: DEFAULT_HEADER_TEXT_WRAP,
   tableColors: { preset: 'default', stripe: false, light: {}, dark: {} },
+  statusColors: { preset: 'classic' },
   enableRowSelection: true,
   enableActionsColumn: true,
   selectionColumn: {

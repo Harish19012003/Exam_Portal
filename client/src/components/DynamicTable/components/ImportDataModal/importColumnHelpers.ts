@@ -33,13 +33,27 @@ export function getImportableColumns(columns: ColumnConfig[]): ImportColumn[] {
  * Paste-grid columns: importable columns plus, in table order, the visible columns that can't be
  * imported (formula / read-only / system). Those stay as greyed placeholders so a block copied from
  * the table pastes column-for-column.
+ * `matchCaptureKeys`: shared/auto columns still accept paste for Update/Upsert matching.
  */
-export function getGridColumns(columns: ColumnConfig[], visibleKeys?: string[]): ImportColumn[] {
+export function getGridColumns(
+  columns: ColumnConfig[],
+  visibleKeys?: string[],
+  matchCaptureKeys?: string[],
+): ImportColumn[] {
   const visible = visibleKeys ? new Set(visibleKeys) : null;
+  const matchCapture = new Set((matchCaptureKeys || []).map(String).filter(Boolean));
   const out: ImportColumn[] = [];
   (columns || []).forEach((c) => {
     if (isImportableColumn(c)) {
       out.push({ key: c.key, label: c.label || c.key, required: Boolean(c.required), dataType: c.dataType });
+    } else if (matchCapture.has(c.key)) {
+      out.push({
+        key: c.key,
+        label: c.label || c.key,
+        dataType: c.dataType,
+        skip: true,
+        matchCapture: true,
+      });
     } else if (visible?.has(c.key)) {
       out.push({ key: c.key, label: c.label || c.key, skip: true });
     }

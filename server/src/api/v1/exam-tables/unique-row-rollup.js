@@ -66,7 +66,10 @@ export const uniqueRowComposite = (values, keys) => {
   const keyList = normalizeUniqueRowKeys(keys);
   if (!keyList.length) return '';
   const bag = values && typeof values === 'object' ? values : {};
-  return keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase()).join('\0');
+  const parts = keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase());
+  // Empty Vendor is still a valid part; only reject when every Unique key is blank.
+  if (!parts.some(Boolean)) return '';
+  return parts.join('\0');
 };
 
 const rowValues = (row) => (row?.values && typeof row.values === 'object' ? row.values : row) || {};
@@ -276,7 +279,10 @@ export const rollupRowsByUniqueKeys = (rows = [], keys = [], aggregates = [], ct
 
   const groups = new Map();
   for (const row of rows) {
-    const composite = uniqueRowComposite(rowValues(row), keyList);
+    // Incomplete Unique keys (no State/City/Vendor) must not pile into one blank mega-row.
+    const composite =
+      uniqueRowComposite(rowValues(row), keyList) ||
+      `__ungrouped__:${String(row.id || row.rowId || '')}`;
     let group = groups.get(composite);
     if (!group) {
       group = { members: [] };

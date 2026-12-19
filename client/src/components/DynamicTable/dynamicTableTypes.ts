@@ -89,6 +89,8 @@ export interface DynamicTableProps {
   importMatchKeys?: { key: string; label: string }[];
   /** Preferred match column for Update / Upsert. */
   importDefaultMatchKey?: string;
+  /** Unique-import composite match keys (Op/Guard List State · City · Vendor). */
+  importMatchCompositeKeys?: string[];
   /** Existing rows used for match preview (id + values). */
   importExistingRows?: { id: string; values?: Record<string, unknown> | null }[];
   /** Show “Replace all” (wipe existing, then import incoming). Off by default. */

@@ -204,6 +204,23 @@ export const syncCallingRows = async (
     }),
   );
 
-/** Server validation message if present, else a generic fallback. */
-export const apiErrorMessage = (error, fallback) =>
-  error?.response?.data?.message || error?.response?.data?.error?.message || fallback;
+/** Server / thrown validation message if present, else a generic fallback. */
+export const apiErrorMessage = (error, fallback) => {
+  const data = error?.response?.data;
+  const fromApi =
+    (typeof data?.message === 'string' && data.message.trim()) ||
+    (typeof data?.error?.message === 'string' && data.error.message.trim()) ||
+    (typeof data?.error === 'string' && data.error.trim()) ||
+    '';
+  if (fromApi) return fromApi;
+  const local = typeof error?.message === 'string' ? error.message.trim() : '';
+  // Axios default ("Request failed with status code 400") is not useful — keep fallback.
+  if (
+    local &&
+    local !== 'Network Error' &&
+    !/^Request failed with status code \d+$/i.test(local)
+  ) {
+    return local;
+  }
+  return fallback || 'Something went wrong';
+};

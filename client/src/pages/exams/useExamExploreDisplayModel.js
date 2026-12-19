@@ -238,16 +238,18 @@ export function useExamExploreDisplayModel({
   ]);
 
   // Exam Day: expand only the current Center list page (optional single date).
-  const examDayPageRows = useMemo(() => {
-    if (!examDayLive) return tableRows;
-    const { rows: expanded } = expandCenterRowsToExamDay({
+  const examDayExpandMeta = useMemo(() => {
+    if (!examDayLive) return { rows: tableRows, skipped: 0, datesUsed: 0 };
+    return expandCenterRowsToExamDay({
       centerRows: tableRows,
       dateShiftsConfig: centerListDateShifts,
       targetFields: fields,
       dateIds: examDayDateFilterId ? [examDayDateFilterId] : null,
     });
-    return expanded;
   }, [examDayLive, tableRows, centerListDateShifts, fields, examDayDateFilterId]);
+
+  const examDayPageRows = examDayLive ? examDayExpandMeta.rows : tableRows;
+  const examDayExpandSkipped = examDayLive ? Number(examDayExpandMeta.skipped) || 0 : 0;
 
   // Base rows before summary paint (Exam Day = this Center page × dates).
   const summaryBaseRows = examDayLive
@@ -349,6 +351,7 @@ export function useExamExploreDisplayModel({
     tableRows,
     uniqueAllRows,
     examDayPageRows,
+    examDayExpandSkipped,
     summaryLiveRows,
     rowsWithSummary,
     derivedFilteredRows,
