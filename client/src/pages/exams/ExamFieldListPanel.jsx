@@ -62,6 +62,7 @@ const TYPE_ICONS = {
   email: Mail,
   phone: Phone,
   number: Hash,
+  aadhaar: Hash,
   currency: Hash,
   date: Calendar,
   datetime: Calendar,

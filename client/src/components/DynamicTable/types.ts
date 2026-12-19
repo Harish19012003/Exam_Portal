@@ -106,6 +106,8 @@ export interface FieldColumn extends BaseColumn {
     pattern?: string;
     message?: string;
   };
+  /** Aadhaar number cell: digits only, max 12. */
+  aadhaarInput?: boolean;
   aggregation?: AggregationType;
   formula?: string;
   resultType?: DataType;

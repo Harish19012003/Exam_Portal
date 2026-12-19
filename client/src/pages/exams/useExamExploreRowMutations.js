@@ -16,7 +16,10 @@ import {
   DEFAULT_EXAM_VIEW,
   EXAM_DAY_META_KEY,
   EXAM_DAY_VIEW,
+  aadhaarEntriesError,
+  applyAadhaarStatusToPatch,
   callingPhoneFieldKeys,
+  sanitizeAadhaarEntries,
   findCallingPhoneCenterConflict,
   formatCallingPhoneConflictMessage,
   isExamDayView,
@@ -201,13 +204,20 @@ export function useExamExploreRowMutations({
       original?.values,
       fields,
     );
+    const aadhaarError = aadhaarEntriesError(fields, restored);
+    if (aadhaarError) throw new Error(aadhaarError);
+    const restoredWithAadhaar = applyAadhaarStatusToPatch(
+      fields,
+      original?.values,
+      sanitizeAadhaarEntries(fields, restored),
+    );
 
     const localPatch = {};
     const sharedByView = new Map();
     const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
     // Calling rows live in a separate collection — never PATCH exam_rows with a Calling id.
     const ownRowSet = isOwnRowSetView(view);
-    Object.entries(restored).forEach(([key, val]) => {
+    Object.entries(restoredWithAadhaar).forEach(([key, val]) => {
       const f = fieldByKey.get(key);
       if (!f || isCombinedField(f) || isSummaryField(f) || isFromExamField(f)) return;
       if (isSharedImportedField(f)) {
@@ -418,6 +428,21 @@ export function useExamExploreRowMutations({
               : pick.ids?.[0] || (Array.isArray(values[pick.columnKey]) ? [] : '');
         });
         values = restoreAssigneeIds(values, {}, fieldsRef.current);
+        const massAadhaarError = aadhaarEntriesError(fieldsRef.current, values);
+        if (massAadhaarError) {
+          setMassEditJob({
+            status: 'error',
+            label: 'Mass edit',
+            detail: massAadhaarError,
+            progress: 100,
+          });
+          return;
+        }
+        values = applyAadhaarStatusToPatch(
+          fieldsRef.current,
+          {},
+          sanitizeAadhaarEntries(fieldsRef.current, values),
+        );
 
         const fieldByKey = new Map((fieldsRef.current || []).map((f) => [f.key, f]));
         const localPatch = {};

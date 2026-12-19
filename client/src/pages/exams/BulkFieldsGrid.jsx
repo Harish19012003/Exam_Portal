@@ -464,6 +464,12 @@ export function BulkFieldsGrid({
                                   phoneMessage: '',
                                 }
                               : {}),
+                            ...(next === 'aadhaar'
+                              ? { aadhaarEnabled: true }
+                              : {
+                                  aadhaarEnabled: false,
+                                  aadhaarStatusFieldKey: '',
+                                }),
                             ...(next !== 'formula' ? { formula: '' } : {}),
                             ...(next !== 'lookup'
                               ? {
@@ -536,6 +542,24 @@ export function BulkFieldsGrid({
                           </>
                         )}
                       </div>
+                    ) : row.dataType === 'aadhaar' ? (
+                      <SearchableSelect
+                        className="exams-bulk-select"
+                        portal
+                        value={row.aadhaarStatusFieldKey || ''}
+                        options={(rows || [])
+                          .filter((other) => other.rid !== row.rid && String(other.key || '').trim())
+                          .map((other) => ({
+                            value: other.key,
+                            label: `${other.label || other.key} (${other.key})`,
+                          }))}
+                        placeholder="Valid / Not Valid column"
+                        searchThreshold={6}
+                        ariaLabel={`Row ${i + 1} Aadhaar status column`}
+                        onChange={(next) =>
+                          update(row.rid, { aadhaarEnabled: true, aadhaarStatusFieldKey: next })
+                        }
+                      />
                     ) : (
                       <input
                         type="text"

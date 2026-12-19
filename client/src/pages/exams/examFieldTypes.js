@@ -2,6 +2,9 @@ import {
   getConfigListOptions,
   loadConfigDropdownLists,
 } from '../settings/configStorage';
+import { emptyAadhaarValidation } from '@exam-view/shared';
+
+export { emptyAadhaarValidation };
 
 /** Mirrors DynamicTable DataType — all creatable exam field types */
 export const EXAM_FIELD_TYPES = [
@@ -12,6 +15,7 @@ export const EXAM_FIELD_TYPES = [
   { value: 'email', label: 'Email' },
   { value: 'phone', label: 'Phone' },
   { value: 'number', label: 'Number' },
+  { value: 'aadhaar', label: 'Aadhaar' },
   { value: 'currency', label: 'Currency' },
   { value: 'date', label: 'Date' },
   { value: 'datetime', label: 'Date & time' },
@@ -150,8 +154,10 @@ export const isSmartPickField = (field) =>
   (field?.dataType === 'dropdown' && field?.optionsSource === 'table' && Boolean(field?.tableSource?.table));
 
 /** Type shown in the field editor for this field (upgrades legacy table Dropdown → Smart pick). */
-export const editorDataTypeForField = (field) =>
-  (isSmartPickField(field) ? 'smartPick' : field?.dataType) || 'text';
+export const editorDataTypeForField = (field) => {
+  if (field?.dataType === 'aadhaar' || field?.aadhaarValidation?.enabled) return 'aadhaar';
+  return (isSmartPickField(field) ? 'smartPick' : field?.dataType) || 'text';
+};
 
 export const FIELDS_STORAGE_KEY = 'exam_form_fields_v2';
 
@@ -165,6 +171,7 @@ export const UNIQUE_FIELD_TYPES = new Set([
   'email',
   'phone',
   'number',
+  'aadhaar',
   'currency',
   'link',
   'sequence',
@@ -312,6 +319,7 @@ export const resolveAutoFillValue = (autoFill) => {
 export const getEffectiveDataType = (field) => {
   if (!field) return 'text';
   if (field.dataType === 'smartPick') return 'dropdown';
+  if (field.dataType === 'aadhaar') return 'text';
   if (
     (field.dataType === 'dropdown' || field.dataType === 'status') &&
     field.allowMultiple
@@ -426,6 +434,8 @@ export const emptyFieldForm = () => ({
   /** Prefill on create form (choice fields). Empty = no default. */
   defaultValue: '',
   phoneValidation: emptyPhoneValidation(),
+  /** Optional Aadhaar format check + Valid / Not Valid target column. */
+  aadhaarValidation: emptyAadhaarValidation(),
   /** Sequence field: prefix + padded counter (CC1001). */
   sequence: emptySequenceConfig(),
 });

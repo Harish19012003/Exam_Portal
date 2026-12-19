@@ -115,6 +115,7 @@ export const effectiveType = (def) => {
   }
   // Smart pick stores a source-row id like a single-select dropdown.
   if (def?.dataType === 'smartPick') return 'dropdown';
+  if (def?.dataType === 'aadhaar') return 'text';
   return (def?.dataType === 'dropdown' || def?.dataType === 'status') && def?.allowMultiple
     ? 'multiselect'
     : def?.dataType || 'text';
