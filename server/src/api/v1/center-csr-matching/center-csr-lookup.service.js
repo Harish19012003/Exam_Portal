@@ -1,6 +1,5 @@
 import {
   effectiveLookupMatch,
-  isDeviceMasterViewKey,
   isExamViewKey,
   isLookupField,
   isSharedImportedField,
@@ -9,9 +8,13 @@ import {
   normalizeLookupFrom,
   normalizeLookupMatch,
 } from '@exam-view/shared';
-import { listDeviceTabRows } from '../devices/device-tab-import.service.js';
-import { deviceRepository } from '../devices/device.repository.js';
-import * as examTableService from '../exam-tables/exam-table.service.js';
+import {
+  centerCodesFromRows,
+  loadSourceRows,
+  rawCenterCode,
+} from './center-csr-source.service.js';
+
+export { centerCodesFromRows, loadSourceRows };
 
 const CELL = (row, key) => {
   if (!row || typeof row !== 'object' || !key) return undefined;
@@ -54,45 +57,6 @@ const isCombinedField = (field) =>
   Array.isArray(field?.combine?.keys) &&
   field.combine.keys.length >= 2;
 
-const joinCombined = (row, keys, separator) => {
-  const sep =
-    separator == null || separator === undefined ? ' – ' : String(separator);
-  return (Array.isArray(keys) ? keys : [])
-    .map((k) => {
-      const v = CELL(row, k);
-      return v == null ? '' : String(v).trim();
-    })
-    .filter(Boolean)
-    .join(sep);
-};
-
-const loadSourceRows = async (view, examId) => {
-  const key = String(view || '').trim();
-  if (!key || key === 'center-csr-matching') return [];
-  if (isDeviceMasterViewKey(key)) {
-    if (key === 'devices') {
-      return deviceRepository.findByExamId(examId);
-    }
-    return listDeviceTabRows(key, examId);
-  }
-  // Bio exam tabs (Center list, Op List, Calling, …).
-  // Must use `all: true` — page limit is capped at 500 and misses most centers.
-  if (isExamViewKey(key) && examId) {
-    try {
-      const result = await examTableService.listRows(examId, {
-        view: key,
-        slimForView: key,
-        all: true,
-      });
-      if (Array.isArray(result?.rows)) return result.rows;
-      if (Array.isArray(result)) return result;
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
-
 /**
  * Index source rows by join key (first match wins).
  * Indexes both full (date+shift+center) and slim (center-only) variants.
@@ -118,9 +82,15 @@ const indexByJoinKey = (sourceRows, match) => {
  * @param {object[]} fields Center-CSR field defs (incl. hardcoded)
  * @param {string} examId
  */
-export const enrichRowsWithLookups = async (rows, fields, examId) => {
+export const enrichRowsWithLookups = async (rows, fields, examId, options = {}) => {
   const list = Array.isArray(rows) ? rows : [];
   const fieldList = Array.isArray(fields) ? fields : [];
+  const scopedCodes = options.scoped ? centerCodesFromRows(list) : [];
+  // Scope only when every row has a center code; otherwise a join key could be missed.
+  const centerCodes =
+    options.scoped && list.length && scopedCodes.length && list.every((row) => rawCenterCode(row))
+      ? scopedCodes
+      : null;
 
   const lookupFields = fieldList
     .map((f) => ({ field: f, cfg: normalizeLookupFrom(f?.lookupFrom) }))
@@ -155,7 +125,9 @@ export const enrichRowsWithLookups = async (rows, fields, examId) => {
   const ensureSource = (view) => {
     const key = String(view || '').trim();
     if (!key) return Promise.resolve([]);
-    if (!loaders.has(key)) loaders.set(key, loadSourceRows(key, scopedExamId));
+    if (!loaders.has(key)) {
+      loaders.set(key, loadSourceRows(key, scopedExamId, centerCodes ? { centerCodes } : {}));
+    }
     return loaders.get(key);
   };
 
@@ -226,14 +198,25 @@ export const enrichRowsWithLookups = async (rows, fields, examId) => {
     }
 
     // Combined columns from parts now present on the row (and/or BCL).
+    // Read parts directly — do not spread the source row (exam rows carry hundreds of keys).
     for (const field of combinedFields) {
       const keys = field.combine?.keys || [];
       const view = String(field.sharedFromView || '').trim();
       const hit = view && code ? sharedIndexes.get(view)?.get(code) : null;
-      const hitVals =
-        hit && hit.values && typeof hit.values === 'object' ? hit.values : {};
-      const bag = hit ? { ...hit, ...hitVals, ...out } : out;
-      out[field.key] = joinCombined(bag, keys, field.combine?.separator);
+      const sep =
+        field.combine?.separator == null || field.combine?.separator === undefined
+          ? ' – '
+          : String(field.combine.separator);
+      out[field.key] = keys
+        .map((key) => {
+          const local = CELL(out, key);
+          if (local != null && String(local).trim() !== '') return String(local).trim();
+          if (Object.prototype.hasOwnProperty.call(out, key)) return '';
+          const part = hit ? CELL(hit, key) : '';
+          return part == null ? '' : String(part).trim();
+        })
+        .filter(Boolean)
+        .join(sep);
     }
 
     return out;

@@ -10,10 +10,16 @@ import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
+  fetchDevicePage,
+  useDevicesFacets,
+  useDevicesImportIndex,
   useInvalidateDevices,
   useDevicesConfig,
   useDevicesList,
 } from '../hooks/useDevicesQuery';
+import { deviceFacetKeysFromColumns, deviceListFiltersSig } from '../hooks/deviceListQueryHelpers';
+import { useDeviceMasterListPage } from '../hooks/useDeviceMasterListPage';
+import { queryKeys } from '../api/queryKeys';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
 import { TABLE_IDS } from '../constants/tableIds';
 import { BulkFieldsModal } from './exams/BulkFieldsModal';
@@ -54,10 +60,36 @@ export const DeviceMasterPage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(TABLE_IDS.DEVICES);
 
-  const listQuery = useDevicesList(bioExamId);
+  const {
+    rowsPage,
+    setRowsPage,
+    rowsPageSize,
+    rowsSearch,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsFilters,
+    onPageSizeChange,
+    onFiltersChange,
+  } = useDeviceMasterListPage(bioExamId, layoutPrefs);
+  const listQuery = useDevicesList(bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
+  const listKey = queryKeys.devices.list(
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    deviceListFiltersSig(rowsFilters),
+  );
   const configQuery = useDevicesConfig();
-  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateDevices(bioExamId);
-  const rows = listQuery.data || [];
+  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateDevices(bioExamId, listKey);
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
+  const importIndexQuery = useDevicesImportIndex(bioExamId, Boolean(listQuery.data));
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
   const showSkeleton =
     !layoutReady ||
@@ -118,7 +150,7 @@ export const DeviceMasterPage = () => {
       setErrorMsg('Select a bio exam before loading shifts from the token.');
       return;
     }
-    if (rows.length) {
+    if (rowsTotal) {
       const ok = await confirm({
         title: 'Replace Param shifts?',
         message:
@@ -147,7 +179,7 @@ export const DeviceMasterPage = () => {
     } finally {
       setLoadingShifts(false);
     }
-  }, [bioExamId, rows.length, refetchList, setErrorMsg, setSuccessMsg, confirm]);
+  }, [bioExamId, rowsTotal, refetchList, setErrorMsg, setSuccessMsg, confirm]);
 
   const openAddField = () => {
     setManageStartNew(true);
@@ -167,6 +199,22 @@ export const DeviceMasterPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customFields, access, configVersion],
   );
+  const facetKeys = useMemo(() => deviceFacetKeysFromColumns(columns), [columns]);
+  const facetsQuery = useDevicesFacets(bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchDevicePage({
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [bioExamId, rowsSearch, rowsFilters]);
 
   /**
    * Fields drawer. Every change is saved immediately to the API.
@@ -343,11 +391,11 @@ export const DeviceMasterPage = () => {
   );
   const importExistingRows = useMemo(
     () =>
-      (rows || []).map((r) => ({
+      (importIndexQuery.data?.rows || []).map((r) => ({
         id: String(r.rowId || r.id),
         values: r.values && typeof r.values === 'object' ? r.values : {},
       })),
-    [rows],
+    [importIndexQuery.data],
   );
 
   // ── CSV / paste import: Add / Update / Upsert / Replace all ──
@@ -491,6 +539,21 @@ export const DeviceMasterPage = () => {
             shareState={false}
             initialColumns={columns}
             initialRows={rows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange,
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange,
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}

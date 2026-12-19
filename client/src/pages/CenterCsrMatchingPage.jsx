@@ -12,6 +12,10 @@ import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
+  centerCsrFiltersSig,
+  fetchCenterCsrPage,
+  useCenterCsrFacets,
+  useCenterCsrImportIndex,
   useInvalidateCenterCsrMatching,
   useCenterCsrMatchingConfig,
   useCenterCsrMatchingList,
@@ -54,6 +58,8 @@ const SYSTEM_VALUE_KEYS = new Set(['id', 'version', 'created_at', 'updated_at', 
 const FIXED_KEY_SET = new Set(CENTER_CSR_FIXED_KEYS);
 const VIEW = deviceMasterViewMeta('center-csr-matching');
 const PRESET_VIEW = 'center-csr-matching';
+const PAGE_SIZES = [10, 15, 20, 25, 50, 100, 200, 500];
+const FACET_FIELD_TYPES = new Set(['status', 'dropdown', 'select', 'multiselect', 'tags', 'smartPick']);
 
 export const CenterCsrMatchingPage = () => {
   const configVersion = useConfigLists();
@@ -74,12 +80,69 @@ export const CenterCsrMatchingPage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(TABLE_IDS.CENTER_CSR_MATCHING);
 
-  const listQuery = useCenterCsrMatchingList(bioExamId);
+  const [rowsPage, setRowsPage] = useState(1);
+  const [userPageSize, setUserPageSize] = useState(null);
+  const [rowsSearchInput, setRowsSearchInput] = useState('');
+  const [rowsSearch, setRowsSearch] = useState('');
+  const [rowsFilters, setRowsFilters] = useState({});
+  const layoutPageSize = Number(layoutPrefs?.pageSize);
+  const rowsPageSize = userPageSize || (PAGE_SIZES.includes(layoutPageSize) ? layoutPageSize : 50);
+
+  useEffect(() => {
+    setRowsPage(1);
+    setRowsSearchInput('');
+    setRowsSearch('');
+    setRowsFilters({});
+  }, [bioExamId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = String(rowsSearchInput || '').trim();
+      setRowsSearch((prev) => {
+        if (prev !== next) setRowsPage(1);
+        return next;
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [rowsSearchInput]);
+
+  const listQuery = useCenterCsrMatchingList(bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
   const configQuery = useCenterCsrMatchingConfig();
-  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateCenterCsrMatching(bioExamId);
-  const rows = listQuery.data || [];
+  const listKey = queryKeys.centerCsrMatching.list(
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    centerCsrFiltersSig(rowsFilters),
+  );
+  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateCenterCsrMatching(
+    bioExamId,
+    listKey,
+  );
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
-  const displayRows = useCenterCsrDisplayRows(rows, customFields, { examId: bioExamId });
+  const displayRows = useCenterCsrDisplayRows(rows, customFields);
+  const importIndexQuery = useCenterCsrImportIndex(bioExamId, Boolean(listQuery.data));
+  const facetKeys = useMemo(
+    () =>
+      customFields
+        .filter((f) => f?.key && (f.filterAsList || FACET_FIELD_TYPES.has(String(f.dataType || ''))))
+        .map((f) => String(f.key)),
+    [customFields],
+  );
+  const facetsQuery = useCenterCsrFacets(bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
   const showSkeleton =
     !layoutReady ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
@@ -472,7 +535,7 @@ export const CenterCsrMatchingPage = () => {
 
     try {
       // Full-table wipe: one exam-scoped delete (avoids posting 3k+ ids).
-      if (bioExamId && ids.length > 500 && ids.length >= (rows?.length || 0) * 0.9) {
+      if (bioExamId && ids.length > 500 && ids.length >= rowsTotal * 0.9) {
         await apiClient.post('/center-csr-matching/delete', { all: true, examId: bioExamId });
         setList(() => []);
       } else {
@@ -517,10 +580,31 @@ export const CenterCsrMatchingPage = () => {
           return;
         }
 
-        const ids =
+        let ids =
           scope === 'selected'
             ? (selectedRowIds || []).map(String).filter(Boolean)
             : (targetRowIds || []).map(String).filter(Boolean);
+        // Server pages only hold the current slice — collect every filtered id.
+        if (scope === 'filtered') {
+          const collected = [];
+          let page = 1;
+          const limit = 500;
+          for (;;) {
+            const payload = await fetchCenterCsrPage({
+              examId: bioExamId,
+              page,
+              limit,
+              search,
+              filters,
+            });
+            (payload.rows || []).forEach((row) => {
+              if (row?.rowId) collected.push(String(row.rowId));
+            });
+            if (!payload.rows?.length || collected.length >= (Number(payload.total) || 0)) break;
+            page += 1;
+          }
+          ids = collected;
+        }
         if (!ids.length) {
           setErrorMsg('No rows to delete.');
           return;
@@ -548,12 +632,22 @@ export const CenterCsrMatchingPage = () => {
   );
   const importExistingRows = useMemo(
     () =>
-      (rows || []).map((r) => ({
+      (importIndexQuery.data?.rows || []).map((r) => ({
         id: String(r.rowId || r.id),
         values: r.values && typeof r.values === 'object' ? r.values : {},
       })),
-    [rows],
+    [importIndexQuery.data],
   );
+
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchCenterCsrPage({
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [bioExamId, rowsSearch, rowsFilters]);
 
   const handleImportRows = async (csvRows, handlers) => {
     if (!bioExamId) {
@@ -757,6 +851,29 @@ export const CenterCsrMatchingPage = () => {
             shareState={false}
             initialColumns={columns}
             initialRows={displayRows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange: (size) => {
+                const n = Number(size);
+                if (!PAGE_SIZES.includes(n) || n === rowsPageSize) return;
+                setUserPageSize(n);
+                setRowsPage(1);
+              },
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange: (next) => {
+                setRowsFilters(next && typeof next === 'object' ? next : {});
+                setRowsPage(1);
+              },
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}

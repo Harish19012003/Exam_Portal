@@ -1,6 +1,7 @@
 import { successResponse } from '../../../core/response.js';
 import * as rowService from './center-csr-matching.service.js';
 import * as fieldsService from './center-csr-matching-fields.service.js';
+import { listCenterCsrFacets, listCenterCsrRows, invalidateCenterCsrListCache } from './center-csr-list.service.js';
 import {
   assertTable,
   assertRowVisible,
@@ -42,6 +43,26 @@ const forClient = (req, row) => {
 const examIdFromReq = (req) =>
   String(req.query?.examId || req.body?.examId || req.body?.exam_id || '').trim();
 
+const truthy = (value) => value === true || value === 1 || value === '1' || value === 'true';
+
+const parseFilters = (raw) => {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
+const parseKeys = (raw) => {
+  if (Array.isArray(raw)) return raw.map(String).map((s) => s.trim()).filter(Boolean);
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+};
+
 const autoKeys = async () => {
   try {
     return autoFillKeys((await fieldsService.getConfig())?.fields);
@@ -60,8 +81,42 @@ const loadVisible = async (req, id) => {
 export const listRows = handle(async (req) => {
   assertTable(req, TABLE, 'view');
   const examId = examIdFromReq(req);
-  const rows = await rowService.getAllRows(examId);
-  return rows.filter((row) => rowVisible(req, TABLE, ruleValues(row))).map((row) => forClient(req, row));
+  const tableAccess = req.access?.tables?.[TABLE];
+  const seesAllRows =
+    !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&
+    !(tableAccess?.denyRowScopes && tableAccess.denyRowScopes.length);
+  const result = await listCenterCsrRows(
+    examId,
+    {
+      page: req.query?.page,
+      limit: req.query?.limit,
+      search: typeof req.query?.search === 'string' ? req.query.search : '',
+      filters: parseFilters(req.query?.filters),
+      all: truthy(req.query?.all),
+      stored: truthy(req.query?.stored),
+    },
+    {
+      visible: (row) => rowVisible(req, TABLE, ruleValues(row)),
+      seesAllRows,
+    },
+  );
+  return {
+    ...result,
+    rows: (result.rows || []).map((row) => forClient(req, row)),
+  };
+});
+
+export const listFacets = handle(async (req) => {
+  assertTable(req, TABLE, 'view');
+  return listCenterCsrFacets(
+    examIdFromReq(req),
+    {
+      keys: parseKeys(req.query?.keys),
+      search: typeof req.query?.search === 'string' ? req.query.search : '',
+      filters: parseFilters(req.query?.filters),
+    },
+    { visible: (row) => rowVisible(req, TABLE, ruleValues(row)) },
+  );
 });
 
 export const getRow = handle(async (req) => {
@@ -126,5 +181,7 @@ export const getConfig = handle(async (req) => {
 
 export const saveConfig = handle(async (req) => {
   assertTable(req, TABLE, 'configure');
-  return fieldsService.saveConfig(req.body, req.user?.id);
+  const saved = await fieldsService.saveConfig(req.body, req.user?.id);
+  invalidateCenterCsrListCache();
+  return saved;
 });

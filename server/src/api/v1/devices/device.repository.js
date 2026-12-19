@@ -3,6 +3,7 @@ import { getEm } from '../../../database/connection.js';
 import { Device } from '../../../database/entities/index.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
+import { invalidateDeviceListCache } from './device-list-cache.js';
 
 /**
  * Param rows in `device_param`: system fields plus one top-level key per custom field.
@@ -50,6 +51,33 @@ export class DeviceRepository {
     const docs = await em.aggregate(Device, [
       { $match: { exam_id: id } },
       { $sort: { created_at: -1 } },
+    ]);
+    return docs.map(toApi);
+  }
+
+  async countByExamId(examId) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return 0;
+    const [row] = await em.aggregate(Device, [
+      { $match: { exam_id: id } },
+      { $count: 'total' },
+    ]);
+    return Number(row?.total) || 0;
+  }
+
+  /** One page, same newest-first order as findByExamId. */
+  async findPageByExamId(examId, page, limit) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return [];
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.max(1, Number(limit) || 50);
+    const docs = await em.aggregate(Device, [
+      { $match: { exam_id: id } },
+      { $sort: { created_at: -1 } },
+      { $skip: (safePage - 1) * safeLimit },
+      { $limit: safeLimit },
     ]);
     return docs.map(toApi);
   }
@@ -123,6 +151,7 @@ export class DeviceRepository {
     const em = getEm();
     const now = new Date();
     const insertedId = await em.insert(Device, { ...(data || {}), version: 1, created_at: now, updated_at: now });
+    await invalidateDeviceListCache(data?.exam_id);
     return String(insertedId);
   }
 
@@ -140,6 +169,7 @@ export class DeviceRepository {
         slice.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
       );
     }
+    await invalidateDeviceListCache(rows[0]?.exam_id);
     return rows.length;
   }
 
@@ -173,7 +203,9 @@ export class DeviceRepository {
     const em = getEm();
     const id = String(examId || '').trim();
     if (!id) return 0;
-    return em.nativeDelete(Device, { exam_id: id });
+    const removed = await em.nativeDelete(Device, { exam_id: id });
+    await invalidateDeviceListCache(id);
+    return removed;
   }
 
   /** Projected field keys for sync signature / dedupe (lighter than full findByExamId). */
@@ -205,13 +237,16 @@ export class DeviceRepository {
     const where = { _id: doc._id, ...(doc.version !== undefined ? { version: doc.version } : {}) };
     const n = affected(await em.nativeUpdate(Device, where, update));
     if (n === 0) throw conflict();
+    await invalidateDeviceListCache(doc.exam_id);
     return true;
   }
 
   async deleteMany(ids) {
     const em = getEm();
     const list = (ids || []).map((v) => new ObjectId(String(v)));
-    return em.nativeDelete(Device, { _id: { $in: list } });
+    const removed = await em.nativeDelete(Device, { _id: { $in: list } });
+    await invalidateDeviceListCache();
+    return removed;
   }
 }
 
