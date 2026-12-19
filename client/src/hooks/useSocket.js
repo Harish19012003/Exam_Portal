@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { initializeSocket } from '../api/socket';
+import { queryKeys } from '../api/queryKeys';
 import { useToast } from '../components/ui/Toast';
 
 /**
@@ -21,6 +22,7 @@ export const useSocketManager = () => {
 
     socket.on('notification', (payload) => {
       addToast(payload.message, payload.type || 'info');
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
     });
 
     socket.on('invalidate_query', (payload) => {

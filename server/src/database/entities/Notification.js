@@ -16,5 +16,8 @@ export const NotificationSchema = new EntitySchema({
     is_read: { type: 'boolean', default: false },
     created_at: { type: 'Date', onCreate: () => new Date() },
   },
-  indexes: [{ properties: ['user_id', 'created_at'] }],
+  indexes: [
+    { properties: ['user_id', 'created_at'] },
+    { properties: ['user_id', 'is_read', 'created_at'] },
+  ],
 });

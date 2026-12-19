@@ -1,6 +1,7 @@
 import React, { useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { UserGroupTabs, UserGroupModal } from './users/UserGroupTabs';
+import { UserGroupTabs } from './users/UserGroupTabs';
+import { UserGroupPanel } from './users/UserGroupPanel';
 import { UserAccessModal } from './users/UserAccessModal';
 import { AssignTagsDialog, ManageTagsDialog } from './users/UserTagDialogs';
 import { PageHeading, PageShell } from '../components/PageHeading';
@@ -161,9 +162,12 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
         groups={groups}
         tags={tags}
         value={activeTab}
-        onChange={setActiveTab}
-        onCreate={isSuperAdmin ? () => setGroupModal({ group: null }) : undefined}
-        onEdit={isSuperAdmin ? (group) => setGroupModal({ group }) : undefined}
+        onChange={(tab) => {
+          if (groupModal) closeGroupModal();
+          setActiveTab(tab);
+        }}
+        onCreate={isSuperAdmin && !groupModal ? () => setGroupModal({ group: null }) : undefined}
+        onEdit={isSuperAdmin && !groupModal ? (group) => setGroupModal({ group }) : undefined}
       />
       {isSuperAdmin && (
         <>
@@ -212,17 +216,6 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
       )}
 
       {/* Modals triggered from outside the table */}
-      {groupModal && (
-        <UserGroupModal
-          group={groupModal.group}
-          users={users}
-          saving={groupSaving}
-          error={groupError}
-          onSave={handleSaveGroup}
-          onDelete={handleDeleteGroup}
-          onClose={closeGroupModal}
-        />
-      )}
       {tagsDialogOpen && (
         <ManageTagsDialog
           tags={tags}
@@ -252,15 +245,15 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
 
       {/* Action bar: in Settings embed it goes into the section-dropdown portal; otherwise inline */}
       {embedded && actionsSlot ? (
-        createPortal(userActions, actionsSlot)
-      ) : (
+        groupModal ? null : createPortal(userActions, actionsSlot)
+      ) : groupModal ? null : (
         <div className="users-controls" style={{ justifyContent: 'flex-end' }}>
           {userActions}
         </div>
       )}
 
       {/* Stats summary cards (togglable) */}
-      {showStats && (
+      {showStats && !groupModal && (
         <UserStatsGrid
           totalUsers={totalUsers}
           superAdminCount={superAdminCount}
@@ -269,7 +262,7 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
         />
       )}
 
-      {/* Users table */}
+      {/* Users table, or the in-page group editor */}
       <div
         style={
           embedded
@@ -277,6 +270,17 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
             : { height: 'min(760px, calc(100vh - 340px))', minHeight: 420, display: 'flex', flexDirection: 'column', minWidth: 0 }
         }
       >
+        <div
+          className="users-table-shell"
+          hidden={Boolean(groupModal)}
+          style={{
+            display: groupModal ? 'none' : 'flex',
+            flex: '1 1 0',
+            minHeight: 0,
+            minWidth: 0,
+            flexDirection: 'column',
+          }}
+        >
         {loading || !layoutReady || !portalFeatures.ready ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={6} />
         ) : (
@@ -336,6 +340,21 @@ export const UsersPage = ({ embedded = false, actionsSlot = null }) => {
             isSavingFeatures={portalFeatures.saving}
             featuresDirty={portalFeatures.dirty}
             features={tableFeatures}
+          />
+        )}
+        </div>
+        {groupModal && (
+          <UserGroupPanel
+            key={groupModal.group?.id || 'new'}
+            group={groupModal.group}
+            users={users}
+            tags={tags}
+            saving={groupSaving}
+            error={groupError}
+            onSave={handleSaveGroup}
+            onDelete={handleDeleteGroup}
+            onClose={closeGroupModal}
+            tabsSlot={embedded ? actionsSlot : null}
           />
         )}
       </div>

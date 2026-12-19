@@ -12,6 +12,7 @@ import env from './config/env.js';
 import { logger } from './core/logger.js';
 import { errorResponse } from './core/response.js';
 import { AppError } from './core/errors.js';
+import { compressResponses } from './core/compress.js';
 import { ERROR_CODES } from '@exam-view/shared';
 
 const app = express();
@@ -25,6 +26,7 @@ app.use(
   })
 );
 app.use(cookieParser());
+app.use(compressResponses);
 
 
 // Global rate limiter — temporarily disabled

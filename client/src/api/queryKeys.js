@@ -151,6 +151,23 @@ export const queryKeys = {
     mine: () => [...queryKeys.feedback.all, 'mine'],
     list: () => [...queryKeys.feedback.all, 'list'],
   },
+  notifications: {
+    all: ['notifications'],
+    summary: () => [...queryKeys.notifications.all, 'summary'],
+    list: (filter = 'all', type = '', limit = 20) => [
+      ...queryKeys.notifications.all,
+      'list',
+      String(filter || 'all'),
+      String(type || ''),
+      Number(limit) || 20,
+    ],
+    inbox: (filter = 'all', limit = 20) => [
+      ...queryKeys.notifications.all,
+      'inbox',
+      String(filter || 'all'),
+      Number(limit) || 20,
+    ],
+  },
   /** Public portal name / logo / favicon (works on login). */
   platformBranding: ['platform-branding'],
   messageTemplates: ['message-templates'],
@@ -170,6 +187,7 @@ export const queryKeys = {
     list: () => [...queryKeys.users.all, 'list'],
     tags: () => [...queryKeys.users.all, 'tags'],
     groups: () => [...queryKeys.users.all, 'groups'],
+    tableConfig: () => [...queryKeys.users.all, 'table-config'],
   },
   /** Assignee picker people for a set of user-tag ids (sig = sorted join). */
   assignableUsers: (tagSig = '') => ['assignable-users', String(tagSig || '')],

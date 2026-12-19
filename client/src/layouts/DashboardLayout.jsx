@@ -70,6 +70,14 @@ import { useReleaseInfoPrompt } from '../components/PlatformRelease/useReleaseIn
 import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
 import { useLocalBranding } from '../hooks/useLocalBranding';
 import { isBioMetricService } from '../utils/bioService';
+import { deviceMasterTableId, examViewTableId } from '@exam-view/shared';
+
+const deviceTabTableId = (tab) => {
+  if (tab === 'devices') return 'devices';
+  if (tab === 'center-csr-matching') return 'center_csr_matching';
+  return deviceMasterTableId(tab);
+};
+const canSeeDeviceTab = (can, tab) => can(deviceTabTableId(tab), 'view') || can('devices', 'configure');
 import { pick } from '../pages/exams/examLabel';
 import {
   DEFAULT_DEVICE_MASTER_VIEW,
@@ -192,7 +200,7 @@ const DashboardLayoutInner = () => {
       return !prev;
     });
   };
-  const { ready: accessReady, canPage } = useAccess();
+  const { ready: accessReady, canPage, can } = useAccess();
   // Until permissions load, show the full menu; the server still blocks anything not allowed.
   const navItems = accessReady ? NAV_ITEMS.filter((item) => canPage(item.page)) : NAV_ITEMS;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -540,7 +548,7 @@ const DashboardLayoutInner = () => {
                 </NavLink>
                 {item.page === 'exams' && (
                   <div className="xs-subnav" role="group" aria-label="Exam sections">
-                    {EXAM_SUB_ITEMS.filter((sub) => !sub.bioOnly || targetExamIsBio).map((sub) => {
+                    {EXAM_SUB_ITEMS.filter((sub) => (!sub.bioOnly || targetExamIsBio) && (!accessReady || can(examViewTableId(sub.tab), 'view'))).map((sub) => {
                       const SubIcon = sub.icon;
                       // Without an open exam, use the last one opened; with none, send to the exam list.
                       const targetExam = targetExamIdForSubnav;
@@ -564,7 +572,7 @@ const DashboardLayoutInner = () => {
                 )}
                 {item.page === 'device_master' && (
                   <div className="xs-subnav" role="group" aria-label="Device Master sections">
-                    {DM_PINNED_VIEWS.map((sub) => {
+                    {DM_PINNED_VIEWS.filter((sub) => !accessReady || canSeeDeviceTab(can, sub.tab)).map((sub) => {
                       const SubIcon = sub.icon;
                       const isActive = dmPathNorm === deviceMasterPath(sub.tab);
                       return (
@@ -580,7 +588,7 @@ const DashboardLayoutInner = () => {
                         </NavLink>
                       );
                     })}
-                    {DM_REPORT_VIEWS.length > 0 && (
+                    {DM_REPORT_VIEWS.some((sub) => !accessReady || canSeeDeviceTab(can, sub.tab)) && (
                       <>
                         <button
                           type="button"
@@ -615,7 +623,7 @@ const DashboardLayoutInner = () => {
                             role="group"
                             aria-label="Device Master reports"
                           >
-                            {DM_REPORT_VIEWS.map((sub) => {
+                            {DM_REPORT_VIEWS.filter((sub) => !accessReady || canSeeDeviceTab(can, sub.tab)).map((sub) => {
                               const SubIcon = sub.icon;
                               const isActive = dmPathNorm === deviceMasterPath(sub.tab);
                               return (

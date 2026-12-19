@@ -1,6 +1,32 @@
 import { BaseRepository } from '../../../database/base.repository.js';
 import { User } from '../../../database/entities/index.js';
 import { invalidateAuthUserCache } from '../auth/auth-user.cache.js';
+import { invalidateUsersListCache } from './user-list.cache.js';
+
+/** Fields the User Management table / edit / access dialogs actually read. */
+const LIST_FIELDS = [
+  'email',
+  'first_name',
+  'last_name',
+  'phone_number',
+  'user_code',
+  'role',
+  'status',
+  'is_primary',
+  'permissions',
+  'access_overrides',
+  'tag_ids',
+  'two_factor_enabled',
+  'timezone',
+  'avatar_url',
+  'last_active_at',
+  'created_at',
+];
+
+const LIST_CACHE_SKIP_KEYS = new Set(['last_active_at', 'password_hash']);
+
+const shouldInvalidateUsersList = (data = {}) =>
+  Object.keys(data).some((key) => !LIST_CACHE_SKIP_KEYS.has(key));
 
 class UserRepository extends BaseRepository {
   constructor() {
@@ -14,16 +40,27 @@ class UserRepository extends BaseRepository {
 
   async findAll() {
     const rows = await this.repo().findAll({
+      fields: LIST_FIELDS,
       orderBy: [{ is_primary: 'DESC' }, { role: 'ASC' }, { created_at: 'ASC' }],
     });
-    return rows.map((r) => {
-      const plain = this.toPlain(r);
-      const { password_hash, ...safe } = plain;
-      return {
-        ...safe,
-        id: String(r._id),
-      };
-    });
+    return rows.map((r) => ({
+      id: String(r._id),
+      email: r.email,
+      first_name: r.first_name,
+      last_name: r.last_name,
+      phone_number: r.phone_number || null,
+      user_code: r.user_code || null,
+      role: r.role,
+      status: r.status,
+      is_primary: Boolean(r.is_primary),
+      permissions: r.permissions,
+      access_overrides: r.access_overrides || null,
+      tag_ids: Array.isArray(r.tag_ids) ? r.tag_ids.map(String) : [],
+      two_factor_enabled: Boolean(r.two_factor_enabled),
+      timezone: r.timezone || 'UTC',
+      avatar_url: r.avatar_url || null,
+      last_active_at: r.last_active_at || null,
+    }));
   }
 
   /**
@@ -193,6 +230,7 @@ class UserRepository extends BaseRepository {
     const em = this.em();
     const entity = em.create(User, this._normalizeCreatePayload(data));
     await em.persist(entity).flush();
+    await invalidateUsersListCache();
     return this.toPlain(entity);
   }
 
@@ -202,6 +240,7 @@ class UserRepository extends BaseRepository {
     const em = this.em();
     const entities = items.map((data) => em.create(User, this._normalizeCreatePayload(data)));
     await em.persist(entities).flush();
+    await invalidateUsersListCache();
     return entities.map((entity) => this.toPlain(entity));
   }
 
@@ -232,7 +271,14 @@ class UserRepository extends BaseRepository {
     em.assign(entity, payload);
     await em.flush();
     await invalidateAuthUserCache(id);
+    if (shouldInvalidateUsersList(payload)) await invalidateUsersListCache();
     return true;
+  }
+
+  async delete(id) {
+    const removed = await super.delete(id);
+    if (removed) await invalidateUsersListCache();
+    return removed;
   }
 
   toPlain(entity) {

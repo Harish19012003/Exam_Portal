@@ -2,6 +2,11 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES, normalizePermissionSet } from '@exam-view/shared';
 import { invalidateAccessCache } from '../../../core/access.js';
 import * as repo from './user-group.repository.js';
+import {
+  cachedListGroups,
+  getUserGroupsGeneration,
+  invalidateUserGroupsCache,
+} from './user-meta.cache.js';
 
 const MAX_GROUPS = 50;
 const MAX_MEMBERS = 5000;
@@ -27,7 +32,9 @@ const assertNameFree = async (name, ignoreId) => {
   if (clash) throw new AppError('A group with this name already exists', 409, ERROR_CODES.CONFLICT);
 };
 
-export const listGroups = () => repo.listGroups();
+export { getUserGroupsGeneration };
+
+export const listGroups = () => cachedListGroups(() => repo.listGroups());
 
 export const createGroup = async (body, actor) => {
   const data = clean(body);
@@ -35,6 +42,7 @@ export const createGroup = async (body, actor) => {
   await assertNameFree(data.name);
   const group = await repo.create({ ...data, createdBy: actor?.id });
   invalidateAccessCache();
+  await invalidateUserGroupsCache();
   return group;
 };
 
@@ -44,6 +52,7 @@ export const updateGroup = async (id, body) => {
   const group = await repo.update(id, data);
   if (!group) throw notFound();
   invalidateAccessCache();
+  await invalidateUserGroupsCache();
   return group;
 };
 
@@ -51,5 +60,6 @@ export const deleteGroup = async (id) => {
   if (!(await repo.findById(id))) throw notFound();
   await repo.remove(id);
   invalidateAccessCache();
+  await invalidateUserGroupsCache();
   return { success: true };
 };
