@@ -18,6 +18,11 @@ const fetchUserGroups = async () => {
   return response.data?.data || [];
 };
 
+const fetchUserTableConfig = async () => {
+  const response = await apiClient.get('/users/table-config');
+  return response.data?.data || response.data || {};
+};
+
 export const useUsersList = (options = {}) =>
   useQuery({
     queryKey: queryKeys.users.list(),
@@ -36,6 +41,13 @@ export const useUserGroups = (options = {}) =>
   useQuery({
     queryKey: queryKeys.users.groups(),
     queryFn: fetchUserGroups,
+    ...options,
+  });
+
+export const useUserTableConfig = (options = {}) =>
+  useQuery({
+    queryKey: queryKeys.users.tableConfig(),
+    queryFn: fetchUserTableConfig,
     ...options,
   });
 

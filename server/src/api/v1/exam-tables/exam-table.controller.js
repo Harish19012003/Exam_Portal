@@ -1,4 +1,4 @@
-import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, examViewTableId } from '@exam-view/shared';
 import { successResponse } from '../../../core/response.js';
 import * as service from './exam-table.service.js';
 import * as examService from '../exams/exam.service.js';
@@ -32,12 +32,14 @@ const assertExamVisible = async (req) => {
 
 const ruleValues = (req, row) => ({ ...(row?.values || {}), __id: row?.id, __exam_id: req.params.examId });
 
-const forClient = (req, row) => (row ? { ...row, values: stripHidden(req, TABLE, row.values) } : row);
-
 const viewOf = (req, bodyFirst = false) => {
   if (bodyFirst) return req.body?.view || req.query?.view || DEFAULT_EXAM_VIEW;
   return req.query?.view || req.body?.view || DEFAULT_EXAM_VIEW;
 };
+
+const tableOf = (req, bodyFirst = false) => examViewTableId(viewOf(req, bodyFirst));
+
+const forClient = (req, row, tableId = TABLE) => (row ? { ...row, values: stripHidden(req, tableId, row.values) } : row);
 
 export const getTable = handle(async (req) => {
   const exam = await assertExamVisible(req);
@@ -46,7 +48,7 @@ export const getTable = handle(async (req) => {
 
 export const createTable = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'configure');
+  assertTable(req, tableOf(req, true), 'configure');
   return service.createTable(req.params.examId, req.user?.id, {
     presetId: req.body?.presetId,
     view: viewOf(req, true),
@@ -55,14 +57,15 @@ export const createTable = handle(async (req) => {
 
 export const saveConfig = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'configure');
+  assertTable(req, tableOf(req, true), 'configure');
   return service.saveConfig(req.params.examId, { ...req.body, view: viewOf(req, true) });
 });
 
 export const listRows = async (req, res, next) => {
   try {
     const exam = await assertExamVisible(req);
-    assertTable(req, TABLE, 'view');
+    const tableId = tableOf(req);
+    assertTable(req, tableId, 'view');
     // Slim keep-keys change with Unique-import features; never reuse a stale 304 body.
     res.set('Cache-Control', 'no-store');
     const page = req.query?.page;
@@ -120,8 +123,8 @@ export const listRows = async (req, res, next) => {
     });
     const { fields: allFields = [], ...pageResult } = result || {};
     const rows = (pageResult.rows || [])
-      .filter((row) => rowVisible(req, TABLE, ruleValues(req, row), allFields))
-      .map((row) => forClient(req, row));
+      .filter((row) => rowVisible(req, tableId, ruleValues(req, row), allFields))
+      .map((row) => forClient(req, row, tableId));
     // When searching, total is already the match count. Otherwise keep DB total for pagination.
     // Do not leak internal `fields` used only for ACL.
     return successResponse(res, { ...pageResult, rows });
@@ -132,20 +135,23 @@ export const listRows = async (req, res, next) => {
 
 export const createRow = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'create');
+  const tableId = tableOf(req, true);
+  assertTable(req, tableId, 'create');
   const view = viewOf(req, true);
   const { fields } = await service.getTable(req.params.examId, view);
-  const values = writableValues(req, TABLE, req.body?.values, autoFillKeys(fields));
-  assertRowVisible(req, TABLE, { ...values, __exam_id: req.params.examId }, fields);
+  const values = writableValues(req, tableId, req.body?.values, autoFillKeys(fields));
+  assertRowVisible(req, tableId, { ...values, __exam_id: req.params.examId }, fields);
   return forClient(
     req,
     await service.createRow(req.params.examId, { ...req.body, values, view }, req.user?.id),
+    tableId,
   );
 }, 201);
 
 export const createRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'create');
+  const tableId = tableOf(req, true);
+  assertTable(req, tableId, 'create');
   const view = viewOf(req, true);
   const { fields } = await service.getTable(req.params.examId, view);
   const autoKeys = autoFillKeys(fields);
@@ -154,8 +160,8 @@ export const createRows = handle(async (req) => {
   const denied = [];
   list.forEach((raw, index) => {
     try {
-      const values = writableValues(req, TABLE, raw, autoKeys);
-      assertRowVisible(req, TABLE, { ...values, __exam_id: req.params.examId }, fields);
+      const values = writableValues(req, tableId, raw, autoKeys);
+      assertRowVisible(req, tableId, { ...values, __exam_id: req.params.examId }, fields);
       rows.push({ index, values });
     } catch (err) {
       denied.push({ index, message: err?.message || 'Not allowed' });
@@ -176,28 +182,31 @@ export const createRows = handle(async (req) => {
 
 export const updateRow = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'edit');
+  const tableId = tableOf(req, true);
+  assertTable(req, tableId, 'edit');
   const view = viewOf(req, true);
   const { fields } = await service.getTable(req.params.examId, view);
   const existing = await service.getRow(req.params.examId, req.params.rowId);
-  assertRowVisible(req, TABLE, ruleValues(req, existing), fields);
+  assertRowVisible(req, tableId, ruleValues(req, existing), fields);
   const values = req.body?.values;
-  assertWritable(req, TABLE, values, existing.values);
-  assertRowVisible(req, TABLE, { ...ruleValues(req, existing), ...(values || {}) }, fields);
+  assertWritable(req, tableId, values, existing.values);
+  assertRowVisible(req, tableId, { ...ruleValues(req, existing), ...(values || {}) }, fields);
   return forClient(
     req,
     await service.updateRow(req.params.examId, req.params.rowId, { ...req.body, view }, req.user?.id),
+    tableId,
   );
 });
 
 /** Mass Edit: patch many rows (by ids), by search/filters, or every row in the exam table. */
 export const bulkUpdateRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'edit');
+  const tableId = tableOf(req, true);
+  assertTable(req, tableId, 'edit');
   const view = viewOf(req, true);
   const { fields } = await service.getTable(req.params.examId, view);
-  const values = writableValues(req, TABLE, req.body?.values, autoFillKeys(fields));
-  assertWritable(req, TABLE, values, {});
+  const values = writableValues(req, tableId, req.body?.values, autoFillKeys(fields));
+  assertWritable(req, tableId, values, {});
   const all = Boolean(req.body?.all);
   const filters = req.body?.filters && typeof req.body.filters === 'object' ? req.body.filters : undefined;
   const search = typeof req.body?.search === 'string' ? req.body.search : undefined;
@@ -206,7 +215,7 @@ export const bulkUpdateRows = handle(async (req) => {
   if (!all && !useFilter) {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
     const found = await service.getRowsByIds(req.params.examId, ids);
-    found.forEach((row) => assertRowVisible(req, TABLE, ruleValues(req, row), fields));
+    found.forEach((row) => assertRowVisible(req, tableId, ruleValues(req, row), fields));
   }
   return service.bulkUpdateRows(
     req.params.examId,
@@ -218,7 +227,7 @@ export const bulkUpdateRows = handle(async (req) => {
 /** Batch update multiple rows with individual value patches (used by Bulk Import / paste). */
 export const bulkPatchRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'edit');
+  assertTable(req, tableOf(req, true), 'edit');
   const view = viewOf(req, true);
   const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
   return service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
@@ -227,7 +236,7 @@ export const bulkPatchRows = handle(async (req) => {
 /** Slim match-key index for CSV Update / Upsert (id + one column only). */
 export const listMatchKeyIndex = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'view');
+  assertTable(req, tableOf(req), 'view');
   const key = String(req.query?.key || req.query?.matchKey || '').trim();
   if (!key) return { key: '', rows: [] };
   const rows = await service.listMatchKeyIndex(req.params.examId, key, viewOf(req));
@@ -237,7 +246,7 @@ export const listMatchKeyIndex = handle(async (req) => {
 /** Distinct value counts for set-filter dropdowns (DB facets, not the current page). */
 export const listRowFacets = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'view');
+  assertTable(req, tableOf(req), 'view');
   const keysRaw = req.query?.keys;
   const keys = Array.isArray(keysRaw)
     ? keysRaw.map(String)
@@ -280,7 +289,8 @@ export const listRowFacets = handle(async (req) => {
 
 export const deleteRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'delete');
+  const tableId = examViewTableId(req.body?.view || req.query?.view);
+  assertTable(req, tableId, 'delete');
   // Full-table wipe — table delete permission is enough (no per-row ACL fetch of 15k ids).
   if (req.body?.all) {
     return service.deleteRowsByScope(req.params.examId, {
@@ -292,14 +302,14 @@ export const deleteRows = handle(async (req) => {
   const ids = req.body?.ids ?? req.params.rowId;
   const idList = Array.isArray(ids) ? ids : [ids];
   const found = await service.getRowsByIds(req.params.examId, idList);
-  found.forEach((row) => assertRowVisible(req, TABLE, ruleValues(req, row), allFields));
+  found.forEach((row) => assertRowVisible(req, tableId, ruleValues(req, row), allFields));
   return service.deleteRows(req.params.examId, ids);
 });
 
 /** Expand / soft-hide Op/Guard Calling rows from Center list (preset callingExpand). */
 export const syncCallingRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, TABLE, 'create');
+  assertTable(req, examViewTableId('operator-guard-calling'), 'create');
   return service.syncCallingRows(req.params.examId, req.user?.id, {
     centerOffset: req.body?.centerOffset,
     centerLimit: req.body?.centerLimit,

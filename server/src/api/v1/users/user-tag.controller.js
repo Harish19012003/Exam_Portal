@@ -1,4 +1,5 @@
 import { successResponse } from '../../../core/response.js';
+import { generationEtag, sendConditionalJson } from '../../../core/conditional-get.js';
 import * as tagService from './user-tag.service.js';
 
 const handle = (fn, status = 200) => async (req, res, next) => {
@@ -9,7 +10,18 @@ const handle = (fn, status = 200) => async (req, res, next) => {
   }
 };
 
-export const listTags = handle(() => tagService.listTags());
+export const listTags = async (req, res, next) => {
+  try {
+    const gen = await tagService.getUserTagsGeneration();
+    return await sendConditionalJson(req, res, {
+      etag: generationEtag('user-tags', gen),
+      load: () => tagService.listTags(),
+      send: successResponse,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
 export const createTag = handle((req) => tagService.createTag(req.body, req.user), 201);
 export const updateTag = handle((req) => tagService.updateTag(req.params.id, req.body));
 export const deleteTag = handle((req) => tagService.deleteTag(req.params.id));

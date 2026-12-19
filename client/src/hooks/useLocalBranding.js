@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { resolveLocalBrandingUrl } from '../utils/brandingImage';
+import { refreshLocalBrandingMeta, resolveLocalBrandingUrl } from '../utils/brandingImage';
 
 /**
  * Loads same-origin `/branding/*` mirrors (no API). Re-probes when remote URLs change
@@ -10,6 +10,8 @@ export const useLocalBranding = (remoteLogoUrl = '', remoteFaviconUrl = '') => {
 
   useEffect(() => {
     let cancelled = false;
+    // Remote URL changes after upload/remove; drop cached meta so the new ?v= is used.
+    if (remoteLogoUrl || remoteFaviconUrl) refreshLocalBrandingMeta();
     Promise.all([
       resolveLocalBrandingUrl('logo'),
       resolveLocalBrandingUrl('favicon'),

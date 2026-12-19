@@ -2,6 +2,12 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { getEm } from '../../../database/connection.js';
 import { User, UserTag } from '../../../database/entities/index.js';
+import { invalidateUsersListCache } from './user-list.cache.js';
+import {
+  cachedListTags,
+  getUserTagsGeneration,
+  invalidateUserTagsCache,
+} from './user-meta.cache.js';
 
 const MAX_TAGS = 100;
 const MAX_TAGS_PER_USER = 30;
@@ -101,11 +107,15 @@ const usersByTag = async (em) => {
   return counts;
 };
 
-export const listTags = async () => {
+export { getUserTagsGeneration };
+
+const loadTags = async () => {
   const em = getEm();
   const [rows, counts] = await Promise.all([em.find(UserTag, {}), usersByTag(em)]);
   return treeOrder(rows).map(({ row, depth }) => mapTag(row, counts.get(idOf(row)) || 0, depth));
 };
+
+export const listTags = async () => cachedListTags(loadTags);
 
 const assertNameFree = async (em, name, ignoreId) => {
   const rows = await em.find(UserTag, {});
@@ -133,6 +143,7 @@ export const createTag = async (body = {}, actor) => {
   nextParents.set(idOf(tag), parentId);
   assertTreeValid(nextParents);
   await em.persist(tag).flush();
+  await invalidateUserTagsCache();
   return mapTag(tag);
 };
 
@@ -152,6 +163,7 @@ export const updateTag = async (id, body = {}) => {
   }
   em.assign(tag, patch);
   await em.flush();
+  await invalidateUserTagsCache();
   return mapTag(tag);
 };
 
@@ -190,6 +202,7 @@ export const reorderTags = async (body = {}) => {
     tag.parent_id = parents.get(id) || null;
   });
   await em.flush();
+  await invalidateUserTagsCache();
   return listTags();
 };
 
@@ -211,6 +224,8 @@ export const deleteTag = async (id) => {
   });
   em.remove(tag);
   await em.flush();
+  await invalidateUserTagsCache();
+  await invalidateUsersListCache();
   return { success: true };
 };
 
@@ -232,6 +247,7 @@ export const setUserTags = async (userId, body = {}) => {
   if (!user) throw new AppError('User not found', 404, ERROR_CODES.NOT_FOUND);
   user.tag_ids = tagIds;
   await em.flush();
+  await invalidateUsersListCache();
   return { id: String(user._id), tag_ids: tagIds };
 };
 
@@ -253,5 +269,6 @@ export const assignTags = async (body = {}) => {
     u.tag_ids = [...next];
   });
   await em.flush();
+  await invalidateUsersListCache();
   return { success: true, updated: users.length };
 };

@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BIO_ADDRESS_VIEW, isExamViewKey, TV_DATA_VIEW } from '@exam-view/shared';
+import { BIO_ADDRESS_VIEW, EXAM_VIEW_KEYS, examViewTableId, isExamViewKey, TV_DATA_VIEW } from '@exam-view/shared';
+import { useAccess } from '../hooks/useAccess';
 import { queryKeys } from '../api/queryKeys';
 import { useExamsList } from '../hooks/useExamsQuery';
 import { isBioMetricService } from '../utils/bioService';
@@ -55,6 +56,11 @@ const ExamSubRouteBody = ({ examId, subTab }) => {
     staleTime: 5 * 60_000,
   });
   const exam = listHit || detail;
+  const { ready, can } = useAccess();
+  if (ready && !can(examViewTableId(subTab), 'view')) {
+    const fallback = EXAM_VIEW_KEYS.find((key) => can(examViewTableId(key), 'view'));
+    return <Navigate to={fallback ? examPath(examId, fallback) : '/exams'} replace />;
+  }
 
   if (bioOnlyTab) {
     if (!exam && (needsDetail ? detailPending : !exams)) {

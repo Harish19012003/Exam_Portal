@@ -68,7 +68,8 @@
   top: calc(100% + 10px);
   right: 0;
   width: 360px;
-  max-width: 90vw;
+  max-width: 92vw;
+  max-height: 90vh;
   background: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, #e5e7eb);
   border-radius: 14px;
@@ -185,6 +186,7 @@
 
 .notif-tab {
   flex: 1;
+  min-height: 44px;
   padding: 6px 10px;
   font-size: 12px;
   font-weight: 600;
@@ -334,6 +336,14 @@
   background: var(--primary-color, #2563eb);
   flex-shrink: 0;
   margin-top: 6px;
+}
+
+.notif-load-more {
+  padding: 12px 16px 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
 }
 
 /* Empty State */

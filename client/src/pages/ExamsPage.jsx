@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, EXAM_VIEW_KEYS, examViewTableId } from '@exam-view/shared';
 import { examPath } from './exams/examUrl';
 import { IconButton } from '../components/Button';
 import { PageTitle, PageShell } from '../components/PageHeading';
@@ -876,7 +876,7 @@ export const ExamsPage = () => {
               onRowDelete={handleRowDelete}
               onDeleteRowRequest={handleDeleteRowRequest}
               onDuplicateRow={handleDuplicateRow}
-              onExploreRow={can('exam_rows', 'view') ? handleExploreRow : undefined}
+              onExploreRow={EXAM_VIEW_KEYS.some((key) => can(examViewTableId(key), 'view')) ? handleExploreRow : undefined}
               onImportRows={handleImportRows}
               importMatchKeys={importMatchKeys}
               importDefaultMatchKey={importDefaultMatchKey}

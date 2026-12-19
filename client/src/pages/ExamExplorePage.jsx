@@ -11,6 +11,7 @@ import {
   DEFAULT_EXAM_VIEW,
   EXAM_DAY_VIEW,
   examViewLabel,
+  examViewTableId,
   isExamDayView,
   isExamViewKey,
   isOperatorGuardCallingView,
@@ -92,8 +93,9 @@ export const ExamExplorePage = () => {
   const { setBreadcrumbTail } = useOutletContext() || {};
   const { access, can } = useAccess();
   /** Creating the table / changing its columns needs the explore table's configure right. */
-  const isAdmin = can('exam_rows', 'configure');
-  const canCreateRow = can('exam_rows', 'create');
+  const accessTable = examViewTableId(view);
+  const isAdmin = can(accessTable, 'configure') || can('exam_rows', 'configure');
+  const canCreateRow = can(accessTable, 'create');
 
   const [exam, setExam] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | missing | error

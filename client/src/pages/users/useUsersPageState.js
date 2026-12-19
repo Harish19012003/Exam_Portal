@@ -6,7 +6,7 @@
  * No JSX is emitted here — raw row-action rendering stays in UsersPage.jsx so
  * this file can remain a plain .js module.
  */
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useUrlState } from '../../hooks/useUrlState';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../../api/queryKeys';
@@ -15,6 +15,7 @@ import {
   useUsersList,
   useUserTags,
   useUserGroups,
+  useUserTableConfig,
 } from '../../hooks/useUsersQuery';
 import { useTableLayoutPrefs } from '../../hooks/useTableLayoutPrefs';
 import { usePortalTableFeatures } from '../../hooks/usePortalTableFeatures';
@@ -40,6 +41,7 @@ export function useUsersPageState() {
   const usersQuery = useUsersList();
   const tagsQuery = useUserTags();
   const groupsQuery = useUserGroups();
+  const tableConfigQuery = useUserTableConfig();
   const queryClient = useQueryClient();
   const {
     invalidateList: invalidateUsersList,
@@ -452,23 +454,24 @@ export function useUsersPageState() {
     canConfigure,
     persist: async (features) => {
       const res = await apiClient.put('/users/table-config', { features });
+      queryClient.setQueryData(queryKeys.users.tableConfig(), res.data?.data || res.data || { features });
       setSuccessMsg('Feature Builder settings saved for everyone');
       return res;
     },
   });
 
   const hydrateFeatures = portalFeatures.hydrate;
+  const featuresHydratedRef = useRef(false);
   useEffect(() => {
-    let live = true;
-    apiClient
-      .get('/users/table-config')
-      .then((res) => {
-        const data = res.data?.data || res.data || {};
-        if (live) hydrateFeatures({ ...USER_TABLE_DEFAULTS, ...(data.features || {}) });
-      })
-      .catch(() => live && hydrateFeatures({ ...USER_TABLE_DEFAULTS }));
-    return () => { live = false; };
-  }, [hydrateFeatures]);
+    if (featuresHydratedRef.current || tableConfigQuery.isPending) return;
+    featuresHydratedRef.current = true;
+    if (tableConfigQuery.isError) {
+      hydrateFeatures({ ...USER_TABLE_DEFAULTS });
+      return;
+    }
+    const data = tableConfigQuery.data || {};
+    hydrateFeatures({ ...USER_TABLE_DEFAULTS, ...(data.features || {}) });
+  }, [hydrateFeatures, tableConfigQuery.isPending, tableConfigQuery.isError, tableConfigQuery.data]);
 
   // ── Handlers: open Edit ───────────────────────────────────────────────────
   const handleOpenEdit = (user) => {
