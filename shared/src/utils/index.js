@@ -4,6 +4,8 @@
  */
 
 export * from './callingExpand.js';
+export * from './callingPhoneUnique.js';
+export * from './aadhaarValidation.js';
 export * from './oprsummaryAggregate.js';
 export * from './dataDownloadAggregate.js';
 export * from './aadhaarFailedReasonAggregate.js';

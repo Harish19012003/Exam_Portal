@@ -43,12 +43,21 @@ export const normalizeUniqueRowKeys = (keys) =>
     ),
   );
 
+/**
+ * Bulk Import “Match on” value for Unique-import tabs (Op/Guard List, Bio Address).
+ * Matches State · City · Vendor (or whatever `uniqueRowKeys` is), not a single column.
+ */
+export const UNIQUE_COMPOSITE_MATCH_KEY = '__unique_keys__';
+
 /** Build a stable composite identity from row values (case-insensitive, trimmed). */
 export const uniqueRowComposite = (values, keys) => {
   const keyList = normalizeUniqueRowKeys(keys);
   if (!keyList.length) return '';
   const bag = values && typeof values === 'object' ? values : {};
-  return keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase()).join('\0');
+  const parts = keyList.map((k) => String(bag[k] ?? '').trim().toLowerCase());
+  // Empty Vendor (etc.) is still a valid part; only reject when every Unique key is blank.
+  if (!parts.some(Boolean)) return '';
+  return parts.join('\0');
 };
 
 /** Default Final Mock formula when Op List Where uses final_mock without a snapshot. */
@@ -310,6 +319,11 @@ export const dedupeRowsByUniqueKeys = (rows = [], keys = []) => {
   const out = [];
   for (const row of rows) {
     const composite = uniqueRowComposite(rowValues(row), keyList);
+    // Incomplete keys stay as individual rows — never collapse all blanks into one.
+    if (!composite) {
+      out.push(row);
+      continue;
+    }
     if (seen.has(composite)) continue;
     seen.add(composite);
     out.push(row);
@@ -382,7 +396,10 @@ export const rollupRowsByUniqueKeys = (rows = [], keys = [], aggregates = [], ct
 
   const groups = new Map();
   for (const row of rows) {
-    const composite = uniqueRowComposite(rowValues(row), keyList);
+    // Incomplete Unique keys must not pile into one blank mega-row (e.g. 141 centers).
+    const composite =
+      uniqueRowComposite(rowValues(row), keyList) ||
+      `__ungrouped__:${String(row.id || row.rowId || '')}`;
     let group = groups.get(composite);
     if (!group) {
       group = { members: [] };

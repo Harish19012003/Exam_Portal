@@ -8,6 +8,11 @@ export type ImportColumn = {
   dataType?: string;
   /** Shown in the paste grid to keep positions aligned with the table, but never imported. */
   skip?: boolean;
+  /**
+   * Read-only / shared column that still accepts paste for Update/Upsert matching
+   * (e.g. State · City · Vendor on Op/Guard List). Values are used to match only.
+   */
+  matchCapture?: boolean;
 };
 
 /** Rows shown per preview page (paste grid + upload preview). All rows still import. */
@@ -52,6 +57,11 @@ export interface ImportDataModalProps {
   existingRows?: ImportExistingRow[];
   /** Preferred match column (e.g. unique-row key / center code). */
   defaultMatchKey?: string;
+  /**
+   * When Match on is the Unique-import composite (`__unique_keys__`), join these
+   * columns (e.g. state + city_name + vendor_name) for preview + paste capture.
+   */
+  matchCompositeKeys?: string[];
   /**
    * Show “Replace all” — remove every existing record, then import the incoming rows.
    * Off by default (destructive); enable for tables that support a full wipe + re-import.

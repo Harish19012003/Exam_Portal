@@ -18,6 +18,7 @@ router.get('/api-config/reveal', deviceController.revealApiSecret);
 router.put('/api-config', deviceController.saveApiConfig);
 router.post('/api-config/test', deviceController.testApiConfig);
 router.post('/sync', deviceController.syncFromApi);
+router.post('/shifts/load', deviceController.loadShiftsFromToken);
 
 /** Report tabs (Stats Center, Training, …) — rows live in device_* collections. */
 router.get('/tabs/:view/fields', deviceController.getTabFields);

@@ -40,6 +40,8 @@ export interface DynamicTableProps {
   hasUserLayoutOverride?: boolean;
   onRowUpdate?: (rowId: string, updatedValues: Record<string, unknown>, row: DataRow) => Promise<void> | void;
   onRowDelete?: (rowIds: string[]) => Promise<void> | void;
+  /** Persist a blank row for Ctrl+Shift+= . When omitted, insert stays local-only on non-server tables. */
+  onInsertRow?: () => Promise<void> | void;
   /** Called once for a bulk update (all selected rows). Falls back to onRowUpdate per row. */
   onBulkUpdate?: (items: { rowId: string; values: Record<string, unknown>; row: DataRow }[]) => Promise<void> | void;
   /**
@@ -89,6 +91,8 @@ export interface DynamicTableProps {
   importMatchKeys?: { key: string; label: string }[];
   /** Preferred match column for Update / Upsert. */
   importDefaultMatchKey?: string;
+  /** Unique-import composite match keys (Op/Guard List State · City · Vendor). */
+  importMatchCompositeKeys?: string[];
   /** Existing rows used for match preview (id + values). */
   importExistingRows?: { id: string; values?: Record<string, unknown> | null }[];
   /** Show “Replace all” (wipe existing, then import incoming). Off by default. */

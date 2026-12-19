@@ -1,209 +1,588 @@
-import { useCallback } from 'react';
-import { isFieldColumn } from '../types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnConfig, DataRow } from '../types';
-
-function isKeyboardEditable(col: ColumnConfig | undefined): boolean {
-  return !!col && isFieldColumn(col) && !!col.editable;
-}
-
-interface FocusedCell {
-  rowId: string;
-  colKey: string;
-}
+import {
+  clipboardLooksLikeHeader,
+  isTableCellWritable,
+  jumpTableEdge,
+  paintTableSelection,
+  parseClipboardGrid,
+  resolveCellRange,
+  selectionToTsv,
+  type TableCellPos,
+  type TableCellRange,
+} from './tableSpreadsheet';
 
 interface UseKeyboardNavOptions {
+  tableRootRef: React.RefObject<HTMLElement | null>;
   scrollWrapperRef: React.RefObject<HTMLDivElement | null>;
-  focusedCell: FocusedCell | null;
+  focusedCell: TableCellPos | null;
+  cellAnchor: TableCellPos | null;
+  editingCell: TableCellPos | null;
   editingRowIds: Set<string>;
+  selectedRows: Set<string>;
   paginatedRows: DataRow[];
   visibleColumns: ColumnConfig[];
-  setFocusedCell: (cell: FocusedCell | null) => void;
-  setEditingCell: (cell: FocusedCell | null) => void;
+  canEdit: boolean;
+  canInsert: boolean;
+  canDelete: boolean;
+  enableCellEditing: boolean;
+  setFocusedCell: (cell: TableCellPos | null) => void;
+  setCellAnchor: (cell: TableCellPos | null) => void;
+  setEditingCell: (cell: TableCellPos | null) => void;
+  setEditSeed: (seed: string | null) => void;
+  handleCellsSave: (rowId: string, updates: Record<string, unknown>) => void;
+  onInsertRow?: () => void | Promise<void>;
+  onDeleteRows?: (ids: string[]) => void;
 }
 
+type HistoryEntry = { rowId: string; previous: Record<string, unknown>; next: Record<string, unknown> }[];
+
+const isTypingTarget = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) {
+    return target.type !== 'checkbox' && target.type !== 'radio' && target.type !== 'button';
+  }
+  return target.isContentEditable;
+};
+
 export function useKeyboardNav({
+  tableRootRef,
   scrollWrapperRef,
   focusedCell,
+  cellAnchor,
+  editingCell,
   editingRowIds,
+  selectedRows,
   paginatedRows,
   visibleColumns,
+  canEdit,
+  canInsert,
+  canDelete,
+  enableCellEditing,
   setFocusedCell,
+  setCellAnchor,
   setEditingCell,
+  setEditSeed,
+  handleCellsSave,
+  onInsertRow,
+  onDeleteRows,
 }: UseKeyboardNavOptions) {
-  return useCallback(
-    (e: React.KeyboardEvent) => {
-      if (!focusedCell) return;
+  const [clipMark, setClipMark] = useState<{ mode: 'copy' | 'cut'; range: TableCellRange } | null>(null);
+  const clipMarkRef = useRef(clipMark);
+  clipMarkRef.current = clipMark;
+  const dragRef = useRef(false);
+  const undoRef = useRef<HistoryEntry[]>([]);
+  const redoRef = useRef<HistoryEntry[]>([]);
+  const applyingHistoryRef = useRef(false);
+  const pendingMoveRef = useRef<{ dr: number; dc: number } | null>(null);
+  const rowsRef = useRef(paginatedRows);
+  const colsRef = useRef(visibleColumns);
+  const anchorRef = useRef(cellAnchor);
+  const focusRef = useRef(focusedCell);
+  const editingCellRef = useRef(editingCell);
+  const dragRafRef = useRef(0);
+  const pendingFocusRef = useRef<TableCellPos | null>(null);
+  rowsRef.current = paginatedRows;
+  colsRef.current = visibleColumns;
+  editingCellRef.current = editingCell;
+  if (!dragRef.current) {
+    anchorRef.current = cellAnchor;
+    focusRef.current = focusedCell;
+  }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
-        const row = paginatedRows.find(r => r.rowId === focusedCell.rowId);
-        if (row && row.values[focusedCell.colKey] !== undefined) {
-          const val = String(row.values[focusedCell.colKey] ?? '');
-          navigator.clipboard.writeText(val);
-        }
-        return;
-      }
-
-      const target = e.target as HTMLElement;
-      const isTableWrapper = target === scrollWrapperRef.current;
-      const isTextInput =
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLInputElement &&
-          target.type !== 'checkbox' &&
-          target.type !== 'radio');
-
-      const isInput =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        (target.getAttribute('tabindex') === '0' && !isTableWrapper);
-
-      if (
-        isTextInput &&
-        (e.key === 'ArrowUp' ||
-          e.key === 'ArrowDown' ||
-          e.key === 'ArrowLeft' ||
-          e.key === 'ArrowRight')
-      ) {
-        return;
-      }
-
-      if (target.tagName === 'BUTTON') {
-        if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') return;
-        if (e.key === 'ArrowRight' && target.getAttribute('aria-label') === 'Cancel edit') {
-          e.preventDefault();
-          const saveBtn = target.nextElementSibling as HTMLElement;
-          if (saveBtn) saveBtn.focus();
-          return;
-        }
-        if (e.key === 'ArrowLeft') {
-          const { rowId } = focusedCell;
-          if (target.getAttribute('aria-label') === 'Save row') {
-            e.preventDefault();
-            const cancelBtn = target.previousElementSibling as HTMLElement;
-            if (cancelBtn) cancelBtn.focus();
-            return;
-          }
-          if (target.getAttribute('aria-label') === 'Cancel edit') {
-            e.preventDefault();
-            setTimeout(() => {
-              const lastCol = visibleColumns[visibleColumns.length - 1];
-              const el = document.getElementById(`cell-${rowId}-${lastCol.key}`);
-              if (el) {
-                const focusable = el.querySelector('input, [tabindex="0"]') as HTMLElement;
-                if (focusable) focusable.focus();
-              }
-            }, 0);
-            return;
-          }
-        }
-      }
-
-      const { rowId, colKey } = focusedCell;
-      const rowIndex = paginatedRows.findIndex(r => r.rowId === rowId);
-      const colIndex = visibleColumns.findIndex(c => c.key === colKey);
-
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (rowIndex < paginatedRows.length - 1) {
-          setFocusedCell({ rowId: paginatedRows[rowIndex + 1].rowId, colKey });
-        }
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (rowIndex > 0) {
-          setFocusedCell({ rowId: paginatedRows[rowIndex - 1].rowId, colKey });
-        }
-      } else if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
-        e.preventDefault();
-
-        let nextColIndex = colIndex + 1;
-        const shouldJump = isInput && (e.key === 'Tab' || e.key === 'ArrowRight');
-
-        if (shouldJump) {
-          while (
-            nextColIndex < visibleColumns.length &&
-            !isKeyboardEditable(visibleColumns[nextColIndex])
-          ) {
-            nextColIndex++;
-          }
-        }
-
-        if (nextColIndex < visibleColumns.length) {
-          const nextCol = visibleColumns[nextColIndex];
-          setFocusedCell({ rowId, colKey: nextCol.key });
-
-          if (shouldJump) {
-            (e.target as HTMLElement).blur();
-            if (editingRowIds.has(rowId)) {
-              setTimeout(() => {
-                const el = document.getElementById(`cell-${rowId}-${nextCol.key}`);
-                if (el) {
-                  const focusable = el.querySelector('input, [tabindex="0"]') as HTMLElement;
-                  if (focusable) focusable.focus();
-                }
-              }, 0);
-            } else {
-              setEditingCell({ rowId, colKey: nextCol.key });
-            }
-          }
-        } else if (shouldJump && editingRowIds.has(rowId)) {
-          (e.target as HTMLElement).blur();
-          setTimeout(() => {
-            const cancelBtn = document.querySelector(
-              `tr[data-row-id="${rowId}"] button[aria-label="Cancel edit"]`,
-            ) as HTMLElement;
-            if (cancelBtn) cancelBtn.focus();
-          }, 0);
-        }
-      } else if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
-        e.preventDefault();
-
-        let prevColIndex = colIndex - 1;
-        const shouldJump = isInput && (e.key === 'Tab' || e.key === 'ArrowLeft');
-
-        if (shouldJump) {
-          while (prevColIndex >= 0 && !isKeyboardEditable(visibleColumns[prevColIndex])) {
-            prevColIndex--;
-          }
-        }
-
-        if (prevColIndex >= 0) {
-          const prevCol = visibleColumns[prevColIndex];
-          setFocusedCell({ rowId, colKey: prevCol.key });
-
-          if (shouldJump) {
-            (e.target as HTMLElement).blur();
-            if (editingRowIds.has(rowId)) {
-              setTimeout(() => {
-                const el = document.getElementById(`cell-${rowId}-${prevCol.key}`);
-                if (el) {
-                  const focusable = el.querySelector(
-                    'input, button, [tabindex="0"]',
-                  ) as HTMLElement;
-                  if (focusable) focusable.focus();
-                }
-              }, 0);
-            } else {
-              setEditingCell({ rowId, colKey: prevCol.key });
-            }
-          }
-        }
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (!isInput) {
-          const col = visibleColumns[colIndex];
-          if (isKeyboardEditable(col)) {
-            setEditingCell({ rowId, colKey });
-          }
-        }
-      }
-    },
-    [
-      focusedCell,
-      editingRowIds,
-      paginatedRows,
-      visibleColumns,
-      scrollWrapperRef,
-      setFocusedCell,
-      setEditingCell,
-    ],
+  const range = useMemo(
+    () => resolveCellRange(paginatedRows, visibleColumns, cellAnchor, focusedCell),
+    [paginatedRows, visibleColumns, cellAnchor, focusedCell],
   );
+
+  const focusGrid = useCallback(() => {
+    scrollWrapperRef.current?.focus();
+  }, [scrollWrapperRef]);
+
+  const paintSelection = useCallback((anchor: TableCellPos | null, focus: TableCellPos | null) => {
+    paintTableSelection(scrollWrapperRef.current, rowsRef.current, colsRef.current, anchor, focus);
+  }, [scrollWrapperRef]);
+
+  const selectCell = useCallback((cell: TableCellPos, extend = false) => {
+    const nextAnchor = !extend || !anchorRef.current ? cell : anchorRef.current;
+    anchorRef.current = nextAnchor;
+    focusRef.current = cell;
+    paintSelection(nextAnchor, cell);
+    setFocusedCell(cell);
+    if (!extend || !cellAnchor) setCellAnchor(nextAnchor);
+    if (editingCellRef.current) setEditingCell(null);
+    setEditSeed(null);
+    focusGrid();
+  }, [cellAnchor, focusGrid, paintSelection, setCellAnchor, setEditSeed, setEditingCell, setFocusedCell]);
+
+  const onCellMouseEnter = useCallback((cell: TableCellPos) => {
+    if (!dragRef.current) return;
+    const prev = focusRef.current;
+    if (prev?.rowId === cell.rowId && prev?.colKey === cell.colKey) return;
+    focusRef.current = cell;
+    paintSelection(anchorRef.current, cell);
+    pendingFocusRef.current = cell;
+    if (dragRafRef.current) return;
+    dragRafRef.current = requestAnimationFrame(() => {
+      dragRafRef.current = 0;
+      if (pendingFocusRef.current) setFocusedCell(pendingFocusRef.current);
+    });
+  }, [paintSelection, setFocusedCell]);
+
+  useEffect(() => {
+    const stop = () => {
+      if (!dragRef.current) return;
+      dragRef.current = false;
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+      if (pendingFocusRef.current) {
+        setFocusedCell(pendingFocusRef.current);
+        pendingFocusRef.current = null;
+      }
+    };
+    window.addEventListener('mouseup', stop);
+    return () => window.removeEventListener('mouseup', stop);
+  }, [setFocusedCell]);
+
+  const startDrag = useCallback(() => {
+    dragRef.current = true;
+  }, []);
+
+  const persistPatches = useCallback((patches: Map<string, Record<string, unknown>>, recordHistory = true) => {
+    const history: HistoryEntry = [];
+    patches.forEach((next, rowId) => {
+      if (!next || !Object.keys(next).length) return;
+      const row = paginatedRows.find((r) => r.rowId === rowId);
+      if (recordHistory && row && !applyingHistoryRef.current) {
+        const previous: Record<string, unknown> = {};
+        Object.keys(next).forEach((key) => {
+          previous[key] = row.values?.[key] ?? '';
+        });
+        history.push({ rowId, previous, next });
+      }
+      handleCellsSave(rowId, next);
+    });
+    if (recordHistory && history.length && !applyingHistoryRef.current) {
+      undoRef.current = [...undoRef.current.slice(-49), history];
+      redoRef.current = [];
+    }
+  }, [handleCellsSave, paginatedRows]);
+
+  const applyHistory = useCallback((direction: 'undo' | 'redo') => {
+    const from = direction === 'undo' ? undoRef : redoRef;
+    const to = direction === 'undo' ? redoRef : undoRef;
+    const entry = from.current.pop();
+    if (!entry) return;
+    to.current.push(entry);
+    applyingHistoryRef.current = true;
+    try {
+      entry.forEach((item) => {
+        handleCellsSave(item.rowId, direction === 'undo' ? item.previous : item.next);
+      });
+    } finally {
+      applyingHistoryRef.current = false;
+    }
+  }, [handleCellsSave]);
+
+  const copySelection = useCallback(async () => {
+    const text = selectionToTsv(paginatedRows, visibleColumns, range);
+    if (!text) return '';
+    if (range) setClipMark({ mode: 'copy', range: { ...range } });
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      /* clipboard may be blocked */
+    }
+    return text;
+  }, [paginatedRows, range, visibleColumns]);
+
+  const clearSelection = useCallback(() => {
+    if (!canEdit || !range) return;
+    const patches = new Map<string, Record<string, unknown>>();
+    for (let r = range.r1; r <= range.r2; r += 1) {
+      const row = paginatedRows[r];
+      if (!row) continue;
+      for (let c = range.c1; c <= range.c2; c += 1) {
+        const col = visibleColumns[c];
+        if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+        const prev = patches.get(row.rowId) || {};
+        prev[col.key] = '';
+        patches.set(row.rowId, prev);
+      }
+    }
+    persistPatches(patches);
+  }, [canEdit, enableCellEditing, paginatedRows, persistPatches, range, visibleColumns]);
+
+  const cutSelection = useCallback(async () => {
+    void copySelection();
+    if (range) setClipMark({ mode: 'cut', range: { ...range } });
+  }, [copySelection, range]);
+
+  const fillFromEdge = useCallback((axis: 'down' | 'right') => {
+    if (!canEdit || !range) return;
+    const patches = new Map<string, Record<string, unknown>>();
+    if (axis === 'down') {
+      for (let c = range.c1; c <= range.c2; c += 1) {
+        const col = visibleColumns[c];
+        if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+        const source = paginatedRows[range.r1]?.values?.[col.key] ?? '';
+        for (let r = range.r1 + 1; r <= range.r2; r += 1) {
+          const row = paginatedRows[r];
+          if (!row) continue;
+          const prev = patches.get(row.rowId) || {};
+          prev[col.key] = source;
+          patches.set(row.rowId, prev);
+        }
+      }
+    } else {
+      for (let r = range.r1; r <= range.r2; r += 1) {
+        const row = paginatedRows[r];
+        if (!row) continue;
+        const sourceCol = visibleColumns[range.c1];
+        const source = row.values?.[sourceCol?.key] ?? '';
+        for (let c = range.c1 + 1; c <= range.c2; c += 1) {
+          const col = visibleColumns[c];
+          if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+          const prev = patches.get(row.rowId) || {};
+          prev[col.key] = source;
+          patches.set(row.rowId, prev);
+        }
+      }
+    }
+    persistPatches(patches);
+  }, [canEdit, enableCellEditing, paginatedRows, persistPatches, range, visibleColumns]);
+
+  const pasteGrid = useCallback((grid: string[][]) => {
+    if (!canEdit || !grid.length) return;
+    if (!range && !focusedCell) return;
+    let nextGrid = grid;
+    if (clipboardLooksLikeHeader(nextGrid, visibleColumns)) nextGrid = nextGrid.slice(1);
+    if (!nextGrid.length) return;
+    const startR = range ? range.r1 : paginatedRows.findIndex((r) => r.rowId === focusedCell?.rowId);
+    const startC = range ? range.c1 : visibleColumns.findIndex((c) => c.key === focusedCell?.colKey);
+    if (startR < 0 || startC < 0) return;
+    const patches = new Map<string, Record<string, unknown>>();
+    nextGrid.forEach((line, ri) => {
+      const row = paginatedRows[startR + ri];
+      if (!row) return;
+      line.forEach((raw, ci) => {
+        const col = visibleColumns[startC + ci];
+        if (!isTableCellWritable(col, canEdit, enableCellEditing)) return;
+        const prev = patches.get(row.rowId) || {};
+        prev[col.key] = raw;
+        patches.set(row.rowId, prev);
+      });
+    });
+    const lastR = Math.min(paginatedRows.length - 1, startR + nextGrid.length - 1);
+    const lastC = Math.min(visibleColumns.length - 1, startC + Math.max(0, (nextGrid[0]?.length || 1) - 1));
+    const mark = clipMarkRef.current;
+    if (mark?.mode === 'cut') {
+      for (let r = mark.range.r1; r <= mark.range.r2; r += 1) {
+        const row = paginatedRows[r];
+        if (!row) continue;
+        for (let c = mark.range.c1; c <= mark.range.c2; c += 1) {
+          const inDest = r >= startR && r <= lastR && c >= startC && c <= lastC;
+          if (inDest) continue;
+          const col = visibleColumns[c];
+          if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+          const prev = patches.get(row.rowId) || {};
+          prev[col.key] = '';
+          patches.set(row.rowId, prev);
+        }
+      }
+    }
+    persistPatches(patches);
+    setClipMark(null);
+    const endCell = { rowId: paginatedRows[lastR].rowId, colKey: visibleColumns[lastC].key };
+    setCellAnchor(endCell);
+    setFocusedCell(endCell);
+  }, [canEdit, enableCellEditing, focusedCell, paginatedRows, persistPatches, range, setCellAnchor, setFocusedCell, visibleColumns]);
+
+  const pasteText = useCallback((text: string) => {
+    pasteGrid(parseClipboardGrid(text));
+  }, [pasteGrid]);
+
+  const moveFocus = useCallback((dr: number, dc: number, extend: boolean) => {
+    if (!focusedCell || !paginatedRows.length || !visibleColumns.length) return;
+    const rowIndex = paginatedRows.findIndex((r) => r.rowId === focusedCell.rowId);
+    const colIndex = visibleColumns.findIndex((c) => c.key === focusedCell.colKey);
+    if (rowIndex < 0 || colIndex < 0) return;
+    const next = {
+      rowId: paginatedRows[Math.max(0, Math.min(paginatedRows.length - 1, rowIndex + dr))].rowId,
+      colKey: visibleColumns[Math.max(0, Math.min(visibleColumns.length - 1, colIndex + dc))].key,
+    };
+    setFocusedCell(next);
+    if (!extend) setCellAnchor(next);
+    setEditingCell(null);
+    setEditSeed(null);
+  }, [focusedCell, paginatedRows, setCellAnchor, setEditSeed, setEditingCell, setFocusedCell, visibleColumns]);
+
+  const selectedRowIdsForDelete = useCallback(() => {
+    if (selectedRows.size) return Array.from(selectedRows);
+    if (!range) return [];
+    const ids: string[] = [];
+    for (let r = range.r1; r <= range.r2; r += 1) {
+      const id = paginatedRows[r]?.rowId;
+      if (id) ids.push(id);
+    }
+    return ids;
+  }, [paginatedRows, range, selectedRows]);
+
+  const startEdit = useCallback((seed: string | null = null) => {
+    if (!focusedCell || !canEdit || !enableCellEditing) return;
+    const col = visibleColumns.find((c) => c.key === focusedCell.colKey);
+    if (!isTableCellWritable(col, canEdit, enableCellEditing)) return;
+    setEditSeed(seed);
+    setEditingCell(focusedCell);
+  }, [canEdit, enableCellEditing, focusedCell, setEditSeed, setEditingCell, visibleColumns]);
+
+  const handleKeyDown = useCallback((e: KeyboardEvent | React.KeyboardEvent) => {
+    const meta = e.metaKey || e.ctrlKey;
+    const target = e.target;
+    const typing = isTypingTarget(target);
+    const inEditor = Boolean(editingCell) && typing;
+
+    if (meta && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      const input = tableRootRef.current?.querySelector('input[aria-label="Global search"]') as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+      return;
+    }
+
+    if (typing && !inEditor && !(target instanceof HTMLElement && target.closest('[tabindex="0"]') === scrollWrapperRef.current)) {
+      if (!(meta && ['a', 'c', 'x', 'v', 'z', 'y', 'd', 'r', 'f'].includes(e.key.toLowerCase()))) return;
+    }
+
+    if (inEditor) {
+      if (meta && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        applyHistory(e.shiftKey ? 'redo' : 'undo');
+      } else if (e.key === 'Escape') {
+        pendingMoveRef.current = null;
+      } else if (e.key === 'Enter') {
+        pendingMoveRef.current = { dr: 1, dc: 0 };
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        pendingMoveRef.current = { dr: 0, dc: e.shiftKey ? -1 : 1 };
+        if (target instanceof HTMLElement) target.blur();
+      }
+      return;
+    }
+
+    if (!focusedCell && !(meta && e.key.toLowerCase() === 'f')) {
+      if (meta && e.key.toLowerCase() === 'a') {
+        /* allow select-all to focus first cell below */
+      } else if (!(e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        return;
+      } else if (paginatedRows[0] && visibleColumns[0]) {
+        e.preventDefault();
+        selectCell({ rowId: paginatedRows[0].rowId, colKey: visibleColumns[0].key });
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (meta && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      if (!paginatedRows.length || !visibleColumns.length) return;
+      setCellAnchor({ rowId: paginatedRows[0].rowId, colKey: visibleColumns[0].key });
+      setFocusedCell({
+        rowId: paginatedRows[paginatedRows.length - 1].rowId,
+        colKey: visibleColumns[visibleColumns.length - 1].key,
+      });
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      void copySelection();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'x') {
+      e.preventDefault();
+      void cutSelection();
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      applyHistory(e.shiftKey ? 'redo' : 'undo');
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      applyHistory('redo');
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      fillFromEdge('down');
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      fillFromEdge('right');
+      return;
+    }
+    if (meta && e.shiftKey && (e.key === '=' || e.key === '+')) {
+      e.preventDefault();
+      if (canInsert) void onInsertRow?.();
+      return;
+    }
+    if (meta && (e.key === '-' || e.key === '_')) {
+      e.preventDefault();
+      if (!canDelete) return;
+      const ids = selectedRowIdsForDelete();
+      if (!ids.length) return;
+      const ok = window.confirm(ids.length === 1 ? 'Delete this row?' : `Delete ${ids.length} selected rows?`);
+      if (ok) onDeleteRows?.(ids);
+      return;
+    }
+    if (meta && e.key.toLowerCase() === 'v') {
+      return;
+    }
+
+    if (!focusedCell) return;
+
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      clearSelection();
+      return;
+    }
+    if (e.key === 'F2' || e.key === 'Enter') {
+      e.preventDefault();
+      startEdit();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setClipMark(null);
+      setCellAnchor(focusedCell);
+      setEditingCell(null);
+      setEditSeed(null);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (meta) {
+        const next = jumpTableEdge(paginatedRows, visibleColumns, focusedCell, 1, 0);
+        setFocusedCell(next);
+        if (!e.shiftKey) setCellAnchor(next);
+      } else moveFocus(1, 0, e.shiftKey);
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (meta) {
+        const next = jumpTableEdge(paginatedRows, visibleColumns, focusedCell, -1, 0);
+        setFocusedCell(next);
+        if (!e.shiftKey) setCellAnchor(next);
+      } else moveFocus(-1, 0, e.shiftKey);
+      return;
+    }
+    if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
+      e.preventDefault();
+      if (meta && e.key === 'ArrowRight') {
+        const next = jumpTableEdge(paginatedRows, visibleColumns, focusedCell, 0, 1);
+        setFocusedCell(next);
+        if (!e.shiftKey) setCellAnchor(next);
+      } else moveFocus(0, 1, e.shiftKey && e.key !== 'Tab');
+      return;
+    }
+    if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
+      e.preventDefault();
+      if (meta && e.key === 'ArrowLeft') {
+        const next = jumpTableEdge(paginatedRows, visibleColumns, focusedCell, 0, -1);
+        setFocusedCell(next);
+        if (!e.shiftKey) setCellAnchor(next);
+      } else moveFocus(0, -1, e.shiftKey && e.key !== 'Tab');
+      return;
+    }
+    if (!meta && !e.altKey && e.key.length === 1) {
+      e.preventDefault();
+      startEdit(e.key);
+    }
+  }, [
+    applyHistory,
+    canDelete,
+    canInsert,
+    clearSelection,
+    copySelection,
+    cutSelection,
+    editingCell,
+    fillFromEdge,
+    focusedCell,
+    moveFocus,
+    onDeleteRows,
+    onInsertRow,
+    paginatedRows,
+    scrollWrapperRef,
+    selectCell,
+    selectedRowIdsForDelete,
+    setCellAnchor,
+    setEditSeed,
+    setEditingCell,
+    setFocusedCell,
+    startEdit,
+    tableRootRef,
+    visibleColumns,
+  ]);
+
+  const handlePaste = useCallback((e: React.ClipboardEvent | ClipboardEvent) => {
+    if (editingCell || e.defaultPrevented) return;
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!text) return;
+    e.preventDefault();
+    pasteText(text);
+  }, [editingCell, pasteText]);
+
+  useEffect(() => {
+    if (editingCell || !pendingMoveRef.current) return;
+    const move = pendingMoveRef.current;
+    pendingMoveRef.current = null;
+    moveFocus(move.dr, move.dc, false);
+    focusGrid();
+  }, [editingCell, focusGrid, moveFocus]);
+
+  useEffect(() => {
+    const inTableScope = (target: EventTarget | null) => {
+      const root = tableRootRef.current;
+      if (!root) return false;
+      const node = target as Node | null;
+      const inTable = Boolean(node && root.contains(node));
+      const bodyFocused = document.activeElement === document.body;
+      if (inTable) return true;
+      return bodyFocused && Boolean(focusedCell);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!inTableScope(e.target)) return;
+      handleKeyDown(e);
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (!inTableScope(e.target)) return;
+      if (isTypingTarget(e.target) && editingCell) return;
+      handlePaste(e);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [editingCell, focusedCell, handleKeyDown, handlePaste, tableRootRef]);
+
+  return {
+    handleKeyDown,
+    handlePaste,
+    selectCell,
+    onCellMouseEnter,
+    startDrag,
+    range,
+    dragRef,
+    clipRange: clipMark?.range ?? null,
+    clipMode: clipMark?.mode ?? null,
+  };
 }

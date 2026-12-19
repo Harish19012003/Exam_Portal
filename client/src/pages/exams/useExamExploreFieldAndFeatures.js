@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import { tableFeaturesFor } from './examExploreFeatures';
 import { apiErrorMessage, getExamTable, saveExamTableConfig } from './examTableApi';
 import { normalizeFeaturesDraft } from './examTableHelpers';
+import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
 import {
   ensureFocusDateFields,
+  hasDateShiftTemplate,
+  isDateShiftField,
   mergeDateShiftFields,
   normalizeDateShiftsConfig,
 } from './dateShiftsConfig';
@@ -53,6 +56,8 @@ export function useExamExploreFieldAndFeatures({
   const fieldsSaveLockRef = useRef(false);
   /** Bumped on every tab switch / snapshot so in-flight saves and confirms abort. */
   const saveGenRef = useRef(0);
+  /** Avoid re-running date-shift column remesh in a loop for the same exam+view. */
+  const dateShiftRemeshKeyRef = useRef('');
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -227,6 +232,32 @@ export function useExamExploreFieldAndFeatures({
       setMessage,
     ],
   );
+
+  /**
+   * Date-shifts template can remain in features while the generated count columns
+   * (Max All Day / date · OP S1…) were dropped from fields — remesh once for admins.
+   */
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (String(view || '') !== DEFAULT_EXAM_VIEW) return;
+    if (appliedView !== view) return;
+    if (!fields.length) return;
+    const cfg = normalizeDateShiftsConfig(featuresRef.current?.dateShifts);
+    if (!hasDateShiftTemplate(cfg) || !(cfg.dates || []).length) return;
+    if ((fields || []).some(isDateShiftField)) return;
+    const remeshKey = `${examId}::${view}::dateshift-remesh`;
+    if (dateShiftRemeshKeyRef.current === remeshKey) return;
+    dateShiftRemeshKeyRef.current = remeshKey;
+    void handleApplyDateShifts(cfg);
+  }, [
+    isAdmin,
+    examId,
+    view,
+    appliedView,
+    fields,
+    featuresRef,
+    handleApplyDateShifts,
+  ]);
 
   const handleFeaturesChange = useCallback(
     (draft) => {

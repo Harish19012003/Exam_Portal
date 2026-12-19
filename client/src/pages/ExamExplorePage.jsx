@@ -1,4 +1,5 @@
-import { useConfirm } from '../feedback';
+import { useConfirm, useFeedback } from '../feedback';
+import { diagnoseExamDayBlank } from './exams/examDayBlankReason';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -78,6 +79,9 @@ import {
 
 export const ExamExplorePage = () => {
   const confirm = useConfirm();
+  const feedback = useFeedback();
+  /** Prevent re-spamming the blank-Exam-Day alert for the same cause. */
+  const examDayBlankAlertKeyRef = useRef('');
   const queryClient = useQueryClient();
   const params = useParams();
   const examId = examIdFromUrl(params.examId);
@@ -650,6 +654,7 @@ export const ExamExplorePage = () => {
     tableRows,
     uniqueAllRows,
     examDayPageRows,
+    examDayExpandSkipped,
     summaryLiveRows,
     rowsWithSummary,
     derivedFilteredRows,
@@ -688,6 +693,75 @@ export const ExamExplorePage = () => {
     rowsTotal,
     serverUniqueRollup: uniqueServerRollup,
   });
+
+  const examDayBlankDiagnosis = useMemo(() => {
+    const tableReady = Boolean(tableInfo);
+    if (
+      !examDayLive ||
+      status === 'loading' ||
+      showTableSkeleton ||
+      rowsLoading ||
+      rowsFetching
+    ) {
+      return null;
+    }
+    if (showPresetEmpty || showNoFieldsEmpty) {
+      return diagnoseExamDayBlank({
+        hasTable: tableReady,
+        fieldsCount: fields.length,
+        displayRowCount: 0,
+      });
+    }
+    if (!tableReady || fields.length === 0) return null;
+    if (displayTableRows.length > 0) return null;
+    return diagnoseExamDayBlank({
+      hasTable: tableReady,
+      fieldsCount: fields.length,
+      centerRows: tableRows,
+      rowsTotal,
+      dateShiftsConfig: centerListDateShifts,
+      dateFilterId: examDayDateFilterId,
+      rowsSearch,
+      rowsFilters,
+      expandSkipped: examDayExpandSkipped,
+      displayRowCount: displayTableRows.length,
+    });
+  }, [
+    examDayLive,
+    status,
+    tableInfo,
+    showTableSkeleton,
+    rowsLoading,
+    rowsFetching,
+    showPresetEmpty,
+    showNoFieldsEmpty,
+    fields.length,
+    displayTableRows.length,
+    tableRows,
+    rowsTotal,
+    centerListDateShifts,
+    examDayDateFilterId,
+    rowsSearch,
+    rowsFilters,
+    examDayExpandSkipped,
+  ]);
+
+  useEffect(() => {
+    if (!examDayBlankDiagnosis) {
+      examDayBlankAlertKeyRef.current = '';
+      return undefined;
+    }
+    const key = `${examId}|${view}|${examDayBlankDiagnosis.code}`;
+    if (examDayBlankAlertKeyRef.current === key) return undefined;
+    examDayBlankAlertKeyRef.current = key;
+    feedback.show('alert.warning', {
+      title: examDayBlankDiagnosis.title,
+      message: examDayBlankDiagnosis.reason,
+      tertiary: examDayBlankDiagnosis.fix,
+      okLabel: 'Got it',
+    });
+    return undefined;
+  }, [examDayBlankDiagnosis, examId, view, feedback]);
 
   /**
    * Export must cover the full filtered set, not only the current pager page,
@@ -1069,6 +1143,7 @@ export const ExamExplorePage = () => {
         handleImportRows={handleImportRows}
         importMatchKeys={importMatchKeys}
         importDefaultMatchKey={importDefaultMatchKey}
+        importMatchCompositeKeys={uniqueRowKeys}
         importExistingRows={importExistingRows}
         tablePerms={tablePerms}
         handleFeaturesChange={handleFeaturesChange}

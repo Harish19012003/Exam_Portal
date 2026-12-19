@@ -21,6 +21,7 @@ import { buildCalculationsClipboardText } from './utils/formatAggregation';
 import { getTableTheme } from './utils/tableTheme';
 import { readAggFooterExpanded, writeAggFooterExpanded } from './utils/prefsStorage';
 import { TableToolbar } from './components/TableToolbar';
+import { TableShortcuts } from './components/TableShortcuts';
 import { useSummaryChipsStore, pruneSummaryChipsToColumnKeys } from '../DynamicData/summaryChipsStore';
 import { useQuickFiltersStore, pruneQuickFilterFieldsToColumnKeys } from '../DynamicData/quickFiltersStore';
 import {
@@ -44,6 +45,7 @@ import { useTableFeatureConfig } from './hooks/useTableFeatureConfig';
 
 import type { RowActionsConfig, TableFeaturesConfig, DataRow, FilterValue } from './types';
 import { resolveTableColors, tableColorStyle } from './utils/tableColors';
+import { statusColorStyle } from './utils/statusColors';
 import { DEFAULT_FEATURES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, ROW_HEIGHT_MAX_PX, ROW_HEIGHT_MIN_PX, resolveActionsColumnWidthPx, resolveGridLines } from './types';
 
 import type { DynamicTableProps, DynamicTableVisibilityApi, TablePermissions } from './dynamicTableTypes';
@@ -75,6 +77,7 @@ export function DynamicTable({
   hasUserLayoutOverride = false,
   onRowUpdate,
   onRowDelete,
+  onInsertRow,
   onBulkUpdate,
   onBulkUpdateByScope,
   onRowDeleteByScope,
@@ -84,6 +87,7 @@ export function DynamicTable({
   onImportRows: onImportRowsProp,
   importMatchKeys,
   importDefaultMatchKey,
+  importMatchCompositeKeys,
   importExistingRows,
   importAllowReplaceAll = false,
   importModalColumns,
@@ -414,9 +418,10 @@ export function DynamicTable({
     pruneQuickFilterFieldsToColumnKeys(keys);
   }, [state.columns]);
 
-  const theme = getTableTheme(isDarkMode);
+  const theme = useMemo(() => getTableTheme(isDarkMode), [isDarkMode]);
   const gridLines = resolveGridLines(activeFeatures.gridLines);
   const tableColors = resolveTableColors(activeFeatures.tableColors, isDarkMode);
+  const statusThemeStyle = statusColorStyle(activeFeatures.statusColors);
   const { showSuccess, showNotice } = useDynamicTableFeedback(state);
 
   // When a field joins/leaves the quick-filter bar, migrate its value so both UIs stay in sync.
@@ -780,14 +785,30 @@ export function DynamicTable({
     ? state.columns.find(c => c.key === state.openFilterKey)
     : null;
 
-  const handleKeyDown = useKeyboardNav({
+  const tableRootRef = useRef<HTMLDivElement>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const canEditCells = allow('edit') && activeFeatures.enableCellEditing !== false;
+  const { handlePaste, selectCell, onCellMouseEnter, startDrag, range: cellRange, dragRef, clipRange, clipMode } = useKeyboardNav({
+    tableRootRef,
     scrollWrapperRef,
     focusedCell: state.focusedCell,
+    cellAnchor: state.cellAnchor,
+    editingCell: state.editingCell,
     editingRowIds: state.editingRowIds,
+    selectedRows: state.selectedRows,
     paginatedRows,
     visibleColumns,
+    canEdit: canEditCells,
+    canInsert: allow('create') && Boolean(onInsertRow || !serverPagination),
+    canDelete: allow('delete') && Boolean(onRowDelete),
+    enableCellEditing: activeFeatures.enableCellEditing !== false,
     setFocusedCell: state.setFocusedCell,
+    setCellAnchor: state.setCellAnchor,
     setEditingCell: state.setEditingCell,
+    setEditSeed: state.setEditSeed,
+    handleCellsSave: state.handleCellsSave,
+    onInsertRow: onInsertRow || (!serverPagination ? state.handleAddRow : undefined),
+    onDeleteRows: (ids) => state.handleDeleteSelected(ids),
   });
 
   useFocusScroll({
@@ -797,15 +818,17 @@ export function DynamicTable({
     columnWidths: effectiveColumnWidths,
     checkboxWidth: CHECKBOX_WIDTH,
     actionsWidth: ACTIONS_WIDTH,
+    pausedRef: dragRef,
   });
 
   useEffect(() => {
+    if (!state.editingCell) state.setEditSeed(null);
     if (!state.editingCell && scrollWrapperRef.current) {
       if (document.activeElement === document.body) {
         scrollWrapperRef.current.focus();
       }
     }
-  }, [state.editingCell, scrollWrapperRef]);
+  }, [state.editingCell, state.setEditSeed, scrollWrapperRef]);
 
   const hasFirstCol = Boolean(activeFeatures.enableRowSelection || activeFeatures.enableSubRows || activeFeatures.selectionColumn?.customIconElements?.some(e => e.enabled));
 
@@ -841,6 +864,7 @@ export function DynamicTable({
   return (
     <CenterInfoClickContext.Provider value={onCenterInfoOpen || null}>
     <div
+      ref={tableRootRef}
       className={isFullScreen ? `fixed inset-0 z-[9999] flex flex-col ${isDarkMode ? 'bg-gray-950' : 'bg-transparent'}` : `flex-1 flex flex-col overflow-hidden print:overflow-visible print:h-auto print:block bg-transparent gap-2 sm:gap-3`}
     >
       <div
@@ -848,7 +872,7 @@ export function DynamicTable({
         data-dt-head={tableColors.set.headerBg ? '' : undefined}
         data-dt-foot={tableColors.set.footerBg ? '' : undefined}
         data-dt-stripe={tableColors.stripe ? '' : undefined}
-        style={tableColorStyle(tableColors.set)}
+        style={{ ...tableColorStyle(tableColors.set), ...statusThemeStyle }}
       >
         {(rowsFetching || serverPagination?.isFetching) && (
           <div
@@ -925,6 +949,7 @@ export function DynamicTable({
           onLoadView={state.handleLoadView}
           onDeleteView={state.handleDeleteView}
           features={activeFeatures}
+          onOpenShortcuts={() => setShortcutsOpen((v) => !v)}
         />
 
         <DynamicTableSummaryStrip
@@ -944,7 +969,13 @@ export function DynamicTable({
         <DynamicTableGrid
           scrollWrapperRef={scrollWrapperRef}
           handleScroll={handleScroll}
-          handleKeyDown={handleKeyDown}
+          handlePaste={handlePaste}
+          selectCell={selectCell}
+          onCellMouseEnter={onCellMouseEnter}
+          startDrag={startDrag}
+          cellRange={cellRange}
+          clipRange={clipRange}
+          clipMode={clipMode}
           gridLines={gridLines}
           isDarkMode={isDarkMode}
           totalWidth={totalWidth}
@@ -1036,6 +1067,7 @@ export function DynamicTable({
         tableId={tableId}
         importMatchKeys={importMatchKeys}
         importDefaultMatchKey={importDefaultMatchKey}
+        importMatchCompositeKeys={importMatchCompositeKeys}
         importExistingRows={importExistingRows}
         importAllowReplaceAll={importAllowReplaceAll}
         importScopeLabel={importScopeLabel}
@@ -1048,6 +1080,11 @@ export function DynamicTable({
         setEditingRecordSidebarRow={setEditingRecordSidebarRow}
         activeFeatures={activeFeatures}
         showSuccess={showSuccess}
+      />
+      <TableShortcuts
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        isDarkMode={isDarkMode}
       />
     </div>
     </CenterInfoClickContext.Provider>

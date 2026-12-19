@@ -97,6 +97,10 @@ export const newRow = (dataType = 'text') => ({
   phoneValidationMode: 'none',
   phonePattern: '',
   phoneMessage: '',
+  aadhaarEnabled: false,
+  aadhaarStatusFieldKey: '',
+  aadhaarValidValue: 'Valid',
+  aadhaarInvalidValue: 'Not Valid',
   sharedFromView: '',
   sharedFromLabel: '',
   combineKeys: [],
@@ -125,7 +129,7 @@ export const rowFromField = (f) => {
           ? 'maxAllDay'
           : '';
   return {
-    ...newRow(f.dataType),
+    ...newRow(f.dataType === 'aadhaar' || f.aadhaarValidation?.enabled ? 'aadhaar' : f.dataType),
     label: f.label || '',
     key: f.key || '',
     apiHeader: String(f.apiHeader || '').trim() || String(f.label || '').trim(),
@@ -138,6 +142,10 @@ export const rowFromField = (f) => {
     phoneValidationMode: pv.mode || 'none',
     phonePattern: pv.pattern || '',
     phoneMessage: pv.message || '',
+    aadhaarEnabled: Boolean(f.aadhaarValidation?.enabled) || f.dataType === 'aadhaar',
+    aadhaarStatusFieldKey: String(f.aadhaarValidation?.statusFieldKey || ''),
+    aadhaarValidValue: String(f.aadhaarValidation?.validValue || 'Valid'),
+    aadhaarInvalidValue: String(f.aadhaarValidation?.invalidValue || 'Not Valid'),
     optionsSource:
       f.optionsSource === 'config' && f.configListId
         ? 'config'
@@ -247,6 +255,7 @@ export const rowToItem = (r, allowUnique = false, { seedApiHeader = false } = {}
     autoFill: r.autoFill,
     layout: r.layout,
     phoneValidation: buildPhoneValidation(r),
+    ...(buildAadhaarValidation(r) ? { aadhaarValidation: buildAadhaarValidation(r) } : {}),
     ...(r.sharedFromView ? { sharedFromView: r.sharedFromView } : {}),
     ...(r.sharedFromLabel ? { sharedFromLabel: r.sharedFromLabel } : {}),
     ...(r.dataType === 'combined' && Array.isArray(r.combineKeys) && r.combineKeys.length >= 2
@@ -386,6 +395,19 @@ export const changedField = (r, allowUnique = false, opts = {}) => {
   return sig(next) === sig(o) ? null : next;
 };
 
+export const buildAadhaarValidation = (row) => {
+  const type = row?.dataType;
+  if (type !== 'aadhaar' && !row?.aadhaarEnabled) return undefined;
+  const statusFieldKey = String(row.aadhaarStatusFieldKey || '').trim();
+  if (!statusFieldKey) return undefined;
+  return {
+    enabled: true,
+    statusFieldKey,
+    validValue: String(row.aadhaarValidValue || 'Valid').trim() || 'Valid',
+    invalidValue: String(row.aadhaarInvalidValue || 'Not Valid').trim() || 'Not Valid',
+  };
+};
+
 export const buildPhoneValidation = (row) => {
   if (row.dataType !== 'phone') return undefined;
   const mode = row.phoneValidationMode || 'none';
@@ -469,6 +491,10 @@ export const validateRows = (rows, existingFields, extraReserved, removedIds = [
 
     if (row.dataType === 'phone' && (row.lookupTable || row.lookupColumn) && !isLookupSourceRow(row)) {
       errors.optionsText = 'Select a table and match column';
+    }
+
+    if ((row.dataType === 'aadhaar' || row.aadhaarEnabled) && !String(row.aadhaarStatusFieldKey || '').trim()) {
+      errors.optionsText = 'Pick the Valid / Not Valid column';
     }
 
     if (row.dataType === 'fromExam' && !row.examFieldKey) {

@@ -171,6 +171,27 @@ export function createExamFieldSaveHandler({
         }
         : undefined;
 
+    const canAadhaar = form.dataType === 'aadhaar';
+    const aadhaarValidation = canAadhaar
+      ? {
+          enabled: true,
+          statusFieldKey: String(form.aadhaarValidation?.statusFieldKey || '').trim(),
+          validValue: String(form.aadhaarValidation?.validValue || 'Valid').trim() || 'Valid',
+          invalidValue: String(form.aadhaarValidation?.invalidValue || 'Not Valid').trim() || 'Not Valid',
+        }
+      : undefined;
+    if (aadhaarValidation && !aadhaarValidation.statusFieldKey) {
+      setError('Pick the Valid / Not Valid column for Aadhaar check.');
+      return;
+    }
+    if (
+      aadhaarValidation &&
+      !fields.some((f) => f.key === aadhaarValidation.statusFieldKey && f.id !== form.id)
+    ) {
+      setError('Valid / Not Valid column must be another field on this page.');
+      return;
+    }
+
     const supportsDefault =
       needsOptions &&
       (optionsSource === 'manual' || optionsSource === 'config') &&
@@ -237,6 +258,7 @@ export function createExamFieldSaveHandler({
         ? { defaultValue: allowMultiple ? [defaultValue] : defaultValue }
         : { defaultValue: undefined }),
       ...(phoneValidation ? { phoneValidation } : { phoneValidation: undefined }),
+      ...(aadhaarValidation ? { aadhaarValidation } : { aadhaarValidation: undefined }),
       ...(sequence ? { sequence } : { sequence: undefined }),
     };
 
