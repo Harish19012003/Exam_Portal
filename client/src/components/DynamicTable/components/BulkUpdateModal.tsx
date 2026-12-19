@@ -5,6 +5,7 @@ import type { ColumnConfig, FieldColumn } from '../types';
 import { DYNAMIC_DROPDOWN_PORTAL_CLASS, DynamicDropdown } from '../../DynamicData/fields';
 import { BulkLookupPicker, type BulkLookupPickMeta } from './BulkLookupPicker';
 import { BulkAssigneePicker, type BulkAssigneePickMeta } from './BulkAssigneePicker';
+import { constrainAadhaarTyping } from '@exam-view/shared';
 
 export type BulkUpdateScope = 'selected' | 'filtered' | 'all';
 /** Which editable fields to show in the Mass Edit list. */
@@ -315,10 +316,18 @@ export function BulkUpdateModal({
         return (
           <input
             type="text"
+            inputMode={col.aadhaarInput ? 'numeric' : undefined}
+            autoComplete={col.aadhaarInput ? 'off' : undefined}
+            maxLength={col.aadhaarInput ? 12 : undefined}
             value={String(value)}
-            onChange={e => handleValueChange(col.key, e.target.value)}
+            onChange={e =>
+              handleValueChange(
+                col.key,
+                col.aadhaarInput ? constrainAadhaarTyping(e.target.value) : e.target.value,
+              )
+            }
             className={inputCls}
-            placeholder={`Enter new ${col.label.toLowerCase()}...`}
+            placeholder={col.aadhaarInput ? '12-digit Aadhaar' : `Enter new ${col.label.toLowerCase()}...`}
           />
         );
     }

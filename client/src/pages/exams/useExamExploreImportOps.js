@@ -14,6 +14,9 @@ import {
   CALLING_EXPAND_MODES,
   CALLING_LABEL_MODES,
   DEFAULT_EXAM_VIEW,
+  aadhaarEntriesError,
+  applyAadhaarStatusToPatch,
+  sanitizeAadhaarEntries,
   isOwnRowSetView,
   isSharedImportedField,
   normalizeCallingExpand,
@@ -461,7 +464,10 @@ export function useExamExploreImportOps({
               ? raw.split(',').map((x) => x.trim()).filter(Boolean)
               : raw;
         });
-        return Object.keys(values).length ? values : null;
+        if (!Object.keys(values).length) return null;
+        const aadhaarError = aadhaarEntriesError(fields, values);
+        if (aadhaarError) throw new Error(aadhaarError);
+        return applyAadhaarStatusToPatch(fields, {}, sanitizeAadhaarEntries(fields, values));
       })
       .filter(Boolean);
 

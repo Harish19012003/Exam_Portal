@@ -9,6 +9,7 @@ import {
   DATE_LINK_TYPES,
   emptyFieldForm,
   emptyPhoneValidation,
+  emptyAadhaarValidation,
   emptySequenceConfig,
   normalizeSequenceConfig,
   editorDataTypeForField,
@@ -431,6 +432,13 @@ export const ExamFieldBuilder = ({
         mode: phoneVal.mode || 'none',
         pattern: phoneVal.pattern || '',
         message: phoneVal.message || '',
+      },
+      aadhaarValidation: {
+        ...emptyAadhaarValidation(),
+        ...(field.aadhaarValidation && typeof field.aadhaarValidation === 'object'
+          ? field.aadhaarValidation
+          : {}),
+        enabled: Boolean(field.aadhaarValidation?.enabled),
       },
       sequence: normalizeSequenceConfig(field.sequence || emptySequenceConfig()),
     });

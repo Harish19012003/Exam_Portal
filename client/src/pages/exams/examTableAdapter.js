@@ -1,4 +1,9 @@
-import { CENTER_CODE_KEY, EXAM_DAY_STATUS_OPTIONS, isSharedImportedField } from '@exam-view/shared';
+import {
+  CENTER_CODE_KEY,
+  EXAM_DAY_STATUS_OPTIONS,
+  isAadhaarNumberField,
+  isSharedImportedField,
+} from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import {
@@ -20,7 +25,7 @@ import {
 /** Map builder field types onto DynamicTable DataType */
 const toTableDataType = (field) => {
   const t = getEffectiveDataType(field);
-  if (t === 'code' || t === 'mono' || t === 'sequence') return 'text';
+  if (t === 'code' || t === 'mono' || t === 'sequence' || t === 'aadhaar') return 'text';
   if (t === 'smartPick') return 'dropdown';
   if (t === 'dot') return 'boolean';
   if (t === 'linked' || t === 'fromExam' || t === 'combined' || t === 'summary' || t === 'lookup') {
@@ -171,6 +176,9 @@ export const buildFieldColumns = (fields = [], { dateShifts = null, centerInfoPo
             ...resolvePhoneValidation(field),
           }
         : undefined,
+      ...(isAadhaarNumberField(field)
+        ? { aadhaarInput: true, maxLength: 12 }
+        : {}),
       // All day / Summary accent from field.color or features.dateShifts.
       ...(accentColor ? { accentColor } : {}),
       ...(centerInfoPopupActive && field.key === CENTER_CODE_KEY ? { openCenterInfo: true } : {}),
