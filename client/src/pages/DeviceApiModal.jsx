@@ -172,7 +172,7 @@ export const DeviceApiModal = ({
   const showParamExamAadhaar = !reportOnly;
   const showTrainingTypeVars = viewKey === 'training';
   /** Raw enrollment tabs + Training always replace on fetch. */
-  const forceReplaceOnFetch = isEnrollmentRawTab(viewKey) || showTrainingTypeVars;
+  const forceReplaceOnFetch = isEnrollmentRawTab(viewKey) || showTrainingTypeVars || !reportOnly;
   const examAadhaarKey = resolveExamAadhaar(form.examAadhaar);
   const trainingTypeMap = resolveAadhaarTypes(form.aadhaarTypes);
   const trainingTypeValue = trainingTypeMap[examAadhaarKey];
@@ -389,6 +389,44 @@ export const DeviceApiModal = ({
       setWasScheduled(Boolean(saved.schedule?.enabled));
       setDirty(false);
       onNotify?.('API request saved.');
+      if (!reportOnly) {
+        if (!String(examId || '').trim()) {
+          onNotify?.('Token saved. Select a bio exam, then use Auto-Load from Token to fill shifts.');
+          return;
+        }
+        let loaded;
+        try {
+          loaded = unwrap(
+            await apiClient.post('/devices/shifts/load', {
+              examId: String(examId || ''),
+              confirmReplace: false,
+            }),
+          );
+        } catch (err) {
+          if (err.response?.status !== 409) throw err;
+          const ok = await confirm({
+            title: 'Replace Param shifts?',
+            message:
+              'Token saved. Load every shift id, date, shift name, and ES/TS type from this token? Current Param rows for this exam will be replaced.',
+            confirmLabel: 'Load shifts',
+            destructive: true,
+          });
+          if (!ok) return;
+          loaded = unwrap(
+            await apiClient.post('/devices/shifts/load', {
+              examId: String(examId || ''),
+              confirmReplace: true,
+            }),
+          );
+        }
+        const counts = loaded.shiftCounts || {};
+        onNotify?.(
+          `Loaded ${loaded.imported || 0} shift${loaded.imported === 1 ? '' : 's'} from token` +
+            (counts.total ? ` (${counts.es || 0} ES, ${counts.ts || 0} TS)` : '') +
+            '.',
+        );
+        await onFetched?.();
+      }
     });
 
   const test = (overrideMode = null) => {
@@ -432,7 +470,9 @@ export const DeviceApiModal = ({
             ? 'Training fetches each Param TS shift only, stores centre unique Device / BioDevice counts and ID lists, and replaces previous summaries.'
             : isEnrollmentRawTab(viewKey)
               ? 'Requires a filled currentshift. Replaces the previous shift’s raw rows in the shared enrollment store (Aadhaar / Failed Reason / Non Aadhaar share the same source).'
-              : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
+              : !reportOnly
+                ? 'This loads every shift id, date, shift name, and ES/TS type from the saved token and replaces the current Param rows for this exam.'
+                : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
           confirmLabel: 'Fetch and replace',
           destructive: true,
         });
@@ -446,7 +486,11 @@ export const DeviceApiModal = ({
           view: viewKey,
         }),
       );
-      onNotify?.(`Imported ${res.imported} row${res.imported === 1 ? '' : 's'}${res.skipped ? `, skipped ${res.skipped} already there` : ''}${res.removed ? `, removed ${res.removed} old` : ''}.`);
+      onNotify?.(
+        !reportOnly && res.shiftCounts
+          ? `Loaded ${res.imported} shift${res.imported === 1 ? '' : 's'} from token (${res.shiftCounts.es || 0} ES, ${res.shiftCounts.ts || 0} TS).`
+          : `Imported ${res.imported} row${res.imported === 1 ? '' : 's'}${res.skipped ? `, skipped ${res.skipped} already there` : ''}${res.removed ? `, removed ${res.removed} old` : ''}.`,
+      );
       await onFetched?.();
       onClose();
     });

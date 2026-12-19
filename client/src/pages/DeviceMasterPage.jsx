@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useToast } from '../components/ui/Toast';
+import { useConfirm } from '../feedback';
 import { Button, IconButton } from '../components/Button';
 import { PageHeading, PageShell } from '../components/PageHeading';
 import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
-import { ListPlus, Plus, Settings, SlidersHorizontal } from 'lucide-react';
+import { ListPlus, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
@@ -65,12 +66,14 @@ export const DeviceMasterPage = () => {
 
   // Confirmations and errors show as toasts (top right) instead of a banner that shifts the table down.
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const setSuccessMsg = useCallback((message) => { if (message) addToast(message, 'success'); }, [addToast]);
   const setErrorMsg = useCallback((message) => { if (message) addToast(message, 'error'); }, [addToast]);
   const [bulkFieldsOpen, setBulkFieldsOpen] = useState(false);
   const [manageFieldsOpen, setManageFieldsOpen] = useState(false);
   const [manageStartNew, setManageStartNew] = useState(false);
   const [apiOpen, setApiOpen] = useState(false);
+  const [loadingShifts, setLoadingShifts] = useState(false);
   const saveChain = useRef(Promise.resolve());
   const [savingFields, setSavingFields] = useState(false);
   const [fieldsError, setFieldsError] = useState('');
@@ -109,6 +112,42 @@ export const DeviceMasterPage = () => {
   const refreshRows = useCallback(async () => {
     await refetchList();
   }, [refetchList]);
+
+  const loadShiftsFromToken = useCallback(async () => {
+    if (!bioExamId) {
+      setErrorMsg('Select a bio exam before loading shifts from the token.');
+      return;
+    }
+    if (rows.length) {
+      const ok = await confirm({
+        title: 'Replace Param shifts?',
+        message:
+          'This loads every shift id, date, shift name, and ES/TS type from the saved token and replaces the current Param rows for this exam.',
+        confirmLabel: 'Load shifts',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    setLoadingShifts(true);
+    try {
+      const res = await apiClient.post('/devices/shifts/load', {
+        examId: String(bioExamId),
+        confirmReplace: true,
+      });
+      const data = res.data?.data || res.data || {};
+      const counts = data.shiftCounts || {};
+      setSuccessMsg(
+        `Loaded ${data.imported || 0} shift${data.imported === 1 ? '' : 's'} from token` +
+          (counts.total ? ` (${counts.es || 0} ES, ${counts.ts || 0} TS)` : '') +
+          '.',
+      );
+      await refetchList();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || err.message || 'Could not load shifts from the token.');
+    } finally {
+      setLoadingShifts(false);
+    }
+  }, [bioExamId, rows.length, refetchList, setErrorMsg, setSuccessMsg, confirm]);
 
   const openAddField = () => {
     setManageStartNew(true);
@@ -388,6 +427,13 @@ export const DeviceMasterPage = () => {
         actions={
           canConfigure ? (
             <>
+              <Button
+                icon={<RefreshCw size={16} />}
+                onClick={loadShiftsFromToken}
+                disabled={loadingShifts || !bioExamId}
+              >
+                {loadingShifts ? 'Loading shifts…' : 'Auto-Load from Token'}
+              </Button>
               <IconButton label="Fetch data from an API (admin)" onClick={() => setApiOpen(true)}>
                 <Settings size={16} strokeWidth={2} />
               </IconButton>

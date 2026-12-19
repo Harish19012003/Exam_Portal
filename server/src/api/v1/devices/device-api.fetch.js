@@ -144,7 +144,7 @@ const csvToRecords = (text) => {
 };
 
 // ─── Low-level HTTP request ───────────────────────────────────────────────────
-const request = (rawConfig, opts = {}) =>
+export const request = (rawConfig, opts = {}) =>
   new Promise((resolve, reject) => {
     const config = applyProperties(rawConfig, opts);
     const url = new URL(config.url);
@@ -202,7 +202,7 @@ const withLoginCredentials = (properties, auth) => {
 };
 
 /** When login-first is on: call the login URL, read the token, then merge it into script properties. */
-const applyAuth = async (config) => {
+export const applyAuth = async (config) => {
   const auth = config.auth;
   if (!auth?.enabled) return config;
 
