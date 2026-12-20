@@ -119,7 +119,7 @@ export const buildUserImportColumns = (tags = []) => [
  * Full column set for the main table. The Tags column is built from the current
  * tag list so filter options and chip colours stay in step with the tag store.
  */
-export const buildUserColumns = (tags) => [
+export const buildUserColumns = (tags, groups = []) => [
   ...USER_COLUMNS,
   {
     key: 'tags',
@@ -131,6 +131,18 @@ export const buildUserColumns = (tags) => [
     visible: true,
     width: 240,
     editable: true,
+    filterable: true,
+    sortable: false,
+  },
+  {
+    key: 'groups',
+    label: 'Groups',
+    dataType: 'tags',
+    options: groups.map((g) => g.name).filter(Boolean),
+    order: 3.2,
+    visible: true,
+    width: 220,
+    editable: false,
     filterable: true,
     sortable: false,
   },
