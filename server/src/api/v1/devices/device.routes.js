@@ -27,6 +27,7 @@ router.get('/tabs/:view/facets', deviceController.listTabFacets);
 router.post('/tabs/:view/delete', deviceController.deleteTabRows);
 
 router.post('/import', deviceController.importDevices);
+router.post('/bulk-patch', deviceController.bulkPatchDevices);
 router.post('/delete', deviceController.deleteDevices);
 
 router.get('/', deviceController.listDevices);

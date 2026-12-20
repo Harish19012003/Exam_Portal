@@ -35,6 +35,7 @@ export const DeviceApiRequestTab = ({
   setUrlTouched,
   reportOnly,
   showTrainingTypeVars,
+  showScanShiftVars,
   showParamExamAadhaar,
   examAadhaarKey,
   trainingTypeValue,
@@ -133,7 +134,9 @@ export const DeviceApiRequestTab = ({
         <span className="sv-api-muted">
           {showTrainingTypeVars
             ? 'Param exam Aadhaar → transactions; Non Aadhaar → biometric_enrollments (override strings below if needed). Only Param TS shifts are fetched.'
-            : isEnrollmentRawTab(viewKey)
+            : showScanShiftVars
+              ? 'Enter the S1 and S2 TrustView shift ids. Fetch downloads biometric_enrollments for both with the Param token, then lists rolls that are in one shift and missing from the other.'
+              : isEnrollmentRawTab(viewKey)
               ? 'Set currentshift to a Param shift id (blank/bank not allowed). Fetch always replaces the previous shift\u2019s raw rows in the shared enrollment store.'
               : reportOnly
                 ? 'Inherits Param\u2019s currentshift by default (blank/bank on Param = all ES shifts; a shift id = that shift only). Add currentshift here to override for this report\u2019s manual fetch \u2014 blank/bank = all ES, or a shift id for one. Remove it to inherit Param again.'
@@ -161,6 +164,44 @@ export const DeviceApiRequestTab = ({
           <small className="sv-api-muted">
             Applies to this exam. Training uses it to pick which type to fetch.
           </small>
+        </div>
+      )}
+      {showScanShiftVars && (
+        <div className="dv-api-aadhaar-types">
+          <span className="sv-api-label">S1 and S2 shift ids</span>
+          <span className="sv-api-muted">
+            Shift 1 is S1. Shift 2 is S2. Each centre shows rolls enrolled in S1 and not in S2, and rolls enrolled in S2 and not in S1.
+          </span>
+          {[
+            { name: 'shift1', label: 'S1 shift id', placeholder: 'Param S1 shift code' },
+            { name: 'shift2', label: 'S2 shift id', placeholder: 'Param S2 shift code' },
+          ].map(({ name, label, placeholder }) => {
+            const index = form.properties.findIndex(
+              (p) => String(p?.name || '').trim().toLowerCase() === name,
+            );
+            const value = index >= 0 ? form.properties[index].value : '';
+            return (
+              <label className="sv-api-field" key={name}>
+                <span>{label}</span>
+                <input
+                  aria-label={label}
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  value={value}
+                  onChange={(e) => {
+                    const nextValue = e.target.value;
+                    if (index >= 0) {
+                      setProperty(index, { value: nextValue });
+                      return;
+                    }
+                    change({
+                      properties: [...form.properties, { name, value: nextValue }],
+                    });
+                  }}
+                />
+              </label>
+            );
+          })}
         </div>
       )}
       {showTrainingTypeVars && (
@@ -220,7 +261,14 @@ export const DeviceApiRequestTab = ({
             const nameLower = String(p.name || '').trim().toLowerCase();
             const hideTokenRow = reportOnly && nameLower === 'token';
             const hideTypeRow = showTrainingTypeVars && nameLower === 'type';
-            if (hideTokenRow || hideTypeRow) return null;
+            const hideScanShiftRow =
+              showScanShiftVars &&
+              (nameLower === 'shift1' ||
+                nameLower === 'shift2' ||
+                nameLower === 'type' ||
+                nameLower === 'currentshift' ||
+                nameLower === 'current_shift');
+            if (hideTokenRow || hideTypeRow || hideScanShiftRow) return null;
             const secretProp = !fromLogin && (isSecretName(p.name) || isMaskedValue(p.value));
             const propSecretKey = secretKey('property', p.name);
             const propVisible = !!secretVisible[propSecretKey];

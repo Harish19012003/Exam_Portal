@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { AppFooter } from '../components/AppFooter/AppFooter';
 import { examIdFromUrl, examPath } from '../pages/exams/examUrl';
 import { useExamsList } from '../hooks/useExamsQuery';
@@ -470,9 +470,24 @@ const DashboardLayoutInner = () => {
   );
   const {
     examId: deviceMasterBioExamId,
+    selectedExamId: deviceMasterSelectedExamId,
     label: deviceMasterBioExamLabel,
     setExamId: rememberDeviceMasterBioExam,
   } = useDeviceMasterBioExam();
+  // Device Master used to keep its own last exam. Opening it from Exam Day must
+  // follow the exam in context, and must not jump to a different bio exam.
+  const deviceMasterRoute = location.pathname.replace(/\/$/, '').startsWith('/device-master');
+  const wasOnDeviceMasterRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!deviceMasterRoute) {
+      wasOnDeviceMasterRef.current = false;
+      return;
+    }
+    if (wasOnDeviceMasterRef.current) return;
+    wasOnDeviceMasterRef.current = true;
+    if (!lastExamId) return;
+    rememberDeviceMasterBioExam(lastExamId);
+  }, [deviceMasterRoute, lastExamId, rememberDeviceMasterBioExam]);
 
   return (
     <div className="layout">
@@ -786,7 +801,7 @@ const DashboardLayoutInner = () => {
                         <ExamSwitcher examId={examPageId} label={currentBreadcrumb.tail} />
                       ) : currentBreadcrumb.bioExamSwitcher ? (
                         <ExamSwitcher
-                          examId={deviceMasterBioExamId}
+                          examId={deviceMasterSelectedExamId || deviceMasterBioExamId}
                           label={deviceMasterBioExamLabel}
                           bioOnly
                           emptyLabel="No bio exams yet."

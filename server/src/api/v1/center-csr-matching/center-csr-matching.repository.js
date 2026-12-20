@@ -1,5 +1,5 @@
 import { ObjectId } from '@mikro-orm/mongodb';
-import { getEm } from '../../../database/connection.js';
+import { getDb, getEm } from '../../../database/connection.js';
 import { CenterCsrMatching } from '../../../database/entities/index.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
@@ -35,6 +35,16 @@ export class CenterCsrMatchingRepository {
 
   async findById(id) {
     return toApi(await this.#findRaw(id));
+  }
+
+  async findByIds(ids) {
+    const list = [...new Set((ids || []).map((id) => String(id || '').trim()).filter(Boolean))];
+    if (!list.length) return [];
+    const em = getEm();
+    const docs = await em.aggregate(CenterCsrMatching, [
+      { $match: { _id: { $in: list.map((id) => new ObjectId(id)) } } },
+    ]);
+    return docs.map(toApi);
   }
 
   async findAll() {
@@ -163,6 +173,35 @@ export class CenterCsrMatchingRepository {
     const n = affected(await em.nativeUpdate(CenterCsrMatching, where, update));
     if (n === 0) throw conflict();
     return true;
+  }
+
+  /**
+   * Apply many partial updates in one bulkWrite.
+   * `patches`: [{ id, values }] — values are already validated custom fields.
+   */
+  async updateMany(patches) {
+    const list = Array.isArray(patches) ? patches.filter((p) => p?.id) : [];
+    if (!list.length) return 0;
+    const em = getEm();
+    const docs = await em.aggregate(CenterCsrMatching, [
+      { $match: { _id: { $in: list.map((p) => new ObjectId(String(p.id))) } } },
+    ]);
+    const byId = new Map(docs.map((doc) => [String(doc._id), doc]));
+    const now = new Date();
+    const ops = list.map((patch) => {
+      const doc = byId.get(String(patch.id));
+      if (!doc) throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
+      const current = doc.version ?? 1;
+      const legacy = doc.values && typeof doc.values === 'object' ? doc.values : null;
+      const { exam_id: _ignoreExamId, ...safeData } = patch.values || {};
+      const update = {
+        $set: { ...(legacy || {}), ...safeData, version: current + 1, updated_at: now },
+      };
+      if (doc.values !== undefined) update.$unset = { values: '' };
+      return { updateOne: { filter: { _id: doc._id }, update } };
+    });
+    const res = await getDb().collection('device_center_csr_matching').bulkWrite(ops, { ordered: false });
+    return Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
 
   async deleteMany(ids) {

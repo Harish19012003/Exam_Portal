@@ -35,6 +35,15 @@
   box-sizing: border-box;
 }
 
+.page-heading-lead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
 .page-title-block {
   display: flex;
   align-items: center;

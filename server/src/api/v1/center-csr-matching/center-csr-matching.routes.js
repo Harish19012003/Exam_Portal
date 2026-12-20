@@ -11,6 +11,7 @@ router.get('/config', controller.getConfig);
 router.put('/config', controller.saveConfig);
 
 router.post('/import', controller.importRows);
+router.post('/bulk-patch', controller.bulkPatchRows);
 router.post('/delete', controller.deleteRows);
 
 router.get('/facets', controller.listFacets);

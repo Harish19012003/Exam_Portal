@@ -85,6 +85,75 @@ export async function createRow(input, examId) {
   return getRowById(id);
 }
 
+const MAX_BULK_PATCH = 500;
+
+export async function getRowsByIds(ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map((id) => toId(id)))];
+  if (!list.length) return [];
+  const fields = await getCustomFields();
+  const rows = await centerCsrMatchingRepository.findByIds(list);
+  return rows.map((row) => decodeRow(row, fields));
+}
+
+/** Batch partial update for Bulk Import. Avoids reloading every exam row for each patch. */
+export async function bulkPatchRows(patches, examId) {
+  const fields = await getCustomFields();
+  requireFields(fields);
+  if (!Array.isArray(patches) || !patches.length) throw validationError('No rows to update');
+  if (patches.length > MAX_BULK_PATCH) {
+    throw validationError(`Update at most ${MAX_BULK_PATCH} rows at a time`);
+  }
+  const scopedExamId = String(examId || '').trim();
+  const seen = new Set();
+  const ids = patches.map((patch, i) => {
+    const id = toId(patch?.id);
+    if (seen.has(id)) throw validationError(`Row ${i + 1}: duplicate row id`);
+    seen.add(id);
+    return id;
+  });
+  const existing = await centerCsrMatchingRepository.findByIds(ids);
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  if (existing.length !== ids.length) {
+    throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const prepared = patches.map((patch, i) => {
+    const row = byId.get(ids[i]);
+    const rowExamId = String(row.exam_id || '').trim();
+    if (scopedExamId && rowExamId !== scopedExamId) {
+      throw validationError(`Row ${i + 1}: row does not belong to this exam`);
+    }
+    let values = prepare(fields, patch?.values || {}, { partial: true, prefix: `Row ${i + 1}: ` });
+    values = stripSequenceKeys(fields, values);
+    return { id: ids[i], values, examId: rowExamId };
+  });
+
+  const uniq = uniqueFields(fields).map((f) => f.key);
+  const examIds = [...new Set(prepared.map((row) => row.examId).filter(Boolean))];
+  for (const scopeId of examIds) {
+    const siblings = uniq.length ? await centerCsrMatchingRepository.listUniqueFieldSlice(scopeId, uniq) : [];
+    prepared
+      .filter((row) => row.examId === scopeId)
+      .forEach((row) => {
+        assertUniqueValues(fields, row.values, siblings, { excludeId: row.id });
+        const sibling = siblings.find((item) => String(item.id) === row.id);
+        if (!sibling) return;
+        uniq.forEach((key) => {
+          if (key in row.values) sibling[key] = row.values[key];
+        });
+      });
+  }
+
+  const updated = await centerCsrMatchingRepository.updateMany(
+    prepared.map(({ id, values }) => ({ id, values })),
+  );
+  if (updated !== prepared.length) {
+    throw new AppError('Some rows could not be updated. Refresh and try again.', 409, ERROR_CODES.CONFLICT_VERSION_MISMATCH);
+  }
+  examIds.forEach((id) => invalidateCenterCsrListCache(id));
+  return { success: true, updated };
+}
+
 export async function updateRow(id, input, version) {
   const fields = await getCustomFields();
   const rowId = toId(id);

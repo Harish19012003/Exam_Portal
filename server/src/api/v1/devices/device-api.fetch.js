@@ -151,6 +151,8 @@ export const request = (rawConfig, opts = {}) =>
     const lib = url.protocol === 'https:' ? https : http;
     const payload = config.method === 'POST' && config.body.trim() ? config.body : null;
     const headers = { ...Object.fromEntries(config.headers.map((h) => [h.name, h.value])) };
+    const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : REQUEST_TIMEOUT_MS;
+    const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : MAX_RESPONSE_BYTES;
     if (!Object.keys(headers).some((k) => k.toLowerCase() === 'accept')) {
       headers.Accept = 'application/json, text/csv, */*';
     }
@@ -159,15 +161,79 @@ export const request = (rawConfig, opts = {}) =>
       headers['Content-Length'] = Buffer.byteLength(payload);
     }
 
-    const req = lib.request(url, { method: config.method, headers, lookup: safeLookup, timeout: REQUEST_TIMEOUT_MS }, (res) => {
+    const req = lib.request(url, { method: config.method, headers, lookup: safeLookup, timeout: timeoutMs }, (res) => {
       const chunks = [];
       let size = 0;
       res.on('data', (chunk) => {
         size += chunk.length;
-        if (size > MAX_RESPONSE_BYTES) { req.destroy(new Error('The API response is larger than 5 MB')); return; }
+        if (size > maxBytes) {
+          req.destroy(new Error(`The API response is larger than ${Math.round(maxBytes / 1048576)} MB`));
+          return;
+        }
         chunks.push(chunk);
       });
       res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('The API did not respond in time')));
+    req.on('error', reject);
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+
+/**
+ * Stream a GET/POST body without buffering the whole response.
+ * `onChunk` receives each Buffer. Error bodies are collected up to 8 KB.
+ */
+export const requestStream = (rawConfig, opts = {}, onChunk) =>
+  new Promise((resolve, reject) => {
+    const config = applyProperties(rawConfig, opts);
+    const url = new URL(config.url);
+    const lib = url.protocol === 'https:' ? https : http;
+    const payload = config.method === 'POST' && config.body.trim() ? config.body : null;
+    const headers = { ...Object.fromEntries(config.headers.map((h) => [h.name, h.value])) };
+    const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : REQUEST_TIMEOUT_MS;
+    const maxBytes = Number(opts.maxBytes) > 0 ? Number(opts.maxBytes) : MAX_RESPONSE_BYTES;
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === 'accept')) {
+      headers.Accept = 'text/csv, application/json, */*';
+    }
+    if (payload !== null) {
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    const req = lib.request(url, { method: config.method, headers, lookup: safeLookup, timeout: timeoutMs }, (res) => {
+      const status = res.statusCode || 0;
+      const ok = status >= 200 && status < 300;
+      const errChunks = [];
+      let errSize = 0;
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          req.destroy(new Error(`The API response is larger than ${Math.round(maxBytes / 1048576)} MB`));
+          return;
+        }
+        if (!ok) {
+          if (errSize < 8192) {
+            errChunks.push(chunk);
+            errSize += chunk.length;
+          }
+          return;
+        }
+        try {
+          onChunk?.(chunk);
+        } catch (error) {
+          req.destroy(error);
+        }
+      });
+      res.on('end', () =>
+        resolve({
+          status,
+          text: ok ? '' : Buffer.concat(errChunks).toString('utf8'),
+          bytes: size,
+        }),
+      );
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(new Error('The API did not respond in time')));
@@ -263,10 +329,10 @@ const errorReason = (text) => {
 };
 
 /** One download. `config` must already include a fresh login token when login-first is on. */
-const callApiOnce = async (config) => {
+export const callApiOnce = async (config, limits = {}) => {
   let res;
   try {
-    res = await request(config, { appendQuery: config.method === 'GET' });
+    res = await request(config, { appendQuery: config.method === 'GET', ...limits });
   } catch (error) {
     throw new AppError(`API request failed: ${error.message}`, 502, ERROR_CODES.VALIDATION_ERROR);
   }

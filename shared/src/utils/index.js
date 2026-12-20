@@ -14,6 +14,7 @@ export * from './syncPendingAggregate.js';
 export * from './csrAggregate.js';
 export * from './centerCsrLookup.js';
 export * from './trainingSummary.js';
+export * from './scanButNotEnrollCompare.js';
 
 /**
  * Pauses execution for a given number of milliseconds.
