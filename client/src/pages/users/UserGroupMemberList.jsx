@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowUpDown, Check, ListFilter, X } from 'lucide-react';
 import { TagChip } from './UserTagDialogs';
 import { ROLE_LABELS } from './usersPageHelpers';
 import { avatarColor, getInitials } from '../../components/DynamicTable/utils';
-import { SearchableSelect } from '../exams/SearchableSelect';
 import './UserTags.css';
 
 const PAGE_SIZE = 40;
@@ -87,11 +86,212 @@ const MemberIdentity = ({ user, tagById }) => {
   );
 };
 
+const MemberFilterPopover = ({
+  tags,
+  selectedTagIds,
+  onToggleTag,
+  onClearTags,
+  selectedRoleIds,
+  onToggleRole,
+  onClearRoles,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [tagSearch, setTagSearch] = useState('');
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const activeCount = selectedTagIds.size + selectedRoleIds.size;
+  const q = tagSearch.trim().toLowerCase();
+  const visibleTags = q ? tags.filter((t) => (t.name || '').toLowerCase().includes(q)) : tags;
+  const roles = Object.entries(ROLE_LABELS).map(([id, name]) => ({ id, name }));
+
+  return (
+    <div className="user-group-icon-pop" ref={wrapRef}>
+      <button
+        type="button"
+        className={`user-group-icon-btn${activeCount > 0 ? ' is-active' : ''}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={activeCount > 0 ? `Filter members (${activeCount} active)` : 'Filter members'}
+        title="Filter by tag or role"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <ListFilter size={15} aria-hidden="true" />
+        {activeCount > 0 && <em className="user-group-icon-badge">{activeCount}</em>}
+      </button>
+      {open && (
+        <div className="user-group-tag-menu user-group-filter-menu" role="dialog" aria-label="Filter by tag or role">
+          {tags.length > 0 && (
+            <div className="user-group-filter-section">
+              <div className="user-group-filter-heading">
+                <span>Tag</span>
+                {selectedTagIds.size > 0 && (
+                  <button type="button" className="user-group-tag-clear" onClick={onClearTags}>
+                    Clear
+                  </button>
+                )}
+              </div>
+              {tags.length > 8 && (
+                <input
+                  type="search"
+                  className="user-group-tag-search"
+                  value={tagSearch}
+                  placeholder="Search tags"
+                  onChange={(e) => setTagSearch(e.target.value)}
+                />
+              )}
+              <div className="user-group-tag-options">
+                {visibleTags.length === 0 ? (
+                  <div className="user-group-tag-empty">No tags match.</div>
+                ) : (
+                  visibleTags.map((tag) => {
+                    const id = String(tag.id);
+                    const checked = selectedTagIds.has(id);
+                    return (
+                      <label key={id} className={`user-group-tag-option${checked ? ' is-on' : ''}`}>
+                        <GroupCheck checked={checked} onChange={() => onToggleTag?.(id)} label={tag.name} />
+                        <TagChip tag={tag} />
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="user-group-filter-section">
+            <div className="user-group-filter-heading">
+              <span>Role</span>
+              {selectedRoleIds.size > 0 && (
+                <button type="button" className="user-group-tag-clear" onClick={onClearRoles}>
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="user-group-tag-options">
+              {roles.map((role) => {
+                const checked = selectedRoleIds.has(role.id);
+                return (
+                  <label key={role.id} className={`user-group-tag-option${checked ? ' is-on' : ''}`}>
+                    <GroupCheck checked={checked} onChange={() => onToggleRole?.(role.id)} label={role.name} />
+                    <span className={`role-badge-pill user-group-member-role ${role.id}`}>{role.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeCount > 0 && (
+            <div className="user-group-tag-foot">
+              <button
+                type="button"
+                className="user-group-tag-clear"
+                onClick={() => {
+                  onClearTags?.();
+                  onClearRoles?.();
+                  setTagSearch('');
+                }}
+              >
+                Clear all ({activeCount})
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const MemberSortPopover = ({ sort, onSort }) => {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const currentLabel = SORT_OPTIONS.find(([v]) => v === sort)?.[1] || 'Sort';
+
+  return (
+    <div className="user-group-icon-pop" ref={wrapRef}>
+      <button
+        type="button"
+        className={`user-group-icon-btn${sort !== 'name_asc' ? ' is-active' : ''}`}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label={`Sort members: ${currentLabel}`}
+        title={`Sort: ${currentLabel}`}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <ArrowUpDown size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="user-group-tag-menu user-group-sort-menu" role="listbox" aria-label="Sort members">
+          {SORT_OPTIONS.map(([value, label]) => {
+            const active = sort === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`user-group-sort-option${active ? ' is-on' : ''}`}
+                onClick={() => {
+                  onSort?.(value);
+                  setOpen(false);
+                }}
+              >
+                <span>{label}</span>
+                {active && <Check size={14} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+
 /** Loads people in pages as the list scrolls, instead of painting every user at once. */
 export const UserGroupMemberList = ({
   users,
   members,
+  tags = [],
   tagById = new Map(),
+  selectedTagIds = new Set(),
+  onToggleTag,
+  onClearTags,
+  selectedRoleIds = new Set(),
+  onToggleRole,
+  onClearRoles,
   query = '',
   sort = 'name_asc',
   onSort,
@@ -135,21 +335,21 @@ export const UserGroupMemberList = ({
               checked={allShownSelected}
               indeterminate={someShownSelected}
               onChange={onToggleShown}
-              label={query.trim() ? 'Select all matching' : 'Select all'}
+              label={query.trim() || selectedTagIds.size > 0 || selectedRoleIds.size > 0 ? 'Select all matching' : 'Select all'}
             />
-            <span>{query.trim() ? 'Select all matching' : 'Select all'}</span>
+            <span>{query.trim() || selectedTagIds.size > 0 || selectedRoleIds.size > 0 ? 'Select all matching' : 'Select all'}</span>
           </label>
-          <div className="user-group-sort">
-            <span>Sort</span>
-            <SearchableSelect
-              ariaLabel="Sort members"
-              value={sort}
-              options={SORT_OPTIONS.map(([value, label]) => ({ value, label }))}
-              onChange={(value) => onSort?.(value)}
-              searchThreshold={8}
-              portal
-              menuMinWidth={168}
+          <div className="user-group-list-tools">
+            <MemberFilterPopover
+              tags={tags}
+              selectedTagIds={selectedTagIds}
+              onToggleTag={onToggleTag}
+              onClearTags={onClearTags}
+              selectedRoleIds={selectedRoleIds}
+              onToggleRole={onToggleRole}
+              onClearRoles={onClearRoles}
             />
+            <MemberSortPopover sort={sort} onSort={onSort} />
           </div>
           <em>
             {members.size > 0 && (

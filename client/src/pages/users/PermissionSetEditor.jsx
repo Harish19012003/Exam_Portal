@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Lock,
+  LockOpen,
   Pencil,
   Search,
   SlidersHorizontal,
@@ -11,11 +13,18 @@ import {
 import { ROW_RULE_OPS, ROW_RULE_SYSTEM_FIELDS, TABLE_ACTIONS, DEVICE_MASTER_VIEWS } from '@exam-view/shared';
 import { apiClient } from '../../api/client';
 import { ActionsBlock, RowsBlock } from './PermissionSetDetails';
-import { EXAM_TAB_IDS, PERMISSION_PAGES, materializeExamTabs, tableActions, tableEntry } from './permissionPages';
+import { PERMISSION_PAGES, tableActions, tableEntry } from './permissionPages';
 import './PermissionSetEditor.css';
 import './PermissionSetLayout.css';
 
 const PAGE_LIST = PERMISSION_PAGES;
+
+const parentGroupId = (item) => {
+  if (!item?.depth) return null;
+  return item.page === 'device_master' ? 'device_master' : 'exams';
+};
+
+const isGroupParent = (item) => item?.id === 'exams' || item?.id === 'device_master';
 
 const COPY = {
   group: {
@@ -198,6 +207,7 @@ const fieldLevel = (entry, key, mode) => {
   const stored = entry?.columns?.[key];
   if (mode === 'deny' || mode === 'grant') return stored || '';
   if (stored) return stored;
+  if (Object.keys(entry?.columns || {}).length) return 'hidden';
   return defaultColumnLevel(entry?.actions);
 };
 
@@ -207,38 +217,35 @@ const fieldChecks = (entry, key, mode) => {
   if (mode === 'grant') return { view: level === 'view' || level === 'edit', update: level === 'edit' };
   const table = tableChecks(entry?.actions);
   return {
-    view: table.view && level !== 'hidden',
+    view: level === 'view' || level === 'edit',
     update: table.update && level === 'edit',
   };
 };
 
-const navAccess = (item, set, mode) => {
+const columnHeaderChecks = (entry, columns, mode) => {
+  let viewOn = 0;
+  let updateOn = 0;
+  columns.forEach((column) => {
+    const ticks = fieldChecks(entry, column.key, mode);
+    if (ticks.view) viewOn += 1;
+    if (ticks.update) updateOn += 1;
+  });
+  return {
+    view: columns.length > 0 && viewOn === columns.length,
+    viewPartial: viewOn > 0 && viewOn < columns.length,
+    update: columns.length > 0 && updateOn === columns.length,
+    updatePartial: updateOn > 0 && updateOn < columns.length,
+  };
+};
+
+const navAccess = (item, set) => {
   if (item.kind === 'page') {
     return { checked: Boolean(set.pages?.[item.id]), partial: false };
   }
-  const tableId = item.tables[0].id;
-  const entry = tableEntry(set, tableId);
-  const checks = tableChecks(tableActions(set, tableId));
-  const limited = Object.keys(entry.columns || {}).length > 0 || (entry.rows?.rules || []).length > 0;
-  if (mode === 'deny') {
-    return {
-      checked: checks.view,
-      partial: !checks.view && (checks.update || limited),
-    };
-  }
-  if (mode === 'grant') {
-    const full = checks.view && checks.update && !limited;
-    return {
-      checked: full,
-      partial: !full && (checks.view || checks.update || limited),
-    };
-  }
-  if (!checks.view) return { checked: false, partial: false };
-  if (checks.update && !limited) return { checked: true, partial: false };
-  return { checked: false, partial: true };
+  return { checked: tableChecks(tableActions(set, item.tables[0].id)).view, partial: false };
 };
 
-const pageScore = (item, set, mode) => {
+const pageScore = (item, set, mode, catalog) => {
   if (item.kind === 'page') {
     const on = Boolean(set.pages?.[item.id]);
     return { on: on ? 1 : 0, total: 1 };
@@ -246,14 +253,29 @@ const pageScore = (item, set, mode) => {
   let on = 0;
   let total = 0;
   item.tables.forEach((table) => {
-    const checks = tableChecks(tableActions(set, table.id));
-    total += 2;
-    if (checks.view) on += 1;
-    if (checks.update) on += 1;
+    const entry = tableEntry(set, table.id);
+    (catalog?.[table.id] || []).forEach((column) => {
+      const ticks = fieldChecks(entry, column.key, mode);
+      total += 2;
+      if (ticks.view) on += 1;
+      if (ticks.update) on += 1;
+    });
   });
-  if (mode === 'deny' && set.pages?.[item.page] && on === 0) return { on: 1, total: Math.max(total, 1) };
   return { on, total };
 };
+
+const NavLock = ({ open, disabled, label, onToggle, deny = false }) => (
+  <button
+    type="button"
+    aria-pressed={open}
+    aria-label={label}
+    disabled={disabled}
+    className={`perm-nav-lock${open ? ' open' : ''}${deny ? ' deny' : ''}`}
+    onClick={onToggle}
+  >
+    {open ? <LockOpen size={13} strokeWidth={1.75} aria-hidden="true" /> : <Lock size={13} strokeWidth={1.75} aria-hidden="true" />}
+  </button>
+);
 
 const PermCheck = ({ checked, partial = false, disabled, label, onToggle }) => (
   <button
@@ -282,6 +304,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
   const [fieldQuery, setFieldQuery] = useState('');
   const [selectedId, setSelectedId] = useState(PAGE_LIST[0].id);
   const [openTables, setOpenTables] = useState(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
 
   useEffect(() => {
     let alive = true;
@@ -293,9 +316,23 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
 
   const shownPages = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return PAGE_LIST;
-    return PAGE_LIST.filter((item) => `${item.label} ${item.description || ''}`.toLowerCase().includes(q));
-  }, [query]);
+    const matched = !q
+      ? PAGE_LIST
+      : PAGE_LIST.filter((item) => `${item.label} ${item.description || ''}`.toLowerCase().includes(q));
+    if (q) return matched;
+    return matched.filter((item) => {
+      const parent = parentGroupId(item);
+      return !parent || !collapsedGroups.has(parent);
+    });
+  }, [query, collapsedGroups]);
+
+  const toggleGroup = (id) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const selected = PAGE_LIST.find((item) => item.id === selectedId) || PAGE_LIST[0];
 
@@ -317,7 +354,6 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
 
   const updateTable = (area, tid, fn) => {
     const next = { pages: { ...set.pages }, tables: { ...set.tables } };
-    if (EXAM_TAB_IDS.includes(tid)) materializeExamTabs(next);
     const current = next.tables[tid] || {};
     const t = {
       actions: { ...(current.actions || tableActions(next, tid)) },
@@ -340,32 +376,38 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
       }
     });
 
+  const rememberFieldLevels = (t, tableId) => {
+    if (mode !== 'group') return;
+    const fallback = defaultColumnLevel(t.actions);
+    (catalog?.[tableId] || []).forEach((column) => {
+      if (!t.columns[column.key]) t.columns[column.key] = fallback;
+    });
+  };
+
+  const hideUnsetFields = (t, tableId) => {
+    if (mode !== 'group' || Object.keys(t.columns || {}).length) return;
+    (catalog?.[tableId] || []).forEach((column) => {
+      t.columns[column.key] = 'hidden';
+    });
+  };
+
   const toggleView = (area, tableId) =>
     updateTable(area, tableId, (t) => {
       const checks = tableChecks(t.actions);
       if (mode === 'deny') {
-        t.actions = checks.view ? {} : asActions(ALL_ACTIONS);
+        if (checks.view) delete t.actions.view;
+        else t.actions = { ...(t.actions || {}), view: true };
+        if (!Object.keys(t.actions).length) t.actions = {};
         return;
       }
-      if (checks.view) t.actions = {};
-      else t.actions = { view: true };
-    });
-
-  const toggleUpdate = (area, tableId) =>
-    updateTable(area, tableId, (t) => {
-      const checks = tableChecks(t.actions);
-      if (mode === 'deny') {
-        if (checks.update) UPDATE_ACTIONS.forEach((id) => delete t.actions[id]);
-        else UPDATE_ACTIONS.forEach((id) => {
-          t.actions[id] = true;
-        });
+      if (checks.view) {
+        rememberFieldLevels(t, tableId);
+        delete t.actions.view;
+        if (!Object.keys(t.actions || {}).length) t.actions = {};
         return;
       }
-      if (checks.update) {
-        t.actions = t.actions.view ? { view: true } : {};
-        return;
-      }
-      t.actions = { ...(t.actions || {}), view: true, create: true, edit: true };
+      hideUnsetFields(t, tableId);
+      t.actions = { ...(t.actions || {}), view: true };
     });
 
   const toggleFieldView = (area, tableId, key) =>
@@ -386,9 +428,73 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
         t.columns[key] = 'hidden';
         return;
       }
-      if (!t.actions.view) t.actions = { ...(t.actions || {}), view: true };
-      if (tableChecks(t.actions).update) t.columns[key] = 'view';
+      if (!t.actions.view) {
+        hideUnsetFields(t, tableId);
+        t.actions = { ...(t.actions || {}), view: true };
+      }
+      if (Object.keys(t.columns || {}).length) t.columns[key] = 'view';
+      else if (tableChecks(t.actions).update) t.columns[key] = 'view';
       else delete t.columns[key];
+    });
+
+  const toggleAllFieldView = (area, tableId, columns) =>
+    updateTable(area, tableId, (t) => {
+      const entry = { actions: t.actions, columns: t.columns };
+      const header = columnHeaderChecks(entry, columns, mode);
+      const enable = !(header.view && !header.viewPartial);
+      columns.forEach((column) => {
+        if (mode === 'deny') {
+          if (enable) t.columns[column.key] = 'hidden';
+          else if (t.columns[column.key] === 'hidden') delete t.columns[column.key];
+          return;
+        }
+        if (mode === 'grant') {
+          if (enable) {
+            if (t.columns[column.key] !== 'edit') t.columns[column.key] = 'view';
+          } else delete t.columns[column.key];
+          return;
+        }
+        if (!enable) {
+          t.columns[column.key] = 'hidden';
+          return;
+        }
+        if (!t.actions.view) {
+          hideUnsetFields(t, tableId);
+          t.actions = { ...(t.actions || {}), view: true };
+        }
+        if (t.columns[column.key] === 'hidden' || Object.keys(t.columns || {}).length) {
+          if (t.columns[column.key] !== 'edit') t.columns[column.key] = 'view';
+        } else if (tableChecks(t.actions).update) t.columns[column.key] = 'view';
+      });
+      if (mode === 'group' && !enable) t.actions = {};
+    });
+
+  const toggleAllFieldUpdate = (area, tableId, columns) =>
+    updateTable(area, tableId, (t) => {
+      const entry = { actions: t.actions, columns: t.columns };
+      const header = columnHeaderChecks(entry, columns, mode);
+      const enable = !(header.update && !header.updatePartial);
+      columns.forEach((column) => {
+        if (mode === 'deny') {
+          if (enable) {
+            if (t.columns[column.key] !== 'hidden') t.columns[column.key] = 'view';
+          } else if (t.columns[column.key] === 'view') delete t.columns[column.key];
+          return;
+        }
+        if (mode === 'grant') {
+          if (enable) t.columns[column.key] = 'edit';
+          else if (t.columns[column.key] === 'edit') t.columns[column.key] = 'view';
+          return;
+        }
+        if (!enable) {
+          if (t.columns[column.key] !== 'hidden') t.columns[column.key] = 'view';
+          return;
+        }
+        t.columns[column.key] = 'edit';
+      });
+      if (mode !== 'group') return;
+      if (enable) t.actions = { ...(t.actions || {}), view: true, create: true, edit: true };
+      else if (t.actions.view) t.actions = { view: true };
     });
 
   const toggleFieldUpdate = (area, tableId, key) =>
@@ -409,6 +515,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
         t.columns[key] = 'view';
         return;
       }
+      if (!t.actions.view) hideUnsetFields(t, tableId);
       t.actions = { ...(t.actions || {}), view: true, create: true, edit: true };
       t.columns[key] = 'edit';
     });
@@ -437,9 +544,6 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
       else delete next.pages[item.id];
       commit(next);
       return;
-    }
-    if (item.tables.some((table) => EXAM_TAB_IDS.includes(table.id))) {
-      materializeExamTabs(next);
     }
     item.tables.forEach((table) => {
       if (!enable) {
@@ -475,7 +579,6 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
   return (
     <div className={`perm-editor perm-editor--${mode} perm-shell`} aria-disabled={disabled}>
       <aside className="perm-nav" aria-label="Pages">
-        <div className="perm-nav-head">Pages</div>
         <label className="perm-nav-search">
           <Search size={14} aria-hidden="true" />
           <input
@@ -491,26 +594,40 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
           ) : (
             shownPages.map((item) => {
               const Icon = item.icon;
-              const score = pageScore(item, set, mode);
-              const access = navAccess(item, set, mode);
-              const tone = score.on === 0 ? 'empty' : score.on === score.total ? 'full' : 'partial';
+              const score = pageScore(item, set, mode, catalog);
+              const access = navAccess(item, set);
+              const scoreReady = item.kind === 'page' || Boolean(catalog);
+              const tone = !scoreReady || score.on === 0 ? 'empty' : score.on === score.total ? 'full' : 'partial';
+              const pageOpen = mode === 'deny' ? !access.checked : access.checked;
               const accessLabel = mode === 'deny'
-                ? `Block ${item.label}`
+                ? (access.checked ? `Stop blocking ${item.label}` : `Block ${item.label}`)
                 : mode === 'grant'
-                  ? `Allow extra access to ${item.label}`
-                  : `Allow ${item.label}`;
+                  ? (access.checked ? `Remove extra access to ${item.label}` : `Allow extra access to ${item.label}`)
+                  : (access.checked ? `Remove access to ${item.label}` : `Allow ${item.label}`);
+              const groupOpen = isGroupParent(item) && !collapsedGroups.has(item.id);
               return (
                 <div
                   key={item.id}
                   className={`perm-nav-item${item.depth ? ' is-child' : ''}${selected.id === item.id ? ' active' : ''}`}
                 >
-                  <PermCheck
-                    checked={access.checked}
-                    partial={access.partial}
+                  <NavLock
+                    open={pageOpen}
+                    deny={mode === 'deny'}
                     disabled={disabled}
                     label={accessLabel}
                     onToggle={() => toggleNavAccess(item)}
                   />
+                  {isGroupParent(item) ? (
+                    <button
+                      type="button"
+                      className={`perm-nav-fold${groupOpen ? ' open' : ''}`}
+                      aria-expanded={groupOpen}
+                      aria-label={`${groupOpen ? 'Collapse' : 'Expand'} ${item.label}`}
+                      onClick={() => toggleGroup(item.id)}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="perm-nav-open"
@@ -522,7 +639,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                   >
                     <Icon size={15} aria-hidden="true" />
                     <span>{item.label}</span>
-                    <em className={`perm-nav-count ${tone}`}>{score.on}/{score.total}</em>
+                    <em className={`perm-nav-count ${tone}`}>{scoreReady ? `${score.on}/${score.total}` : '—'}</em>
                   </button>
                 </div>
               );
@@ -561,9 +678,45 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
           <table className="perm-rights-table">
             <thead>
               <tr>
-                <th>Feature / capability</th>
-                <th>View</th>
-                <th>Update</th>
+                <th>Field</th>
+                <th>
+                  <div className="perm-col-head">
+                    <span>View</span>
+                    {selected.kind === 'area' && (catalog?.[selected.tables[0]?.id] || []).length > 0 && (() => {
+                      const table = selected.tables[0];
+                      const columns = catalog[table.id] || [];
+                      const header = columnHeaderChecks(tableEntry(set, table.id), columns, mode);
+                      return (
+                        <PermCheck
+                          checked={header.view}
+                          partial={header.viewPartial}
+                          disabled={disabled}
+                          label={`${mode === 'deny' ? 'Block view of' : 'View'} all fields`}
+                          onToggle={() => toggleAllFieldView(selected, table.id, columns)}
+                        />
+                      );
+                    })()}
+                  </div>
+                </th>
+                <th>
+                  <div className="perm-col-head">
+                    <span>Update</span>
+                    {selected.kind === 'area' && (catalog?.[selected.tables[0]?.id] || []).length > 0 && (() => {
+                      const table = selected.tables[0];
+                      const columns = catalog[table.id] || [];
+                      const header = columnHeaderChecks(tableEntry(set, table.id), columns, mode);
+                      return (
+                        <PermCheck
+                          checked={header.update}
+                          partial={header.updatePartial}
+                          disabled={disabled}
+                          label={`${mode === 'deny' ? 'Block updates to' : 'Update'} all fields`}
+                          onToggle={() => toggleAllFieldUpdate(selected, table.id, columns)}
+                        />
+                      );
+                    })()}
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -586,7 +739,6 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
               ) : (
                 selected.tables.map((table) => {
                   const entry = tableEntry(set, table.id);
-                  const checks = tableChecks(tableActions(set, table.id));
                   const columns = catalog?.[table.id] || [];
                   const q = fieldQuery.trim().toLowerCase();
                   const shownFields = q
@@ -594,28 +746,6 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                     : columns;
                   return (
                     <React.Fragment key={table.id}>
-                      <tr>
-                        <td>
-                          <strong>{table.label}</strong>
-                          {table.hint && <small>{table.hint}</small>}
-                        </td>
-                        <td>
-                          <PermCheck
-                            checked={checks.view}
-                            disabled={disabled}
-                            label={`${mode === 'deny' ? 'Block view of' : 'View'} ${table.label}`}
-                            onToggle={() => toggleView(selected, table.id)}
-                          />
-                        </td>
-                        <td>
-                          <PermCheck
-                            checked={checks.update}
-                            disabled={disabled}
-                            label={`${mode === 'deny' ? 'Block updates to' : 'Update'} ${table.label}`}
-                            onToggle={() => toggleUpdate(selected, table.id)}
-                          />
-                        </td>
-                      </tr>
                       {!catalog ? (
                         <tr>
                           <td colSpan={3}><small>Loading fields…</small></td>
@@ -625,12 +755,17 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                           <td colSpan={3}><small>This table has no fields yet.</small></td>
                         </tr>
                       ) : (
-                        shownFields.map((column) => {
+                        <>
+                        {shownFields.length === 0 ? (
+                          <tr>
+                            <td colSpan={3}><small>No fields match.</small></td>
+                          </tr>
+                        ) : shownFields.map((column) => {
                           const ticks = fieldChecks(entry, column.key, mode);
                           return (
                             <tr key={column.key} className="perm-field-row">
                               <td>
-                                <strong>{column.label}</strong>
+                                <span>{column.label}</span>
                               </td>
                               <td>
                                 <PermCheck
@@ -650,7 +785,8 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                               </td>
                             </tr>
                           );
-                        })
+                        })}
+                        </>
                       )}
                     </React.Fragment>
                   );
