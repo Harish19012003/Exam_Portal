@@ -158,6 +158,26 @@ export const createDevice = handle(async (req) => {
   return forClient(req, await deviceService.createDevice(values, examId));
 }, 201);
 
+export const bulkPatchDevices = handle(async (req) => {
+  assertTable(req, TABLE, 'edit');
+  const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
+  const examId = examIdFromReq(req);
+  const existing = await deviceService.getDevicesByIds(patches.map((patch) => patch?.id));
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  const keys = await autoKeys();
+  const prepared = patches.map((patch) => {
+    const row = byId.get(String(patch?.id || ''));
+    if (!row) throw new AppError('Device not found', 404, ERROR_CODES.NOT_FOUND);
+    assertRowVisible(req, TABLE, ruleValues(row));
+    const values = writableValues(req, TABLE, patch?.values ?? {}, keys);
+    const previous = splitRow(row).values;
+    assertWritable(req, TABLE, values, previous);
+    assertRowVisible(req, TABLE, { ...ruleValues(row), ...values });
+    return { id: String(row.id), values };
+  });
+  return deviceService.bulkPatchDevices(prepared, examId);
+});
+
 export const updateDevice = handle(async (req) => {
   assertTable(req, TABLE, 'edit');
   const existing = await loadVisible(req, req.params.id);
@@ -207,7 +227,9 @@ const configureOnly = (fn) => async (req) => {
 const viewFromReq = (req) =>
   String(req.query?.view || req.body?.view || 'devices').trim() || 'devices';
 
-export const getApiConfig = handle(configureOnly((req) => apiService.getApiConfig(viewFromReq(req))));
+export const getApiConfig = handle(
+  configureOnly((req) => apiService.getApiConfig(viewFromReq(req), examIdFromReq(req))),
+);
 export const revealApiSecret = handle(
   configureOnly((req) =>
     apiService.revealApiSecret(

@@ -11,6 +11,8 @@ import {
   stripHidden,
   writableValues,
 } from '../../../core/access.js';
+import { AppError } from '../../../core/errors.js';
+import { ERROR_CODES } from '@exam-view/shared';
 
 const handle = (fn, status = 200) => async (req, res, next) => {
   try {
@@ -131,6 +133,26 @@ export const createRow = handle(async (req) => {
   assertRowVisible(req, TABLE, values);
   return forClient(req, await rowService.createRow(values, examId));
 }, 201);
+
+export const bulkPatchRows = handle(async (req) => {
+  assertTable(req, TABLE, 'edit');
+  const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
+  const examId = examIdFromReq(req);
+  const existing = await rowService.getRowsByIds(patches.map((patch) => patch?.id));
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  const keys = await autoKeys();
+  const prepared = patches.map((patch) => {
+    const row = byId.get(String(patch?.id || ''));
+    if (!row) throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
+    assertRowVisible(req, TABLE, ruleValues(row));
+    const values = writableValues(req, TABLE, patch?.values ?? {}, keys);
+    const previous = splitRow(row).values;
+    assertWritable(req, TABLE, values, previous);
+    assertRowVisible(req, TABLE, { ...ruleValues(row), ...values });
+    return { id: String(row.id), values };
+  });
+  return rowService.bulkPatchRows(prepared, examId);
+});
 
 export const updateRow = handle(async (req) => {
   assertTable(req, TABLE, 'edit');

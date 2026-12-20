@@ -20,8 +20,11 @@ import {
   useCenterCsrMatchingConfig,
   useCenterCsrMatchingList,
 } from '../hooks/useCenterCsrMatchingQuery';
-import { useDevicesConfig } from '../hooks/useDevicesQuery';
+import { useDeviceMasterCreated, useDevicesConfig } from '../hooks/useDevicesQuery';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
+import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
+import { DeviceReportFetchShortcuts } from './exams/DeviceReportFetchShortcuts';
+import { CenterCsrDateShiftFilters } from './exams/CenterCsrDateShiftFilters';
 import { TABLE_IDS } from '../constants/tableIds';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
 import { buildFieldColumns } from './exams/examTableAdapter';
@@ -63,7 +66,8 @@ const FACET_FIELD_TYPES = new Set(['status', 'dropdown', 'select', 'multiselect'
 
 export const CenterCsrMatchingPage = () => {
   const configVersion = useConfigLists();
-  const { examId: bioExamId } = useDeviceMasterBioExam();
+  const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
+  const masterCreated = useDeviceMasterCreated(bioExamId);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return document.documentElement.getAttribute('data-theme') === 'dark' ||
            localStorage.getItem('theme') === 'dark';
@@ -145,8 +149,11 @@ export const CenterCsrMatchingPage = () => {
   });
   const showSkeleton =
     !layoutReady ||
+    !examsReady ||
+    masterCreated.isPending ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
     (configQuery.isPending && !configQuery.data);
+  const deviceMasterMissing = examsReady && (!isBioExam || !masterCreated.created);
 
   const { addToast } = useToast();
   const confirm = useConfirm();
@@ -694,8 +701,12 @@ export const CenterCsrMatchingPage = () => {
         createBatch: async (batch) => {
           await apiClient.post('/center-csr-matching/import', { examId: bioExamId, rows: batch });
         },
-        updateOne: async (id, values) => {
-          await apiClient.patch(`/center-csr-matching/${encodeURIComponent(id)}`, { values });
+        updateBatch: async (batch) => {
+          try {
+            await apiClient.post('/center-csr-matching/bulk-patch', { examId: bioExamId, patches: batch });
+          } catch (err) {
+            throw new Error(err.response?.data?.message || err.message || 'could not be updated');
+          }
         },
         deleteMany: async (ids) => {
           await apiClient.post('/center-csr-matching/delete', { ids });
@@ -763,10 +774,32 @@ export const CenterCsrMatchingPage = () => {
   return (
     <PageShell fill className="tables-page--dynamic">
       <PageHeading
+        className="device-fetch-heading"
         title={VIEW.title}
+        afterTitle={
+          !deviceMasterMissing ? (
+            <CenterCsrDateShiftFilters
+              examId={bioExamId}
+              filters={rowsFilters}
+              onFiltersChange={(next) => {
+                setRowsFilters(next && typeof next === 'object' ? next : {});
+                setRowsPage(1);
+              }}
+              disabled={!bioExamId || showSkeleton}
+            />
+          ) : null
+        }
         actions={
           canConfigure || canApiFetch ? (
             <>
+              {canApiFetch ? (
+                <DeviceReportFetchShortcuts
+                  examId={bioExamId}
+                  disabled={deviceMasterMissing}
+                  onNotify={setSuccessMsg}
+                  onError={setErrorMsg}
+                />
+              ) : null}
               {canConfigure && viewPresets.length > 1 ? (
                 <SearchableSelect
                   ariaLabel="Center-CSR-Matching device preset"
@@ -844,6 +877,8 @@ export const CenterCsrMatchingPage = () => {
       <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
         {showSkeleton ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, customFields.length || 4)} />
+        ) : deviceMasterMissing ? (
+          <DeviceMasterMissing examLabel={selectedExamId ? examLabel : ''} />
         ) : (
           <DynamicTable
             key={`center_csr_layout_${layoutEpoch}_${configVersion}_${customFields.map((f) => f.key).join(',')}`}

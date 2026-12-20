@@ -371,6 +371,11 @@ export function DynamicTable({
         showEdit: baseFeatures.rowActions?.showEdit !== false && allow('edit'),
         showDelete: baseFeatures.rowActions?.showDelete !== false && allow('delete'),
         showDuplicate: Boolean(baseFeatures.rowActions?.showDuplicate) && allow('create'),
+        customButtons: (baseFeatures.rowActions?.customButtons || []).filter((btn) => {
+          if (btn.action === 'edit') return allow('edit');
+          if (btn.action === 'delete') return allow('delete');
+          return true;
+        }),
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -555,6 +560,22 @@ export function DynamicTable({
   const handlePageChange = serverPagination?.onPageChange ?? state.setPage;
   const serverSearchActive = Boolean(serverPagination?.onSearchChange);
   const serverFiltersActive = Boolean(serverPagination?.onFiltersChange);
+  const parentDateShiftSig = serverFiltersActive
+    ? JSON.stringify({
+        exam_date: serverPagination?.filters?.exam_date ?? null,
+        exam_shift: serverPagination?.filters?.exam_shift ?? null,
+      })
+    : '';
+  useEffect(() => {
+    if (!serverFiltersActive) return;
+    (['exam_date', 'exam_shift'] as const).forEach((key) => {
+      const next = (serverPagination?.filters?.[key] as FilterValue | undefined) ?? null;
+      const current = state.filters[key] ?? null;
+      if (JSON.stringify(current) !== JSON.stringify(next)) {
+        state.handleFilterChange(key, next);
+      }
+    });
+  }, [parentDateShiftSig, serverFiltersActive]); // eslint-disable-line react-hooks/exhaustive-deps
   const toolbarSearch = serverSearchActive
     ? String(serverPagination?.search ?? '')
     : state.search;

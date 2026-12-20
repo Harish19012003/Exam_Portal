@@ -15,11 +15,36 @@ import {
   isEnrollmentSourceTab,
   resolveEnrollmentStorageCollection,
   deviceMasterCollection,
+  presentScanCompareRows,
+  scanCompareDateLabel,
 } from '@exam-view/shared';
+import { deviceRepository } from './device.repository.js';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { invalidateDeviceListCache } from './device-list-cache.js';
 
 const validationError = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
+
+const paramCell = (row, ...names) => {
+  for (const name of names) {
+    if (row && row[name] != null && String(row[name]).trim()) return String(row[name]).trim();
+  }
+  return '';
+};
+
+/** Param Date for the S1 / S2 shift ids used by Scan but not Enroll. */
+export const scanCompareDateForShifts = async (examId, shift1, shift2) => {
+  const rows = await deviceRepository.findParamShiftSlice(String(examId || '').trim());
+  const dateOf = (shiftId) => {
+    const want = String(shiftId || '').trim();
+    if (!want) return '';
+    for (const row of rows) {
+      const code = paramCell(row, 'shift_code', 'Shift_code', 'SHIFT_CODE');
+      if (code === want) return paramCell(row, 'date', 'Date', 'DATE');
+    }
+    return '';
+  };
+  return scanCompareDateLabel(dateOf(shift1), dateOf(shift2));
+};
 
 const AGGREGATED_REPORT_TABS = new Set([
   'oprsummary',
@@ -28,6 +53,7 @@ const AGGREGATED_REPORT_TABS = new Set([
   'non-aadhaar-enrollments',
   'sync-pending',
   'csr',
+  'scan-but-not-enroll',
 ]);
 
 export const isAggregatedDeviceTab = (viewKey) =>
@@ -157,6 +183,14 @@ export const listDeviceTabRows = async (viewKey, examId, { centerCodes } = {}) =
     { $sort: { created_at: -1 } },
   ]);
   const mapped = docs.map(mapDeviceTabDoc);
+  if (key === 'scan-but-not-enroll') {
+    const sorted = mapped.sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+    const presented = presentScanCompareRows(sorted);
+    const date =
+      presented.date ||
+      (await scanCompareDateForShifts(scopedExamId, presented.shift1, presented.shift2));
+    return presented.rows.map((row) => ({ ...row, date: row.date || date }));
+  }
   // Summary tabs: Date + Shift + Center unique counts (raw rows stay in Mongo).
   if (key === 'oprsummary') {
     return aggregateOprsummaryRows(mapped).map((row) => ({
@@ -251,9 +285,10 @@ export const findDeviceTabPage = async (viewKey, examId, page, limit, extraMatch
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Number(limit) || 50);
   const em = getEm();
+  const sort = key === 'scan-but-not-enroll' ? { sort_order: 1 } : { created_at: -1 };
   const docs = await em.aggregate(entity, [
     { $match: tabMatch(scopedExamId, extraMatch) },
-    { $sort: { created_at: -1 } },
+    { $sort: sort },
     { $skip: (safePage - 1) * safeLimit },
     { $limit: safeLimit },
   ]);
@@ -274,7 +309,9 @@ export const deleteDeviceTabRows = async (viewKey, ids) => {
               ? 'Sync Pending'
               : key === 'csr'
                 ? 'CSR'
-                : 'Oprsummary';
+                : key === 'scan-but-not-enroll'
+                  ? 'Scan but not Enroll'
+                  : 'Oprsummary';
     throw validationError(
       `${label} shows an aggregated report. Use Replace fetch to refresh raw rows.`,
     );

@@ -66,6 +66,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:7002',
         changeOrigin: true,
+        timeout: 15 * 60 * 1000,
+        proxyTimeout: 15 * 60 * 1000,
         // Keep Set-Cookie host-only for the Vite origin (strip Domain / Secure from API).
         configure: (proxy) => {
           proxy.on('proxyRes', (proxyRes) => {

@@ -86,6 +86,15 @@ export const useDevicesConfig = () =>
     queryFn: fetchDeviceConfig,
   });
 
+/** Param rows are the Device Master for one exam. Zero rows means it was never created. */
+export const useDeviceMasterCreated = (examId) => {
+  const query = useDevicesList(examId, { page: 1, limit: 1, enabled: Boolean(examId) });
+  return {
+    isPending: Boolean(examId) && query.isPending && !query.data,
+    created: Number(query.data?.total) > 0,
+  };
+};
+
 export const useInvalidateDevices = (examId, listKey) => {
   const queryClient = useQueryClient();
   const listsKey = queryKeys.devices.lists(examId);

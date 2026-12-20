@@ -4,7 +4,7 @@ import { useConfirm } from '../feedback';
 import { Button, IconButton } from '../components/Button';
 import { PageHeading, PageShell } from '../components/PageHeading';
 import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
-import { ListPlus, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
+import { CloudDownload, GraduationCap, ListPlus, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
@@ -14,6 +14,7 @@ import {
   useDevicesFacets,
   useDevicesImportIndex,
   useInvalidateDevices,
+  useDeviceMasterCreated,
   useDevicesConfig,
   useDevicesList,
 } from '../hooks/useDevicesQuery';
@@ -34,6 +35,7 @@ import { useConfigLists } from './settings/useConfigLists';
 import { DeviceApiModal } from './DeviceApiModal';
 import { buildDeviceApiImportFields } from './deviceApiImportColumns';
 import { deviceMasterViewMeta } from './deviceMasterViews';
+import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
 import './ExamsPage.css';
 
 /** `devices` keeps only these fixed columns; no custom field may use them. */
@@ -43,7 +45,8 @@ const VIEW = deviceMasterViewMeta('devices');
 
 export const DeviceMasterPage = () => {
   const configVersion = useConfigLists();
-  const { examId: bioExamId } = useDeviceMasterBioExam();
+  const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
+  const masterCreated = useDeviceMasterCreated(bioExamId);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return document.documentElement.getAttribute('data-theme') === 'dark' ||
            localStorage.getItem('theme') === 'dark';
@@ -93,8 +96,11 @@ export const DeviceMasterPage = () => {
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
   const showSkeleton =
     !layoutReady ||
+    !examsReady ||
+    masterCreated.isPending ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
     (configQuery.isPending && !configQuery.data);
+  const deviceMasterMissing = examsReady && (!isBioExam || !masterCreated.created);
 
   // Confirmations and errors show as toasts (top right) instead of a banner that shifts the table down.
   const { addToast } = useToast();
@@ -106,6 +112,7 @@ export const DeviceMasterPage = () => {
   const [manageStartNew, setManageStartNew] = useState(false);
   const [apiOpen, setApiOpen] = useState(false);
   const [loadingShifts, setLoadingShifts] = useState(false);
+  const [reportFetch, setReportFetch] = useState('');
   const saveChain = useRef(Promise.resolve());
   const [savingFields, setSavingFields] = useState(false);
   const [fieldsError, setFieldsError] = useState('');
@@ -180,6 +187,54 @@ export const DeviceMasterPage = () => {
       setLoadingShifts(false);
     }
   }, [bioExamId, rowsTotal, refetchList, setErrorMsg, setSuccessMsg, confirm]);
+
+  const fetchReportShortcut = useCallback(
+    async (view) => {
+      if (!bioExamId) {
+        setErrorMsg('Select a bio exam before fetching this report.');
+        return;
+      }
+      const training = view === 'training';
+      const label = training ? 'Training' : 'Data Download';
+      setReportFetch(view);
+      try {
+        const cfgRes = await apiClient.get('/devices/api-config', {
+          params: { view, examId: String(bioExamId) },
+        });
+        const cfg = cfgRes.data?.data || cfgRes.data || {};
+        const willReplace = training || cfg.mode === 'replace';
+        if (willReplace) {
+          const ok = await confirm({
+            title: training ? 'Replace Training summaries?' : 'Replace Data Download rows?',
+            message: training
+              ? 'Training fetches each Param TS shift only, stores centre unique Device / BioDevice counts and ID lists, and replaces previous summaries.'
+              : 'Replace mode deletes the existing Data Download rows for this exam once the new rows are saved.',
+            confirmLabel: 'Fetch and replace',
+            destructive: true,
+          });
+          if (!ok) return;
+        }
+        const res = await apiClient.post('/devices/sync', {
+          confirmReplace: willReplace,
+          mode: training ? 'replace' : undefined,
+          examId: String(bioExamId),
+          view,
+        });
+        const data = res.data?.data || res.data || {};
+        setSuccessMsg(
+          `${label}: imported ${data.imported || 0} row${data.imported === 1 ? '' : 's'}` +
+            (data.skipped ? `, skipped ${data.skipped} already there` : '') +
+            (data.removed ? `, removed ${data.removed} old` : '') +
+            '.',
+        );
+      } catch (err) {
+        setErrorMsg(err.response?.data?.message || err.message || `Could not fetch ${label}.`);
+      } finally {
+        setReportFetch('');
+      }
+    },
+    [bioExamId, confirm, setErrorMsg, setSuccessMsg],
+  );
 
   const openAddField = () => {
     setManageStartNew(true);
@@ -441,8 +496,12 @@ export const DeviceMasterPage = () => {
         createBatch: async (batch) => {
           await apiClient.post('/devices/import', { examId: bioExamId, rows: batch });
         },
-        updateOne: async (id, values) => {
-          await apiClient.patch(`/devices/${encodeURIComponent(id)}`, { values });
+        updateBatch: async (batch) => {
+          try {
+            await apiClient.post('/devices/bulk-patch', { examId: bioExamId, patches: batch });
+          } catch (err) {
+            throw new Error(err.response?.data?.message || err.message || 'could not be updated');
+          }
         },
         deleteMany: async (ids) => {
           await apiClient.post('/devices/delete', { ids });
@@ -471,14 +530,29 @@ export const DeviceMasterPage = () => {
     <PageShell fill className="tables-page--dynamic">
       {/* Page Header */}
       <PageHeading
+        className="device-param-heading"
         title={VIEW.title}
         actions={
           canConfigure ? (
             <>
               <Button
+                icon={<CloudDownload size={16} />}
+                onClick={() => fetchReportShortcut('data-download')}
+                disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
+              >
+                {reportFetch === 'data-download' ? 'Fetching…' : 'Data Download'}
+              </Button>
+              <Button
+                icon={<GraduationCap size={16} />}
+                onClick={() => fetchReportShortcut('training')}
+                disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
+              >
+                {reportFetch === 'training' ? 'Fetching…' : 'Training'}
+              </Button>
+              <Button
                 icon={<RefreshCw size={16} />}
                 onClick={loadShiftsFromToken}
-                disabled={loadingShifts || !bioExamId}
+                disabled={loadingShifts || Boolean(reportFetch) || !bioExamId}
               >
                 {loadingShifts ? 'Loading shifts…' : 'Auto-Load from Token'}
               </Button>
@@ -497,6 +571,8 @@ export const DeviceMasterPage = () => {
       <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
         {showSkeleton ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, customFields.length || 5)} />
+        ) : deviceMasterMissing ? (
+          <DeviceMasterMissing examLabel={selectedExamId ? examLabel : ''} canCreate={canConfigure && isBioExam} />
         ) : customFields.length === 0 ? (
           <div
             style={{

@@ -33,3 +33,117 @@
   background: var(--bg-card, #111827);
   border-color: var(--border-color, #1f2937);
 }
+
+/* Date and Exam Shift sit on the heading line, with a clear gap after the title. */
+.device-fetch-heading .csr-date-shift-filters {
+  margin-left: 8px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border-color, #e5e7eb);
+}
+
+.csr-date-shift-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.csr-date-shift-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.csr-date-shift-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #6b7280);
+  white-space: nowrap;
+}
+
+.csr-date-shift-field .exams-search-select {
+  width: 168px;
+  margin: 0;
+}
+
+.csr-date-shift-field:last-of-type .exams-search-select {
+  width: 176px;
+}
+
+.csr-date-shift-field .exams-search-select-trigger {
+  width: 100%;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 10px;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.csr-date-shift-field .exams-search-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csr-date-shift-clear {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bg-card, #fff);
+  color: var(--text-primary, #030712);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .device-fetch-heading .csr-date-shift-filters {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+    width: 100%;
+  }
+
+  .csr-date-shift-field .exams-search-select,
+  .csr-date-shift-field:last-of-type .exams-search-select {
+    width: 168px;
+  }
+
+  .csr-date-shift-field .exams-search-select-trigger,
+  .csr-date-shift-clear {
+    min-height: 44px;
+    height: 44px;
+  }
+}
+
+/* Report fetch shortcuts wrap instead of clipping the heading. */
+.device-param-heading .page-heading-actions,
+.device-fetch-heading .page-heading-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .device-param-heading.page-heading,
+  .device-fetch-heading.page-heading {
+    flex-wrap: wrap;
+  }
+
+  .device-param-heading .page-heading-actions,
+  .device-fetch-heading .page-heading-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .device-param-heading .page-heading-actions .ui-btn,
+  .device-fetch-heading .page-heading-actions .ui-btn,
+  .device-param-heading .page-heading-actions .ui-icon-btn,
+  .device-fetch-heading .page-heading-actions .ui-icon-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
