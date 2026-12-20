@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ArrowLeft, Search, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, Pencil, Search, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { InfoTip } from '../../components/PageHeading';
 import { PermissionSetEditor, cleanPermissionSet } from './PermissionSetEditor';
@@ -41,10 +40,13 @@ const sortMembers = (list, mode, tagById) => {
 };
 
 /** Create / edit one group on the page: members and permissions in tabs. */
-export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave, onDelete, onClose, tabsSlot = null }) => {
+export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave, onDelete, onClose }) => {
   const [name, setName] = useState(group?.name || '');
+  const [editingName, setEditingName] = useState(() => !group);
   const [members, setMembers] = useState(() => new Set((group?.userIds || []).map(String)));
   const [query, setQuery] = useState('');
+  const [selectedTagIds, setSelectedTagIds] = useState(() => new Set());
+  const [selectedRoleIds, setSelectedRoleIds] = useState(() => new Set());
   const [sort, setSort] = useState('name_asc');
   const [view, setView] = useState('members');
   const [permReady, setPermReady] = useState(false);
@@ -54,16 +56,42 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = !q
+    const byTag = selectedTagIds.size === 0
       ? users
-      : users.filter((u) => {
+      : users.filter((u) => (u.tag_ids || []).some((id) => selectedTagIds.has(String(id))));
+    const byRole = selectedRoleIds.size === 0
+      ? byTag
+      : byTag.filter((u) => selectedRoleIds.has(ROLE_LABELS[u.role] ? u.role : 'user'));
+    const filtered = !q
+      ? byRole
+      : byRole.filter((u) => {
           const tagNames = (u.tag_ids || []).map((id) => tagById.get(String(id))?.name || '').join(' ');
           const role = ROLE_LABELS[u.role] || u.role || '';
           const label = `${u.first_name || ''} ${u.last_name || ''} ${u.email || ''} ${tagNames} ${role}`.toLowerCase();
           return label.includes(q);
         });
     return sortMembers(filtered, sort, tagById);
-  }, [users, query, tagById, sort]);
+  }, [users, query, selectedTagIds, selectedRoleIds, tagById, sort]);
+
+  const toggleTagFilter = (id) =>
+    setSelectedTagIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const clearTagFilter = () => setSelectedTagIds(new Set());
+
+  const toggleRoleFilter = (id) =>
+    setSelectedRoleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const clearRoleFilter = () => setSelectedRoleIds(new Set());
 
   const selectedUsers = useMemo(
     () => sortMembers(users.filter((u) => members.has(String(u.id))), sort, tagById),
@@ -101,21 +129,20 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
   const tabs = (
     <div className="perm-tabs user-group-panel-tabs" role="tablist" aria-label="Group settings">
       {[
-        ['members', `Members (${members.size})`, Users, members.size],
-        ['permissions', 'Permissions', ShieldCheck, null],
-      ].map(([id, label, Icon, count]) => (
+        ['members', `Members (${members.size})`, Users],
+        ['permissions', 'Permissions', ShieldCheck],
+      ].map(([id, label, Icon]) => (
         <button
           key={id}
           type="button"
           role="tab"
           aria-selected={view === id}
           aria-label={label}
+          title={label}
           className={`perm-tab${view === id ? ' active' : ''}`}
           onClick={() => openView(id)}
         >
           <Icon size={16} aria-hidden="true" />
-          <span>{label}</span>
-          {count !== null && <em className="user-group-tab-count">{count}</em>}
         </button>
       ))}
     </div>
@@ -135,47 +162,66 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
           aria-label="Back to users"
         >
           <ArrowLeft size={16} aria-hidden="true" />
-          <span>Users</span>
         </button>
         <div className="user-group-title">
-          <h2>{group ? `Edit ${group.name}` : 'New group'}</h2>
+          {editingName ? (
+            <div className="user-group-head-name">
+              <label htmlFor="user-group-name">Group name</label>
+              <input
+                id="user-group-name"
+                className="user-group-input"
+                value={name}
+                maxLength={40}
+                autoFocus
+                placeholder="e.g. Exam team"
+                onChange={(e) => setName(e.target.value)}
+                onBlur={() => {
+                  if (name.trim()) setEditingName(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') {
+                    if (e.key === 'Escape' && group?.name && !name.trim()) setName(group.name);
+                    if (e.key === 'Enter') e.preventDefault();
+                    if (name.trim() || group?.name) setEditingName(false);
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              <h2>{name.trim() || (group ? group.name : 'New group')}</h2>
+              <button
+                type="button"
+                className="user-group-name-edit"
+                onClick={() => setEditingName(true)}
+                aria-label="Edit group name"
+                title="Edit group name"
+              >
+                <Pencil size={14} aria-hidden="true" />
+              </button>
+            </>
+          )}
           <InfoTip title="How group access works" className="user-group-info">
             Choose an access level for each area. Use Fine-tune to protect columns or limit rows. Someone in several
             groups gets everything those groups allow together; Super Admins always have full access.
           </InfoTip>
         </div>
-        <div className="user-group-head-name">
-          <label htmlFor="user-group-name">Group name</label>
-          <input
-            id="user-group-name"
-            className="user-group-input"
-            value={name}
-            maxLength={40}
-            autoFocus
-            placeholder="e.g. Exam team"
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        {!tabsSlot && tabs}
+        {view === 'members' && (
+          <label className="user-group-search user-group-head-search" htmlFor="user-group-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              id="user-group-search"
+              type="search"
+              value={query}
+              placeholder="Search by name, email, or tag"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        )}
+        {tabs}
       </div>
-      {tabsSlot ? createPortal(tabs, tabsSlot) : null}
 
       <div className={`user-group-panel-body${view === 'members' ? ' is-members' : view === 'permissions' ? ' is-permissions' : ''}`}>
-        {view === 'members' && (
-          <div className="user-group-name-row has-search">
-            <label className="user-group-search" htmlFor="user-group-search">
-              <Search size={15} aria-hidden="true" />
-              <input
-                id="user-group-search"
-                type="search"
-                value={query}
-                placeholder="Search by name, email, or tag"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-          </div>
-        )}
-
         <div className="user-group-panel-view" hidden={view !== 'permissions'}>
           {permReady ? (
             <PermissionSetEditor value={permissions} onChange={setPermissions} mode="group" disabled={saving} />
@@ -212,7 +258,14 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
               <UserGroupMemberList
                 users={shown}
                 members={members}
+                tags={tags}
                 tagById={tagById}
+                selectedTagIds={selectedTagIds}
+                onToggleTag={toggleTagFilter}
+                onClearTags={clearTagFilter}
+                selectedRoleIds={selectedRoleIds}
+                onToggleRole={toggleRoleFilter}
+                onClearRoles={clearRoleFilter}
                 query={query}
                 sort={sort}
                 onSort={setSort}

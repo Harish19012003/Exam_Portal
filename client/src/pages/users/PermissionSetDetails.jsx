@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { ROW_RULE_OPS, TABLE_ACTIONS } from '@exam-view/shared';
+import { SearchableSelect } from '../exams/SearchableSelect';
 
 const ACTION_HELP = {
   view: 'See the table',
@@ -27,15 +28,22 @@ export const ActionsBlock = ({ title, actions, mode, disabled, onToggle }) => (
   <div className="perm-block">
     <h4>{title}</h4>
     <div className="perm-actions">
-      {TABLE_ACTIONS.map((a) => (
-        <label key={a.id} className={`perm-action${actions[a.id] ? ' on' : ''}`}>
-          <input type="checkbox" checked={Boolean(actions[a.id])} disabled={disabled} onChange={() => onToggle(a.id)} />
-          <span>
+      {TABLE_ACTIONS.map((a) => {
+        const on = Boolean(actions[a.id]);
+        return (
+          <button
+            key={a.id}
+            type="button"
+            aria-pressed={on}
+            title={ACTION_HELP[a.id]}
+            disabled={disabled}
+            className={`perm-action${on ? ' on' : ''}`}
+            onClick={() => onToggle(a.id)}
+          >
             <strong>{mode === 'deny' ? `No ${a.label.toLowerCase()}` : a.label}</strong>
-            <small>{ACTION_HELP[a.id]}</small>
-          </span>
-        </label>
-      ))}
+          </button>
+        );
+      })}
     </div>
   </div>
 );
@@ -160,32 +168,30 @@ const RuleRow = ({ lead, rule, fields, disabled, onChange, onRemove }) => {
   return (
     <div className="perm-rule">
       {lead && <span className="perm-rule-lead">{lead}</span>}
-      <select
-        className="perm-select"
-        value={rule.field}
-        disabled={disabled}
-        aria-label="Column"
-        onChange={(e) => onChange({ field: e.target.value })}
-      >
-        {fieldOptions.map((f) => (
-          <option key={f.key} value={f.key}>
-            {f.label}
-          </option>
-        ))}
-      </select>
-      <select
-        className="perm-select"
-        value={op.id}
-        disabled={disabled}
-        aria-label="Condition"
-        onChange={(e) => onChange({ op: e.target.value })}
-      >
-        {ROW_RULE_OPS.map((o) => (
-          <option key={o.id} value={o.id}>
-            {OP_WORDS[o.id] || o.label}
-          </option>
-        ))}
-      </select>
+      <div className="perm-select-wrap perm-select-wrap--field">
+        <SearchableSelect
+          ariaLabel="Column"
+          value={rule.field}
+          disabled={disabled}
+          options={fieldOptions.map((f) => ({ value: f.key, label: f.label }))}
+          onChange={(value) => onChange({ field: value })}
+          searchThreshold={6}
+          portal
+          menuMinWidth={200}
+        />
+      </div>
+      <div className="perm-select-wrap perm-select-wrap--op">
+        <SearchableSelect
+          ariaLabel="Condition"
+          value={op.id}
+          disabled={disabled}
+          options={ROW_RULE_OPS.map((o) => ({ value: o.id, label: OP_WORDS[o.id] || o.label }))}
+          onChange={(value) => onChange({ op: value })}
+          searchThreshold={10}
+          portal
+          menuMinWidth={160}
+        />
+      </div>
       {op.needsValues ? (
         <TagInput
           values={rule.values || []}

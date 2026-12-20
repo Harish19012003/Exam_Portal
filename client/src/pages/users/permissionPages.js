@@ -152,26 +152,7 @@ export const PERMISSION_PAGES = [
 
 export const EXAM_TAB_IDS = Object.values(EXAM_VIEW_TABLES).filter((id) => id !== 'exam_rows');
 
-export const setHasExamTab = (set) => EXAM_TAB_IDS.some((id) => set?.tables?.[id]);
-
-/** Older saved groups only stored Center list. Show those tabs with the same checks until one is edited. */
-export const tableEntry = (set, tableId) => {
-  if (set?.tables?.[tableId]) return set.tables[tableId];
-  if (EXAM_TAB_IDS.includes(tableId) && !setHasExamTab(set)) return set?.tables?.exam_rows || {};
-  return {};
-};
+/** Each exam tab keeps its own rights. Center list does not fill the other tabs. */
+export const tableEntry = (set, tableId) => set?.tables?.[tableId] || {};
 
 export const tableActions = (set, tableId) => tableEntry(set, tableId).actions || {};
-
-export const materializeExamTabs = (next) => {
-  if (setHasExamTab(next) || !next.tables?.exam_rows) return next;
-  const base = next.tables.exam_rows;
-  EXAM_TAB_IDS.forEach((id) => {
-    next.tables[id] = {
-      actions: { ...(base.actions || {}) },
-      columns: { ...(base.columns || {}) },
-      rows: { rules: [...(base.rows?.rules || [])] },
-    };
-  });
-  return next;
-};

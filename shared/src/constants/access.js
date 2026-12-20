@@ -258,21 +258,6 @@ export const resolveAccess = ({ role, sets = [], grant = null, deny = null }) =>
     };
   });
 
-  // Older groups only stored Center list rights. Until a tab is set on its own, it follows Center list.
-  EXAM_TAB_TABLE_IDS.forEach((tid) => {
-    const mentioned = all.some((s) => s.tables[tid]) || Boolean(denySet.tables[tid]);
-    if (mentioned || !tables.exam_rows) return;
-    const source = tables.exam_rows;
-    tables[tid] = {
-      actions: { ...source.actions },
-      columnSources: source.columnSources.map((src) => ({ default: src.default, columns: { ...src.columns } })),
-      columnDeny: { ...source.columnDeny },
-      rowScopes: source.rowScopes,
-      denyRowScopes: source.denyRowScopes.map((rules) => [...rules]),
-    };
-    if (!pages.exams) ACTION_IDS.forEach((a) => { tables[tid].actions[a] = false; });
-  });
-
   return { superAdmin: false, pages, tables };
 };
 

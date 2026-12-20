@@ -21,20 +21,11 @@
   background: rgba(100, 116, 139, 0.03);
 }
 
-.perm-nav-head {
-  padding: 12px 14px 8px;
-  color: var(--text-secondary, #6b7280);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 .perm-nav-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 10px 8px;
+  margin: 10px 10px 8px;
   min-height: 36px;
   padding: 0 10px;
   border: 1px solid var(--perm-border, #e5e7eb);
@@ -86,6 +77,32 @@
   font-weight: 550;
 }
 
+.perm-nav-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  min-width: 28px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+}
+
+.perm-nav-fold svg {
+  transition: transform 0.15s ease;
+  transform: rotate(-90deg);
+}
+
+.perm-nav-fold.open svg {
+  transform: rotate(0deg);
+}
+
 .perm-nav-open {
   display: flex;
   align-items: center;
@@ -111,17 +128,46 @@
   white-space: nowrap;
 }
 
-.perm-nav-item .perm-check {
+.perm-nav-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   width: 28px;
   min-width: 28px;
   height: 32px;
   min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #cbd5e1;
+  cursor: pointer;
 }
 
-.perm-nav-item .perm-check::before {
-  width: 16px;
-  height: 16px;
+.perm-nav-lock.open {
+  color: #94a3b8;
+}
+
+.perm-nav-item:hover .perm-nav-lock,
+.perm-nav-lock:hover,
+.perm-nav-lock:focus-visible {
+  color: #64748b;
+}
+
+.perm-nav-lock.deny:not(.open) {
+  color: #f1a8a8;
+}
+
+.perm-nav-item:hover .perm-nav-lock.deny:not(.open),
+.perm-nav-lock.deny:not(.open):hover,
+.perm-nav-lock.deny:not(.open):focus-visible {
+  color: #dc2626;
+}
+
+.perm-nav-lock:disabled {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .perm-nav-item:hover {
@@ -135,7 +181,7 @@
 
 .perm-nav-count {
   flex-shrink: 0;
-  min-width: 32px;
+  min-width: 42px;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10.5px;
@@ -172,8 +218,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 12px 14px;
+  gap: 6px 12px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--perm-border, #e5e7eb);
 }
 
@@ -185,11 +231,17 @@
   color: #047857;
 }
 
+.perm-rights-title > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .perm-rights-title h3 {
   margin: 0;
   color: var(--text-primary, #030712);
   font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
 }
 
 .perm-rights-title p {
@@ -249,14 +301,6 @@
   outline: none;
 }
 
-.perm-field-row td strong {
-  font-weight: 550;
-}
-
-.perm-field-row td:first-child {
-  padding-left: 28px;
-}
-
 .perm-rights-table {
   width: 100%;
   border-collapse: collapse;
@@ -264,18 +308,46 @@
 
 .perm-rights-table th,
 .perm-rights-table td {
-  padding: 10px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid rgba(100, 116, 139, 0.12);
   text-align: left;
   vertical-align: middle;
 }
 
 .perm-rights-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-card, #ffffff);
   color: var(--text-secondary, #6b7280);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.perm-field-row td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.perm-field-row td span {
+  display: block;
+  color: var(--text-primary, #030712);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.perm-rights-table .perm-check {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+.perm-rights-table .perm-check::before {
+  width: 18px;
+  height: 18px;
 }
 
 .perm-rights-table th:nth-child(2),
@@ -286,10 +358,17 @@
   text-align: center;
 }
 
+.perm-col-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
 .perm-rights-table td strong {
   display: block;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .perm-rights-table td small {
@@ -375,14 +454,132 @@
     padding-right: 2px;
   }
 
-  .perm-field-row td:first-child {
-    padding-left: 12px;
-  }
 }
 
 .perm-shell .perm-table {
   padding: 8px 14px 12px;
   border-top: 0;
+}
+
+.perm-shell .perm-fine-tune {
+  min-height: 30px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--perm-border, #e5e7eb);
+  background: var(--bg-card, #ffffff);
+  color: #047857;
+}
+
+.perm-shell .perm-fine-tune:hover,
+.perm-shell .perm-fine-tune[aria-expanded='true'] {
+  border-color: #13c296;
+  background: rgba(19, 194, 150, 0.06);
+}
+
+.perm-shell .perm-details {
+  gap: 14px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--perm-border, #e5e7eb);
+  border-radius: 10px;
+  background: rgba(100, 116, 139, 0.03);
+}
+
+.perm-shell .perm-block h4 {
+  margin: 0 0 8px;
+  color: var(--text-secondary, #6b7280);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.perm-shell .perm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perm-shell .perm-action {
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+}
+
+.perm-shell button.perm-action {
+  font: inherit;
+  color: var(--text-primary, #030712);
+}
+
+.perm-shell .perm-action:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.perm-shell .perm-action strong {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.perm-shell .perm-action small {
+  display: none;
+}
+
+.perm-shell .perm-action:hover {
+  border-color: #94a3b8;
+}
+
+.perm-shell .perm-action.on {
+  border-color: #13c296;
+  background: rgba(19, 194, 150, 0.1);
+  color: #047857;
+}
+
+.perm-shell.perm-editor--deny .perm-action.on {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.06);
+  color: #b91c1c;
+}
+
+[data-theme='dark'] .perm-shell .perm-fine-tune,
+[data-theme='dark'] .perm-shell .perm-action {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme='dark'] .perm-shell .perm-fine-tune,
+[data-theme='dark'] .perm-shell .perm-action.on {
+  color: #6ee7b7;
+}
+
+.perm-shell .perm-select-wrap {
+  min-width: 0;
+}
+
+.perm-shell .perm-select-wrap--field {
+  min-width: 170px;
+}
+
+.perm-shell .perm-select-wrap--op {
+  min-width: 140px;
+}
+
+.perm-shell .perm-select-wrap .exams-form-group {
+  margin: 0;
+}
+
+.perm-shell .perm-select-wrap .exams-search-select-trigger {
+  min-height: 34px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 480px) {
+  .perm-shell .perm-fine-tune,
+  .perm-shell .perm-action {
+    min-height: 44px;
+  }
 }
 
 [data-theme='dark'] .perm-shell,
@@ -398,6 +595,22 @@
   color: #6ee7b7;
 }
 
+[data-theme='dark'] .perm-nav-lock {
+  color: #475569;
+}
+
+[data-theme='dark'] .perm-nav-lock.open,
+[data-theme='dark'] .perm-nav-item:hover .perm-nav-lock,
+[data-theme='dark'] .perm-nav-lock:hover,
+[data-theme='dark'] .perm-nav-lock:focus-visible {
+  color: #94a3b8;
+}
+
+[data-theme='dark'] .perm-rights-table th {
+  background: #13241f;
+}
+
+
 @media (max-width: 640px) {
   .perm-nav-count,
   .perm-nav-open svg {
@@ -408,7 +621,14 @@
     padding-left: 6px;
   }
 
-  .perm-nav-item .perm-check {
+  .perm-nav-fold {
+    width: 36px;
+    min-width: 36px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .perm-nav-lock {
     width: 44px;
     min-width: 44px;
     height: 44px;
@@ -432,11 +652,23 @@
   }
 
   .perm-rights-head {
-    padding: 10px 12px;
+    padding: 8px 12px;
   }
 
   .perm-rights-title p {
     display: none;
+  }
+
+  .perm-rights-table .perm-check {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .perm-rights-table .perm-check::before {
+    width: 22px;
+    height: 22px;
   }
 }
 
@@ -448,16 +680,11 @@
     min-height: 44px;
   }
 
-  .perm-nav-item .perm-check {
+  .perm-nav-lock {
     width: 36px;
     min-width: 36px;
     height: 44px;
     min-height: 44px;
-  }
-
-  .perm-nav-item .perm-check::before {
-    width: 18px;
-    height: 18px;
   }
 
   .perm-check::before {

@@ -82,6 +82,17 @@ const envSchema = z.object({
   CACHE_L1_SOFT_TTL_MS: z.string().transform(Number).default('10000'),
   CACHE_MAX_VALUE_BYTES: z.string().transform(Number).default('1500000'),
   CACHE_NEGATIVE_SOFT_TTL_MS: z.string().transform(Number).default('20000'),
+
+  /** Worker processes for `start:cluster`: a number, or "auto" for one per CPU core. */
+  CLUSTER_WORKERS: z.string().default('auto'),
+  /**
+   * Sync jobs + cache warm. Cluster mode runs them on worker 0 only; with several
+   * servers, set false on all but one.
+   */
+  RUN_BACKGROUND_JOBS: z
+    .string()
+    .default('true')
+    .transform((v) => ['1', 'true', 'yes'].includes(String(v || '').toLowerCase())),
 });
 
 const parsed = envSchema.safeParse(process.env);
