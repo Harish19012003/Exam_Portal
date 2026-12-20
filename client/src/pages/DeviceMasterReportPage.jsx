@@ -227,7 +227,7 @@ export const DeviceMasterReportPage = ({ view }) => {
   }, [listQuery.isError, listQuery.error, setErrorMsg, view?.label]);
 
   const columns = useMemo(() => {
-    // Data Download matches Harry_DD sheet: Center Code | Device Count | Avg Battery | Avg Download Time.
+    // Data Download: Date | Shift indicate | Center Code | Device Count.
     if (viewKey === 'data-download') {
       return applyColumnAccess(
         buildFieldColumns(DATA_DOWNLOAD_SUMMARY_FIELDS).map((col) => ({ ...col, editable: false })),

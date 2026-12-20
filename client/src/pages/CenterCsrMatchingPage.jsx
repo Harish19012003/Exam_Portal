@@ -21,6 +21,7 @@ import {
   useCenterCsrMatchingList,
 } from '../hooks/useCenterCsrMatchingQuery';
 import { useDeviceMasterCreated, useDevicesConfig } from '../hooks/useDevicesQuery';
+import { useDeviceReportImportSources } from '../hooks/useDeviceReportImportSources';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
 import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
 import { DeviceReportFetchShortcuts } from './exams/DeviceReportFetchShortcuts';
@@ -184,6 +185,7 @@ export const CenterCsrMatchingPage = () => {
     enabled: canConfigure,
   });
   const paramConfigQuery = useDevicesConfig();
+  const reportImportSources = useDeviceReportImportSources({ enabled: canConfigure });
   const fieldImportSources = useMemo(() => {
     const sources = [];
     const paramFields = Array.isArray(paramConfigQuery.data?.fields) ? paramConfigQuery.data.fields : [];
@@ -196,11 +198,12 @@ export const CenterCsrMatchingPage = () => {
         fieldCount: paramFields.length,
       });
     }
+    sources.push(...reportImportSources);
     for (const p of presetsQuery.data || []) {
       sources.push(p);
     }
     return sources;
-  }, [paramConfigQuery.data?.fields, presetsQuery.data]);
+  }, [paramConfigQuery.data?.fields, presetsQuery.data, reportImportSources]);
   const viewPresets = useMemo(
     () => presetsForDeviceView(presetsQuery.data || [], PRESET_VIEW),
     [presetsQuery.data],
@@ -979,7 +982,7 @@ export const CenterCsrMatchingPage = () => {
         allowUnique
         currentView={PRESET_VIEW}
         presetSources={fieldImportSources}
-        sourcesEmptyHint="No Param fields yet. Open Device Master → Param, add columns there, then import them here."
+        sourcesEmptyHint="No Param or report-tab columns yet. Open Device Master, add columns there, then import them here."
         deleteConfirm={(f) =>
           FIXED_KEY_SET.has(f.key)
             ? `"${f.label}" is hardcoded and cannot be deleted.`

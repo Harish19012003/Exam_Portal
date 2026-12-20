@@ -138,6 +138,8 @@ export const importDeviceTabRows = async (viewKey, rows, examId, { replace = fal
     );
   }
   await invalidateDeviceListCache(scopedExamId);
+  const { invalidateCenterCsrListCache } = await import('../center-csr-matching/center-csr-list.service.js');
+  invalidateCenterCsrListCache(scopedExamId);
   return { count: rows.length, removed: typeof removed === 'number' ? removed : 0, collection };
 };
 
@@ -323,5 +325,7 @@ export const deleteDeviceTabRows = async (viewKey, ids) => {
   const em = getEm();
   const removed = await em.nativeDelete(entity, { _id: { $in: list } });
   await invalidateDeviceListCache();
+  const { invalidateCenterCsrListCache } = await import('../center-csr-matching/center-csr-list.service.js');
+  invalidateCenterCsrListCache();
   return removed;
 };
