@@ -13,6 +13,20 @@ const resolveWsUrl = () => {
 };
 
 let socket = null;
+const readyListeners = new Set();
+
+/**
+ * Subscribe to the active socket instance (fires immediately if already created,
+ * and again if initializeSocket() creates a new instance).
+ */
+export const onSocketReady = (listener) => {
+  if (typeof listener !== 'function') return () => {};
+  readyListeners.add(listener);
+  if (socket) listener(socket);
+  return () => {
+    readyListeners.delete(listener);
+  };
+};
 
 /**
  * Connect with credentials so the HTTP-only accessToken cookie is sent.
@@ -38,6 +52,14 @@ export const initializeSocket = () => {
 
   socket.on('connect_error', (error) => {
     console.error('[socket] Connection Error:', error.message);
+  });
+
+  readyListeners.forEach((fn) => {
+    try {
+      fn(socket);
+    } catch {
+      // ignore listener errors
+    }
   });
 
   return socket;

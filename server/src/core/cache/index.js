@@ -10,6 +10,7 @@ import { getRedis, pingRedis, closeRedis } from './redis-client.js';
 import { wrapEnvelope, readEnvelope, envelopeState } from './envelope.js';
 import { singleflight } from './singleflight.js';
 import { bumpStat, getCacheStats, resetCacheStats } from './stats.js';
+import { onInvalidate, publishInvalidate } from './invalidation-bus.js';
 
 const l1 = createMemoryStore();
 /** When CACHE_DRIVER=memory, L2 is also this process map (survives only this process). */
@@ -144,6 +145,14 @@ const loadAndStore = async (key, loader, ttlOpts) => {
   return data;
 };
 
+/** Stale-while-revalidate refresh; a failed reload keeps serving the stale value. */
+const refreshInBackground = (key, loader, ttlOpts) => {
+  singleflight(`refresh:${key}`, () => loadAndStore(key, loader, ttlOpts)).catch((error) => {
+    bumpStat('set_error');
+    logger.debug('[cache] background refresh failed', { key, errMessage: error?.message });
+  });
+};
+
 const isEmptyResult = (data) => {
   if (data == null) return true;
   if (Array.isArray(data) && data.length === 0) return true;
@@ -167,7 +176,7 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
   if (l1State === 'stale') {
     bumpStat('hit');
     bumpStat('soft_refresh');
-    void singleflight(`refresh:${k}`, () => loadAndStore(k, loader, ttlOpts));
+    refreshInBackground(k, loader, ttlOpts);
     return fromL1.data;
   }
 
@@ -182,7 +191,7 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
     bumpStat('hit');
     bumpStat('soft_refresh');
     l1.set(k, fromL2, l1TtlMs);
-    void singleflight(`refresh:${k}`, () => loadAndStore(k, loader, ttlOpts));
+    refreshInBackground(k, loader, ttlOpts);
     return fromL2.data;
   }
 
@@ -196,7 +205,7 @@ export const getOrSet = async (key, loader, ttlOpts = {}) => {
       if (st === 'fresh' || st === 'stale') {
         if (st === 'stale') {
           bumpStat('soft_refresh');
-          void singleflight(`refresh:${k}`, () => loadAndStore(k, loader, ttlOpts));
+          refreshInBackground(k, loader, ttlOpts);
         }
         l1.set(k, again, l1TtlMs);
         return again.data;
@@ -246,34 +255,9 @@ export const getGeneration = async (examId, opts = {}) => {
   return n;
 };
 
-/** O(1) invalidation: bump generation so old keys are ignored. Also clears L1 for this exam. */
-export const bumpGeneration = async (examId) => {
-  const id = String(examId);
-  const key = cacheKey('exam', 'gen', id);
-  let next = 1;
-
-  if (env.CACHE_DRIVER === 'redis') {
-    const redis = await getRedis(env);
-    if (redis) {
-      try {
-        next = await redis.incr(key);
-        await redis.expire(key, 60 * 60 * 24 * 14);
-      } catch (error) {
-        bumpStat('set_error');
-        logger.debug('[cache] gen incr failed', { errMessage: error?.message });
-        next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
-        memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
-      }
-    } else {
-      next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
-      memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
-    }
-  } else {
-    next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
-    memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
-  }
-
-  l1.set(key, next, 5_000);
+/** Drops this process's L1 copies for one generation scope (exam id or `_settings_` style id). */
+const clearLocalScope = (id) => {
+  l1.del(cacheKey('exam', 'gen', id));
   l1.clearPrefix(cacheKey('exam', 'rows', id));
   l1.clearPrefix(cacheKey('exam', 'table', id));
   l1.clearPrefix(cacheKey('exam', 'calling', id));
@@ -302,6 +286,45 @@ export const bumpGeneration = async (examId) => {
     const userId = id.slice('_auth_user_'.length);
     l1.clearPrefix(cacheKey('auth', 'user', userId));
   }
+};
+
+onInvalidate('cache:bump', (payload) => {
+  if (payload?.id) clearLocalScope(String(payload.id));
+});
+
+/**
+ * O(1) invalidation: bump generation so old keys are ignored. Clears L1 here and,
+ * via the invalidation bus, in every other server process.
+ */
+export const bumpGeneration = async (examId) => {
+  const id = String(examId);
+  const key = cacheKey('exam', 'gen', id);
+  let next = 1;
+
+  if (env.CACHE_DRIVER === 'redis') {
+    const redis = await getRedis(env);
+    if (redis) {
+      try {
+        next = await redis.incr(key);
+        await redis.expire(key, 60 * 60 * 24 * 14);
+      } catch (error) {
+        bumpStat('set_error');
+        logger.debug('[cache] gen incr failed', { errMessage: error?.message });
+        next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
+        memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
+      }
+    } else {
+      next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
+      memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
+    }
+  } else {
+    next = (Number(memoryL2.get(key) ?? 0) || 0) + 1;
+    memoryL2.set(key, next, 60 * 60 * 24 * 14 * 1000);
+  }
+
+  clearLocalScope(id);
+  l1.set(key, next, 5_000);
+  void publishInvalidate('cache:bump', { id });
   return next;
 };
 

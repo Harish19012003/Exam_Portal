@@ -34,6 +34,10 @@ export const ExamRowSchema = new EntitySchema({
     { properties: ['exam_id', 'sys_created_at'] },
     /** Center-list order (file order after import). */
     { properties: ['exam_id', 'sort_order'] },
+    /** Compound index for filtered + sorted paginated list queries (avoids in-memory sort). */
+    { properties: ['exam_id', 'row_view', 'sort_order', 'sys_created_at'] },
+    /** Recency / incremental sync lookups per view. */
+    { properties: ['exam_id', 'row_view', 'sys_updated_at'] },
     /** Point / bulk lookups by serialized row id within an exam. */
     { properties: ['exam_id', 'id'] },
   ],

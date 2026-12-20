@@ -20,6 +20,7 @@ import {
   supportsServerUniqueRollup,
 } from '@exam-view/shared';
 import { useExamRowFacets, useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
+import { useExamTableSocket } from '../hooks/useExamTableSocket';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess } from '../hooks/useAccess';
 import {
@@ -86,6 +87,7 @@ export const ExamExplorePage = () => {
   const queryClient = useQueryClient();
   const params = useParams();
   const examId = examIdFromUrl(params.examId);
+  useExamTableSocket(examId);
   const view = isExamViewKey(params.subTab) ? params.subTab : DEFAULT_EXAM_VIEW;
   const viewTitle = examViewLabel(view);
   const navigate = useNavigate();

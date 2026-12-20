@@ -1,5 +1,7 @@
 import { DEFAULT_EXAM_VIEW, examViewTableId } from '@exam-view/shared';
 import { successResponse } from '../../../core/response.js';
+import { emitExamTableEvent } from '../../../core/socket.js';
+import { broadcastRowUpdated } from './exam-table.live.js';
 import * as service from './exam-table.service.js';
 import * as examService from '../exams/exam.service.js';
 import {
@@ -49,16 +51,30 @@ export const getTable = handle(async (req) => {
 export const createTable = handle(async (req) => {
   await assertExamVisible(req);
   assertTable(req, tableOf(req, true), 'configure');
-  return service.createTable(req.params.examId, req.user?.id, {
+  const view = viewOf(req, true);
+  const result = await service.createTable(req.params.examId, req.user?.id, {
     presetId: req.body?.presetId,
-    view: viewOf(req, true),
+    view,
   });
+  emitExamTableEvent(req.params.examId, {
+    kind: 'table:config',
+    view,
+    actorId: req.user?.id,
+  });
+  return result;
 }, 201);
 
 export const saveConfig = handle(async (req) => {
   await assertExamVisible(req);
   assertTable(req, tableOf(req, true), 'configure');
-  return service.saveConfig(req.params.examId, { ...req.body, view: viewOf(req, true) });
+  const view = viewOf(req, true);
+  const result = await service.saveConfig(req.params.examId, { ...req.body, view });
+  emitExamTableEvent(req.params.examId, {
+    kind: 'table:config',
+    view,
+    actorId: req.user?.id,
+  });
+  return result;
 });
 
 export const listRows = async (req, res, next) => {
@@ -141,11 +157,18 @@ export const createRow = handle(async (req) => {
   const { fields } = await service.getTable(req.params.examId, view);
   const values = writableValues(req, tableId, req.body?.values, autoFillKeys(fields));
   assertRowVisible(req, tableId, { ...values, __exam_id: req.params.examId }, fields);
-  return forClient(
+  const created = forClient(
     req,
     await service.createRow(req.params.examId, { ...req.body, values, view }, req.user?.id),
     tableId,
   );
+  emitExamTableEvent(req.params.examId, {
+    kind: 'row:created',
+    view,
+    rowId: created?.id,
+    actorId: req.user?.id,
+  });
+  return created;
 }, 201);
 
 export const createRows = handle(async (req) => {
@@ -177,6 +200,13 @@ export const createRows = handle(async (req) => {
     ...denied,
     ...result.failures.map((f) => ({ index: rows[f.index]?.index ?? f.index, message: f.message })),
   ].sort((a, b) => a.index - b.index);
+  if (result.created?.length) {
+    emitExamTableEvent(req.params.examId, {
+      kind: 'rows:changed',
+      view,
+      actorId: req.user?.id,
+    });
+  }
   return { created: result.created, failures };
 }, 201);
 
@@ -191,11 +221,21 @@ export const updateRow = handle(async (req) => {
   const values = req.body?.values;
   assertWritable(req, tableId, values, existing.values);
   assertRowVisible(req, tableId, { ...ruleValues(req, existing), ...(values || {}) }, fields);
-  return forClient(
-    req,
-    await service.updateRow(req.params.examId, req.params.rowId, { ...req.body, view }, req.user?.id),
-    tableId,
+  const saved = await service.updateRow(
+    req.params.examId,
+    req.params.rowId,
+    { ...req.body, view },
+    req.user?.id,
   );
+  void broadcastRowUpdated({
+    examId: req.params.examId,
+    view,
+    tableId,
+    row: saved,
+    fields,
+    actorId: req.user?.id,
+  });
+  return forClient(req, saved, tableId);
 });
 
 /** Mass Edit: patch many rows (by ids), by search/filters, or every row in the exam table. */
@@ -217,11 +257,17 @@ export const bulkUpdateRows = handle(async (req) => {
     const found = await service.getRowsByIds(req.params.examId, ids);
     found.forEach((row) => assertRowVisible(req, tableId, ruleValues(req, row), fields));
   }
-  return service.bulkUpdateRows(
+  const result = await service.bulkUpdateRows(
     req.params.examId,
     { values, ids: req.body?.ids, all, filters, search, searchKeys, view },
     req.user?.id,
   );
+  emitExamTableEvent(req.params.examId, {
+    kind: 'rows:changed',
+    view,
+    actorId: req.user?.id,
+  });
+  return result;
 });
 
 /** Batch update multiple rows with individual value patches (used by Bulk Import / paste). */
@@ -230,7 +276,15 @@ export const bulkPatchRows = handle(async (req) => {
   assertTable(req, tableOf(req, true), 'edit');
   const view = viewOf(req, true);
   const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
-  return service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
+  const result = await service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
+  if (patches.length) {
+    emitExamTableEvent(req.params.examId, {
+      kind: 'rows:changed',
+      view,
+      actorId: req.user?.id,
+    });
+  }
+  return result;
 });
 
 /** Slim match-key index for CSV Update / Upsert (id + one column only). */
@@ -289,29 +343,51 @@ export const listRowFacets = handle(async (req) => {
 
 export const deleteRows = handle(async (req) => {
   await assertExamVisible(req);
-  const tableId = examViewTableId(req.body?.view || req.query?.view);
+  const view = req.body?.view || req.query?.view;
+  const tableId = examViewTableId(view);
   assertTable(req, tableId, 'delete');
   // Full-table wipe — table delete permission is enough (no per-row ACL fetch of 15k ids).
   if (req.body?.all) {
-    return service.deleteRowsByScope(req.params.examId, {
+    const result = await service.deleteRowsByScope(req.params.examId, {
       all: true,
       view: req.body.view,
     });
+    emitExamTableEvent(req.params.examId, {
+      kind: 'rows:deleted',
+      view,
+      all: true,
+      actorId: req.user?.id,
+    });
+    return result;
   }
   const allFields = await service.listAllFields(req.params.examId).catch(() => []);
   const ids = req.body?.ids ?? req.params.rowId;
   const idList = Array.isArray(ids) ? ids : [ids];
   const found = await service.getRowsByIds(req.params.examId, idList);
   found.forEach((row) => assertRowVisible(req, tableId, ruleValues(req, row), allFields));
-  return service.deleteRows(req.params.examId, ids);
+  const result = await service.deleteRows(req.params.examId, ids);
+  emitExamTableEvent(req.params.examId, {
+    kind: 'rows:deleted',
+    view,
+    ids: idList.map(String),
+    all: false,
+    actorId: req.user?.id,
+  });
+  return result;
 });
 
 /** Expand / soft-hide Op/Guard Calling rows from Center list (preset callingExpand). */
 export const syncCallingRows = handle(async (req) => {
   await assertExamVisible(req);
   assertTable(req, examViewTableId('operator-guard-calling'), 'create');
-  return service.syncCallingRows(req.params.examId, req.user?.id, {
+  const result = await service.syncCallingRows(req.params.examId, req.user?.id, {
     centerOffset: req.body?.centerOffset,
     centerLimit: req.body?.centerLimit,
   });
+  emitExamTableEvent(req.params.examId, {
+    kind: 'rows:changed',
+    view: 'operator-guard-calling',
+    actorId: req.user?.id,
+  });
+  return result;
 });

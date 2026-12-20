@@ -10,7 +10,11 @@ import {
 } from '../exam-tables/exam-table.service.js';
 import { invalidateExamTableCache } from '../exam-tables/exam-table.cache.js';
 import { cachedListExams, invalidateExamsListCache } from './exam-list.cache.js';
-import { cachedGetExam, peekExamAccessFromDetailCache } from './exam-detail.cache.js';
+import {
+  cachedExamAccessRow,
+  cachedGetExam,
+  peekExamAccessFromDetailCache,
+} from './exam-detail.cache.js';
 
 const snapshotFields = (fields = []) =>
   (Array.isArray(fields) ? fields : []).map((f, index) => ({
@@ -63,11 +67,11 @@ export const getExam = async (id) =>
 export const getExamForAccess = async (id) => {
   const fromCache = await peekExamAccessFromDetailCache(id);
   if (fromCache) return fromCache;
-  const exam = await examRepository.findAccessRow(id);
+  const exam = await cachedExamAccessRow(id, () => examRepository.findAccessRow(id));
   if (!exam) {
     throw new AppError('Exam not found', 404, ERROR_CODES.NOT_FOUND);
   }
-  return exam;
+  return { id: exam.id, values: { ...(exam.values || {}) } };
 };
 
 export const createExam = async ({ values, fields, id }, userId) => {
@@ -136,6 +140,7 @@ export const importExams = async (exams = [], userId) => {
   const configured = await loadConfiguredFields();
   const list = Array.isArray(exams) ? exams : [];
   const toCreate = [];
+  const upsertedIds = [];
   let imported = 0;
 
   for (const row of list) {
@@ -150,6 +155,7 @@ export const importExams = async (exams = [], userId) => {
         fields,
         createdBy: userId || null,
       });
+      upsertedIds.push(String(row.id));
       imported += 1;
     } else {
       toCreate.push({
@@ -181,6 +187,8 @@ export const importExams = async (exams = [], userId) => {
     }
   }
 
+  // Upserted exams may have changed values used by access checks and schedule gates.
+  for (const id of upsertedIds) await invalidateExamTableCache(id);
   if (imported) await invalidateExamsListCache();
   return { imported, total: list.length };
 };

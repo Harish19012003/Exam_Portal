@@ -12,14 +12,20 @@ import {
   passesAssigneeVisibility,
 } from '@exam-view/shared';
 import { AppError } from './errors.js';
+import { onInvalidate, publishInvalidate } from './cache/invalidation-bus.js';
 import { getEm } from '../database/connection.js';
 import { User, UserGroup } from '../database/entities/index.js';
 
 const CACHE_TTL_MS = 30_000;
 const cache = new Map();
 
-/** Call after any group / override / role change so the next request re-resolves. */
-export const invalidateAccessCache = () => cache.clear();
+onInvalidate('access:clear', () => cache.clear());
+
+/** Call after any group / override / role change so the next request re-resolves (all processes). */
+export const invalidateAccessCache = () => {
+  cache.clear();
+  void publishInvalidate('access:clear', {});
+};
 
 const forbidden = (message = 'You do not have permission to perform this action') =>
   new AppError(message, 403, ERROR_CODES.FORBIDDEN);
