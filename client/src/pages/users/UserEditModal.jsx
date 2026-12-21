@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { SearchableSelect } from '../exams/SearchableSelect';
 import { ROLE_SELECT_OPTIONS, STATUS_SELECT_OPTIONS, TIMEZONES } from './usersPageHelpers';
-import { RightsChecklist } from './RightsChecklist';
+import { RightsChecklist, VISIBLE_RIGHT_IDS } from './RightsChecklist';
 import { AVAILABLE_RIGHTS, DEFAULT_ROLE_PERMISSIONS } from '@exam-view/shared';
 
 // ── Helper ────────────────────────────────────────────────────────────────────
@@ -316,9 +316,11 @@ export const UserEditModal = ({
               type="button"
               className="quick-rights-toggle"
               onClick={() => {
-                const allIds = AVAILABLE_RIGHTS.map((r) => r.id);
-                const hasAll = allIds.every((id) => editForm.permissions.includes(id));
-                setEditForm({ ...editForm, permissions: hasAll ? [] : allIds });
+                const hasAll = VISIBLE_RIGHT_IDS.every((id) => editForm.permissions.includes(id));
+                const next = hasAll
+                  ? editForm.permissions.filter((id) => !VISIBLE_RIGHT_IDS.includes(id))
+                  : [...new Set([...editForm.permissions, ...VISIBLE_RIGHT_IDS])];
+                setEditForm({ ...editForm, permissions: next });
               }}
             >
               Toggle All

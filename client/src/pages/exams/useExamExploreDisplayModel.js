@@ -11,7 +11,7 @@
  * No mutations, no network calls beyond the existing config query.
  */
 import { useMemo } from 'react';
-import { DEFAULT_EXAM_VIEW, EXAM_DAY_VIEW } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, EXAM_DAY_VIEW, examViewTableId } from '@exam-view/shared';
 import { isCombinedField } from './examCombinedFields';
 import { isSummaryField } from './examSummaryFields';
 import { useExamTableConfig } from '../../hooks/useExamsQuery';
@@ -111,7 +111,7 @@ export function useExamExploreDisplayModel({
         dateShifts: effectiveDateShifts,
         centerInfoPopupActive: Boolean(centerInfoPopupActive),
       }),
-      'exam_rows',
+      examViewTableId(view),
       access,
     );
     const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
@@ -169,6 +169,7 @@ export function useExamExploreDisplayModel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [
     fields,
+    view,
     effectiveDateShifts,
     access,
     configVersion,
@@ -185,14 +186,14 @@ export function useExamExploreDisplayModel({
 
   // Exam Day is a live Center-list view — do not offer row delete.
   const tablePerms = useMemo(() => {
-    const base = tablePermissions(access, 'exam_rows');
+    const base = tablePermissions(access, examViewTableId(view));
     if (!examDayLive) return base;
     return { ...base, delete: false };
-  }, [access, examDayLive]);
+  }, [access, examDayLive, view]);
 
   const createFields = useMemo(
-    () => creatableFields(fields, 'exam_rows', access).filter((f) => !isCombinedField(f) && !isSummaryField(f)),
-    [fields, access],
+    () => creatableFields(fields, examViewTableId(view), access).filter((f) => !isCombinedField(f) && !isSummaryField(f)),
+    [fields, access, view],
   );
 
   // ── Exam source fields (for exam-value mirror) ─────────────────────
@@ -238,16 +239,18 @@ export function useExamExploreDisplayModel({
   ]);
 
   // Exam Day: expand only the current Center list page (optional single date).
-  const examDayPageRows = useMemo(() => {
-    if (!examDayLive) return tableRows;
-    const { rows: expanded } = expandCenterRowsToExamDay({
+  const examDayExpandMeta = useMemo(() => {
+    if (!examDayLive) return { rows: tableRows, skipped: 0, datesUsed: 0 };
+    return expandCenterRowsToExamDay({
       centerRows: tableRows,
       dateShiftsConfig: centerListDateShifts,
       targetFields: fields,
       dateIds: examDayDateFilterId ? [examDayDateFilterId] : null,
     });
-    return expanded;
   }, [examDayLive, tableRows, centerListDateShifts, fields, examDayDateFilterId]);
+
+  const examDayPageRows = examDayLive ? examDayExpandMeta.rows : tableRows;
+  const examDayExpandSkipped = examDayLive ? Number(examDayExpandMeta.skipped) || 0 : 0;
 
   // Base rows before summary paint (Exam Day = this Center page × dates).
   const summaryBaseRows = examDayLive
@@ -349,6 +352,7 @@ export function useExamExploreDisplayModel({
     tableRows,
     uniqueAllRows,
     examDayPageRows,
+    examDayExpandSkipped,
     summaryLiveRows,
     rowsWithSummary,
     derivedFilteredRows,

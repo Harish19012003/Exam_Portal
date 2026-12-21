@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BIO_ADDRESS_VIEW, isExamViewKey, TV_DATA_VIEW } from '@exam-view/shared';
+import { BIO_ADDRESS_VIEW, EXAM_VIEW_KEYS, examViewTableId, isExamViewKey, TV_DATA_VIEW } from '@exam-view/shared';
+import { useAccess } from '../hooks/useAccess';
 import { queryKeys } from '../api/queryKeys';
 import { useExamsList } from '../hooks/useExamsQuery';
-import { isBioMetricService } from '../utils/bioService';
+import { isBioMetricService, isVerificationService } from '../utils/bioService';
 import { ExamExplorePage } from './ExamExplorePage';
 import { getExam } from './exams/examApi';
 import { pick } from './exams/examLabel';
@@ -12,6 +13,8 @@ import { examIdFromUrl, examPath } from './exams/examUrl';
 
 /** Tabs that only exist for Bio-Metric exams. */
 const BIO_ONLY_VIEWS = new Set([BIO_ADDRESS_VIEW, TV_DATA_VIEW]);
+/** Tab hidden for Verification exams. */
+const OP_GUARD_LIST_VIEW = 'op-guard-list';
 
 /** Old links (/exams/:examId) land on the exam's Center list. */
 export const ExamIndexRedirect = () => {
@@ -55,6 +58,16 @@ const ExamSubRouteBody = ({ examId, subTab }) => {
     staleTime: 5 * 60_000,
   });
   const exam = listHit || detail;
+  const { ready, can } = useAccess();
+  if (ready && !can(examViewTableId(subTab), 'view')) {
+    const fallback = EXAM_VIEW_KEYS.find((key) => can(examViewTableId(key), 'view'));
+    return <Navigate to={fallback ? examPath(examId, fallback) : '/exams'} replace />;
+  }
+
+  // Verification exams have no Op/Guard List: send them to the exam's Center list.
+  if (String(subTab) === OP_GUARD_LIST_VIEW && exam && isVerificationService(pick(exam?.values || {}, ['service']))) {
+    return <Navigate to={examPath(examId)} replace />;
+  }
 
   if (bioOnlyTab) {
     if (!exam && (needsDetail ? detailPending : !exams)) {

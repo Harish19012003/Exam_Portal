@@ -96,11 +96,12 @@ export const DEVICE_BULK_FETCH_TARGETS = [
   {
     id: 'scan-but-not-enroll',
     view: 'scan-but-not-enroll',
-    fetchType: '',
+    fetchType: 'biometric_enrollments',
     tabLabel: 'Scan but not Enroll',
-    label: 'Scan but not Enroll',
-    hint: 'Set TrustView type on the tab if needed',
+    label: 'biometric_enrollments',
+    hint: 'Compare S1 and S2 shift ids · missing rolls by Center Code',
     collection: 'device_scan_but_not_enroll',
+    forceReplace: true,
   },
   {
     id: 'modality-report',

@@ -43,7 +43,7 @@ import {
 } from '../../components/PlatformRelease/releaseDateTime';
 import { ImageCropDialog } from '../../components/ImageCropDialog';
 import { uploadAvatarToCloudinary } from '../../api/avatarApi';
-import { optimizedLogoUrl, optimizedFaviconUrl, validateBrandingFile } from '../../utils/brandingImage';
+import { optimizedLogoUrl, optimizedFaviconUrl, refreshLocalBrandingMeta, validateBrandingFile } from '../../utils/brandingImage';
 import { FONT_OPTIONS, FONT_FALLBACK, ensureFontLink } from '../../constants/headingFonts';
 import { BoneSkeleton } from '../../components/ui/BoneSkeleton';
 import { FormCardsSkeleton } from '../../components/ui/SettingsSkeletons';
@@ -196,6 +196,7 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
     try {
       // Always mirror into /public/branding so the SPA can load without Cloudinary/API.
       const local = await uploadLocalBranding(kind, cropped);
+      refreshLocalBrandingMeta();
       let cloudUrl = '';
       try {
         const signature = await requestBrandingSignature(kind);
@@ -236,6 +237,7 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
                 onClick={() => {
                   onChange('');
                   deleteLocalBranding(kind).catch(() => {});
+                  refreshLocalBrandingMeta();
                 }}
               >
                 <Trash2 size={14} aria-hidden="true" /> Remove
@@ -248,7 +250,7 @@ const BrandingImage = ({ kind, label, hint, value, previewUrl, canEdit, onChange
         <ImageCropDialog
           file={picked}
           title={kind === 'logo' ? 'Adjust logo' : 'Adjust favicon'}
-          outputSize={kind === 'logo' ? 512 : 256}
+          outputSize={kind === 'logo' ? 320 : 64}
           defaultShape="rounded"
           previewSizes={kind === 'logo' ? [36] : [32, 16]}
           onCancel={() => setPicked(null)}

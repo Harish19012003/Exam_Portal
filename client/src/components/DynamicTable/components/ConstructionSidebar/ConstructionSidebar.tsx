@@ -47,6 +47,7 @@ import {
   ConfigurableToggleRow,
   DraggableToggleCard,
   TableColorsEditor,
+  StatusColorsEditor,
   LineStyleFields,
 } from './parts';
 import type { ConstructionSidebarProps } from './types';
@@ -96,6 +97,7 @@ export function ConstructionSidebar({
   onSetDefaultPageSize,
   onSetHeaderTextWrap,
   onPatchTableColors,
+  onPatchStatusColors,
 }: ConstructionSidebarProps) {
   const [builderCategory, setBuilderCategory] = useState<BuilderCategoryId>('general');
   const headerTextWrap = resolveHeaderTextWrap(customFeatures.headerTextWrap);
@@ -788,6 +790,14 @@ export function ConstructionSidebar({
             <TableColorsEditor
               config={customFeatures.tableColors}
               onPatch={patch => onPatchTableColors?.(patch)}
+              isDarkMode={isDarkMode}
+            />
+          </section>
+          <section className="space-y-2">
+            <SectionLabel icon={Palette} isDarkMode={isDarkMode}>Status Colors</SectionLabel>
+            <StatusColorsEditor
+              config={customFeatures.statusColors}
+              onPatch={patch => onPatchStatusColors?.(patch)}
               isDarkMode={isDarkMode}
             />
           </section>

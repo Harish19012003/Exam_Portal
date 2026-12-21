@@ -1,8 +1,11 @@
 import React from 'react';
+import { useParams } from 'react-router-dom';
 import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
 import { Table2 } from 'lucide-react';
 import { DynamicTable, TableSkeleton } from '../../components/DynamicTable';
 import { PresetActions } from './PresetActions';
+import { examIdFromUrl } from './examUrl';
+import { createExamRow } from './examTableApi';
 
 /**
  * Main table area: skeleton, empty states, or DynamicTable.
@@ -61,6 +64,7 @@ export const ExamExploreTablePanel = ({
   handleImportRows,
   importMatchKeys,
   importDefaultMatchKey,
+  importMatchCompositeKeys,
   importExistingRows,
   tablePerms,
   handleFeaturesChange,
@@ -80,7 +84,11 @@ export const ExamExploreTablePanel = ({
   setRowsFilters,
   filterFacets,
   onCenterInfoOpen = null,
-}) => (
+}) => {
+  const params = useParams();
+  const examId = examIdFromUrl(params.examId) || exam?.id || exam?.examId || '';
+
+  return (
   <div className="exams-table-panel">
     {pageLoading ||
     showTableSkeleton ||
@@ -170,11 +178,20 @@ export const ExamExploreTablePanel = ({
           onBulkUpdate={handleBulkUpdate}
           onBulkUpdateByScope={handleBulkUpdateByScope}
           onRowDelete={examDayLive ? undefined : handleRowDelete}
+          onInsertRow={
+            examDayLive || !examId
+              ? undefined
+              : async () => {
+                  await createExamRow(examId, {}, view);
+                  await loadRows?.();
+                }
+          }
           onRowDeleteByScope={examDayLive ? undefined : handleRowDeleteByScope}
           onDuplicateRow={examDayLive ? undefined : handleDuplicateRow}
           onImportRows={examDayLive ? undefined : handleImportRows}
           importMatchKeys={importMatchKeys}
           importDefaultMatchKey={importDefaultMatchKey}
+          importMatchCompositeKeys={importMatchCompositeKeys}
           importExistingRows={importExistingRows}
           importAllowReplaceAll={!examDayLive}
           permissions={tablePerms}
@@ -215,4 +232,5 @@ export const ExamExploreTablePanel = ({
       </div>
     )}
   </div>
-);
+  );
+};

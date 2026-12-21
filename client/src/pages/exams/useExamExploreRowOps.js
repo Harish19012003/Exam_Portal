@@ -72,6 +72,8 @@ export function useExamExploreRowOps({
     view,
     fields,
     createFields,
+    uniqueImportActive,
+    uniqueRowKeys,
     callingLive,
     callingExpand,
     callingLabel,

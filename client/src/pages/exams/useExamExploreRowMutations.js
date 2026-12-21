@@ -16,7 +16,14 @@ import {
   DEFAULT_EXAM_VIEW,
   EXAM_DAY_META_KEY,
   EXAM_DAY_VIEW,
+  aadhaarEntriesError,
+  applyAadhaarStatusToPatch,
+  callingPhoneFieldKeys,
+  sanitizeAadhaarEntries,
+  findCallingPhoneCenterConflict,
+  formatCallingPhoneConflictMessage,
   isExamDayView,
+  isOperatorGuardCallingView,
   isOwnRowSetView,
   isSharedImportedField,
 } from '@exam-view/shared';
@@ -197,13 +204,20 @@ export function useExamExploreRowMutations({
       original?.values,
       fields,
     );
+    const aadhaarError = aadhaarEntriesError(fields, restored);
+    if (aadhaarError) throw new Error(aadhaarError);
+    const restoredWithAadhaar = applyAadhaarStatusToPatch(
+      fields,
+      original?.values,
+      sanitizeAadhaarEntries(fields, restored),
+    );
 
     const localPatch = {};
     const sharedByView = new Map();
     const fieldByKey = new Map((fields || []).map((f) => [f.key, f]));
     // Calling rows live in a separate collection — never PATCH exam_rows with a Calling id.
     const ownRowSet = isOwnRowSetView(view);
-    Object.entries(restored).forEach(([key, val]) => {
+    Object.entries(restoredWithAadhaar).forEach(([key, val]) => {
       const f = fieldByKey.get(key);
       if (!f || isCombinedField(f) || isSummaryField(f) || isFromExamField(f)) return;
       if (isSharedImportedField(f)) {
@@ -228,6 +242,26 @@ export function useExamExploreRowMutations({
     const idSet = new Set(targetIds.map(String));
     const mergedPatch = { ...localPatch };
     for (const patch of sharedByView.values()) Object.assign(mergedPatch, patch);
+
+    // Calling: same phone cannot appear on two centers for the same exam date (best-effort vs loaded rows).
+    if (isOperatorGuardCallingView(view) || isOwnRowSetView(view)) {
+      const phoneKeys = callingPhoneFieldKeys(fields).filter((k) =>
+        Object.prototype.hasOwnProperty.call(mergedPatch, k),
+      );
+      if (phoneKeys.length) {
+        const nextBag = { ...(original?.values || {}), ...mergedPatch };
+        const conflict = findCallingPhoneCenterConflict(rows, nextBag, {
+          fields,
+          excludeIds: [String(rowId)],
+          phoneKeys,
+          checkAllPhones: true,
+          dateId: original?.dateId || original?.date_id,
+        });
+        if (conflict) {
+          throw new Error(formatCallingPhoneConflictMessage(conflict, fields));
+        }
+      }
+    }
 
     // Optimistic paint on every sibling (and every cached page size) before API returns.
     const touchedAt = new Date().toISOString();
@@ -322,7 +356,16 @@ export function useExamExploreRowMutations({
           rowsPageKey,
         );
       }
-      setMessage(apiErrorMessage(err, 'Could not update the center'));
+      clearLookupPicksForRow(String(rowId));
+      clearLookupDisplayOverrides(String(rowId));
+      setMessage(
+        apiErrorMessage(
+          err,
+          isOperatorGuardCallingView(view) || isOwnRowSetView(view)
+            ? 'Could not update this Calling row'
+            : 'Could not update the center',
+        ),
+      );
     }
   };
 
@@ -385,6 +428,21 @@ export function useExamExploreRowMutations({
               : pick.ids?.[0] || (Array.isArray(values[pick.columnKey]) ? [] : '');
         });
         values = restoreAssigneeIds(values, {}, fieldsRef.current);
+        const massAadhaarError = aadhaarEntriesError(fieldsRef.current, values);
+        if (massAadhaarError) {
+          setMassEditJob({
+            status: 'error',
+            label: 'Mass edit',
+            detail: massAadhaarError,
+            progress: 100,
+          });
+          return;
+        }
+        values = applyAadhaarStatusToPatch(
+          fieldsRef.current,
+          {},
+          sanitizeAadhaarEntries(fieldsRef.current, values),
+        );
 
         const fieldByKey = new Map((fieldsRef.current || []).map((f) => [f.key, f]));
         const localPatch = {};
@@ -631,20 +689,30 @@ export function useExamExploreRowMutations({
       setMessage('Delete centers on Center list — Exam Day is a live view of those rows.');
       return;
     }
-    const ids = Array.isArray(rowIds) ? rowIds : [rowIds];
+    const requested = (Array.isArray(rowIds) ? rowIds : [rowIds]).map(String).filter(Boolean);
+    // Unique rollup shows one row per State·City·Vendor — delete every sibling center in the group.
+    const ids = uniqueImportActive
+      ? [
+          ...new Set(
+            requested.flatMap((id) => siblingIdsForUniqueRow(rows, id, uniqueRowKeys).map(String)),
+          ),
+        ]
+      : requested;
     pushDeleteJob({
       status: 'running',
       label: 'Deleting rows',
       detail:
         ids.length === 1
           ? 'Deleting 1 row…'
-          : `Deleting ${ids.length.toLocaleString()} rows…`,
+          : `Deleting ${ids.length.toLocaleString()} center${ids.length === 1 ? '' : 's'}…`,
       progress: 40,
       kind: 'delete',
     });
     try {
       await deleteExamRows(examId, { ids, view });
-      setRowsCache(examId, (prev) => prev.filter((r) => !ids.includes(r.id)), rowsPageKey);
+      setRowsCache(examId, (prev) => prev.filter((r) => !ids.includes(String(r.id))), rowsPageKey);
+      // Remesh Unique rollup so a deleted representative cannot resurrect from leftover siblings.
+      if (uniqueImportActive) await invalidateRows(examId);
       pushDeleteJob({
         status: 'success',
         label: 'Delete complete',

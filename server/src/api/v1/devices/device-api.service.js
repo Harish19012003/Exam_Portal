@@ -21,6 +21,8 @@ import {
   resolveEnrollmentSourceKey,
   enrollmentSourceByKey,
   summarizeTrainingRows,
+  SCAN_BUT_NOT_ENROLL_VIEW,
+  SCAN_BUT_NOT_ENROLL_FIELDS,
 } from '@exam-view/shared';
 import { nextRunAt } from '../seq-views/seq-view-schedule.js';
 
@@ -45,6 +47,12 @@ import {
 } from './device-api.validate.js';
 
 import { callApi, TS_PARAM_ROW_KEY } from './device-api.fetch.js';
+import { loadParamShiftsFromToken, previewParamShiftsFromToken } from './device-api.shifts.js';
+import {
+  previewScanButNotEnroll,
+  withScanShiftIdsFromParam,
+  withScanShiftProperties,
+} from './device-api.scan.js';
 
 import {
   getFieldsForView as _getFieldsForView,
@@ -135,12 +143,15 @@ const withState = async (config) => (config ? { ...mask(config), status: await r
 const nextRunFrom = (schedule, from = Date.now()) => nextRunAt(schedule, from);
 
 // ─── Public API ───────────────────────────────────────────────────────────────
-export const getApiConfig = async (view = 'devices') => {
+export const getApiConfig = async (view = 'devices', examId = '') => {
   const key = normalizeView(view);
   // Report UI: hide Param's currentshift unless this tab added its own override.
   let stored = await loadStoredConfig(key, { forUi: key !== 'devices' });
   // Training type is always derived from Param exam Aadhaar / Non Aadhaar — never a stale saved value.
   if (key === 'training' && stored) stored = withTrainingReportType(stored);
+  if (key === SCAN_BUT_NOT_ENROLL_VIEW && stored) {
+    stored = await withScanShiftIdsFromParam(stored, examId);
+  }
   return withState(stored || null);
 };
 
@@ -227,6 +238,7 @@ export const saveApiConfig = async (body = {}, userId, view = 'devices') => {
   // Return UI-shaped merge (Param currentshift stays inherited, not shown as this tab's).
   let merged = mergeSharedConnection(shared, toSave, key, { forUi: true });
   if (key === 'training' && merged) merged = withTrainingReportType(merged);
+  if (key === SCAN_BUT_NOT_ENROLL_VIEW && merged) merged = withScanShiftProperties(merged);
   return withState(merged);
 };
 
@@ -257,6 +269,22 @@ export const testApiConfig = async (body, view = 'devices', examId = '') => {
   let resolved = await resolveConfig(body, viewKey);
   if (viewKey === 'training') resolved = withTrainingReportType(resolved);
   else resolved = withEnrollmentSourceType(resolved, viewKey);
+  if (viewKey === 'devices') return previewParamShiftsFromToken(resolved);
+  if (viewKey === SCAN_BUT_NOT_ENROLL_VIEW) {
+    const compared = await previewScanButNotEnroll(resolved, examId);
+    return {
+      status: 200,
+      itemCount: (compared.summary.shift1Rows || 0) + (compared.summary.shift2Rows || 0),
+      importableRows: compared.rows.length,
+      responseKeys: SCAN_BUT_NOT_ENROLL_FIELDS.map((field) => field.key),
+      matchedKeys: SCAN_BUT_NOT_ENROLL_FIELDS.map((field) => field.label),
+      unmatchedKeys: [],
+      fieldCount: SCAN_BUT_NOT_ENROLL_FIELDS.length,
+      sample: compared.rows.slice(0, SAMPLE_ROWS),
+      skippedShifts: [],
+      scanSummary: compared.summary,
+    };
+  }
   const [{ status, json, skippedShifts }, fields] = await Promise.all([
     callApi(resolved, {
       examId,
@@ -312,7 +340,9 @@ export const syncFromApi = async (
   let mode =
     modeOverride === 'replace' || modeOverride === 'append' ? modeOverride : stored.mode;
   // Raw enrollment + Training always replace (one shift of raw / rewritten summaries).
-  if (isEnrollmentRawTab(viewKey) || viewKey === 'training') mode = 'replace';
+  if (isEnrollmentRawTab(viewKey) || viewKey === 'training' || viewKey === SCAN_BUT_NOT_ENROLL_VIEW) {
+    mode = 'replace';
+  }
   const config = { ...stored, mode };
   const record = (status, message) =>
     repo.saveSyncState({
@@ -342,6 +372,12 @@ export const syncFromApi = async (
   } finally {
     syncing = false;
   }
+};
+
+/** Load Param shifts from the saved token (shift id, date, name, ES/TS). */
+export const loadShiftsFromToken = async (examId, confirmReplace = false) => {
+  const config = await resolveConfig(null, 'devices');
+  return loadParamShiftsFromToken(config, examId, confirmReplace);
 };
 
 /** Called by the scheduler tick: runs a fetch when the schedule is on and its time has come. */

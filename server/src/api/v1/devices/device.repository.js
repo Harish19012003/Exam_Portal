@@ -1,8 +1,9 @@
 import { ObjectId } from '@mikro-orm/mongodb';
-import { getEm } from '../../../database/connection.js';
+import { getDb, getEm } from '../../../database/connection.js';
 import { Device } from '../../../database/entities/index.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
+import { invalidateDeviceListCache } from './device-list-cache.js';
 
 /**
  * Param rows in `device_param`: system fields plus one top-level key per custom field.
@@ -37,6 +38,16 @@ export class DeviceRepository {
     return toApi(await this.#findRaw(id));
   }
 
+  async findByIds(ids) {
+    const list = [...new Set((ids || []).map((id) => String(id || '').trim()).filter(Boolean))];
+    if (!list.length) return [];
+    const em = getEm();
+    const docs = await em.aggregate(Device, [
+      { $match: { _id: { $in: list.map((id) => new ObjectId(id)) } } },
+    ]);
+    return docs.map(toApi);
+  }
+
   async findAll() {
     const em = getEm();
     const docs = await em.aggregate(Device, [{ $sort: { created_at: -1 } }]);
@@ -50,6 +61,33 @@ export class DeviceRepository {
     const docs = await em.aggregate(Device, [
       { $match: { exam_id: id } },
       { $sort: { created_at: -1 } },
+    ]);
+    return docs.map(toApi);
+  }
+
+  async countByExamId(examId) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return 0;
+    const [row] = await em.aggregate(Device, [
+      { $match: { exam_id: id } },
+      { $count: 'total' },
+    ]);
+    return Number(row?.total) || 0;
+  }
+
+  /** One page, same newest-first order as findByExamId. */
+  async findPageByExamId(examId, page, limit) {
+    const em = getEm();
+    const id = String(examId || '').trim();
+    if (!id) return [];
+    const safePage = Math.max(1, Number(page) || 1);
+    const safeLimit = Math.max(1, Number(limit) || 50);
+    const docs = await em.aggregate(Device, [
+      { $match: { exam_id: id } },
+      { $sort: { created_at: -1 } },
+      { $skip: (safePage - 1) * safeLimit },
+      { $limit: safeLimit },
     ]);
     return docs.map(toApi);
   }
@@ -123,6 +161,7 @@ export class DeviceRepository {
     const em = getEm();
     const now = new Date();
     const insertedId = await em.insert(Device, { ...(data || {}), version: 1, created_at: now, updated_at: now });
+    await invalidateDeviceListCache(data?.exam_id);
     return String(insertedId);
   }
 
@@ -140,6 +179,7 @@ export class DeviceRepository {
         slice.map((data) => ({ ...(data || {}), version: 1, created_at: now, updated_at: now })),
       );
     }
+    await invalidateDeviceListCache(rows[0]?.exam_id);
     return rows.length;
   }
 
@@ -173,7 +213,9 @@ export class DeviceRepository {
     const em = getEm();
     const id = String(examId || '').trim();
     if (!id) return 0;
-    return em.nativeDelete(Device, { exam_id: id });
+    const removed = await em.nativeDelete(Device, { exam_id: id });
+    await invalidateDeviceListCache(id);
+    return removed;
   }
 
   /** Projected field keys for sync signature / dedupe (lighter than full findByExamId). */
@@ -205,13 +247,48 @@ export class DeviceRepository {
     const where = { _id: doc._id, ...(doc.version !== undefined ? { version: doc.version } : {}) };
     const n = affected(await em.nativeUpdate(Device, where, update));
     if (n === 0) throw conflict();
+    await invalidateDeviceListCache(doc.exam_id);
     return true;
+  }
+
+  /**
+   * Apply many partial updates in one bulkWrite.
+   * `patches`: [{ id, values }] — values are already validated custom fields.
+   */
+  async updateMany(patches) {
+    const list = Array.isArray(patches) ? patches.filter((p) => p?.id) : [];
+    if (!list.length) return 0;
+    const em = getEm();
+    const docs = await em.aggregate(Device, [
+      { $match: { _id: { $in: list.map((p) => new ObjectId(String(p.id))) } } },
+    ]);
+    const byId = new Map(docs.map((doc) => [String(doc._id), doc]));
+    const now = new Date();
+    const ops = list.map((patch) => {
+      const doc = byId.get(String(patch.id));
+      if (!doc) throw new AppError('Device not found', 404, ERROR_CODES.NOT_FOUND);
+      const current = doc.version ?? 1;
+      const legacy = doc.values && typeof doc.values === 'object' ? doc.values : null;
+      const { exam_id: _ignoreExamId, ...safeData } = patch.values || {};
+      const update = {
+        $set: { ...(legacy || {}), ...safeData, version: current + 1, updated_at: now },
+      };
+      if (doc.values !== undefined) update.$unset = { values: '' };
+      return { updateOne: { filter: { _id: doc._id }, update } };
+    });
+    const res = await getDb().collection('device_param').bulkWrite(ops, { ordered: false });
+    const updated = Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
+    const examIds = [...new Set(docs.map((doc) => String(doc.exam_id || '').trim()).filter(Boolean))];
+    await Promise.all(examIds.map((examId) => invalidateDeviceListCache(examId)));
+    return updated;
   }
 
   async deleteMany(ids) {
     const em = getEm();
     const list = (ids || []).map((v) => new ObjectId(String(v)));
-    return em.nativeDelete(Device, { _id: { $in: list } });
+    const removed = await em.nativeDelete(Device, { _id: { $in: list } });
+    await invalidateDeviceListCache();
+    return removed;
   }
 }
 

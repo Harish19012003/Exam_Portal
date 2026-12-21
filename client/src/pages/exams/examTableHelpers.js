@@ -4,6 +4,7 @@ import {
   DATE_LINK_TYPES,
   validatePhoneFieldValue,
 } from './examFieldTypes';
+import { aadhaarEntriesError } from '@exam-view/shared';
 import {
   getSharedViewFeatures,
   replaceSharedViewFeatures,
@@ -165,6 +166,6 @@ export const validateFormFields = (fields, values) => {
     const phoneError = validatePhoneFieldValue(field, values?.[field.key]);
     if (phoneError) return phoneError;
   }
-  return '';
+  return aadhaarEntriesError(fields, values);
 };
 

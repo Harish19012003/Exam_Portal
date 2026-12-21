@@ -102,6 +102,9 @@ export function useTableState(
   // until the save settles. Keyed rowId → colKey → { value, seq }.
   const inFlightRef = useRef<Map<string, Map<string, { value: unknown; seq: number }>>>(new Map());
   const inFlightSeqRef = useRef(0);
+  /** Parent/server rows — used to roll back local paint when a save is rejected. */
+  const initialRowsRef = useRef(initialRows);
+  initialRowsRef.current = initialRows;
   // Cell edits of the row being edited that have not been sent yet. They are saved together as
   // ONE request when the user leaves the row (Enter, clicking another row, or clicking away).
   const cellBatchRef = useRef<{ rowId: string; values: Record<string, unknown>; row: DataRow } | null>(null);
@@ -176,6 +179,8 @@ export function useTableState(
   const rowDraftsRef = useRef(rowDrafts);
   rowDraftsRef.current = rowDrafts;
   const [focusedCell, setFocusedCell] = useState<{ rowId: string; colKey: string } | null>(null);
+  const [cellAnchor, setCellAnchor] = useState<{ rowId: string; colKey: string } | null>(null);
+  const [editSeed, setEditSeed] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; rowId: string } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [pendingEdit, setPendingEdit] = useState<PendingEdit | null>(null);
@@ -519,17 +524,45 @@ export function useTableState(
         });
         if (!map.size) inFlightRef.current.delete(rowId);
       };
+      /** Rejected save must not leave the typed value on screen (e.g. Calling phone conflict). */
+      const revertLocalPaint = () => {
+        const src = (initialRowsRef.current || []).find(
+          (r) => String(r.rowId) === String(rowId) || String(r.id) === String(rowId),
+        );
+        setRows((prev) =>
+          prev.map((r) => {
+            if (String(r.rowId) !== String(rowId) && String(r.id) !== String(rowId)) return r;
+            const values = { ...r.values };
+            const rawValues = { ...(r.rawValues || {}) };
+            Object.keys(updatedValues).forEach((key) => {
+              if (src?.values && Object.prototype.hasOwnProperty.call(src.values, key)) {
+                values[key] = src.values[key];
+              } else {
+                values[key] = '';
+              }
+              if (src?.rawValues && Object.prototype.hasOwnProperty.call(src.rawValues, key)) {
+                rawValues[key] = src.rawValues[key];
+              } else {
+                delete rawValues[key];
+              }
+            });
+            return { ...r, values, rawValues };
+          }),
+        );
+      };
       let result: Promise<void> | void;
       try {
         result = onRowUpdate(rowId, updatedValues, row);
       } catch (err) {
         release();
+        revertLocalPaint();
         throw err;
       }
       return Promise.resolve(result).then(
         () => release(),
         (err) => {
           release();
+          revertLocalPaint();
           throw err;
         },
       );
@@ -880,7 +913,12 @@ export function useTableState(
     editingCell, setEditingCell,
     editingRowIds, setEditingRowIds,
     rowDrafts, setRowDrafts,
-    focusedCell, setFocusedCell,
+    focusedCell,
+    setFocusedCell,
+    cellAnchor,
+    setCellAnchor,
+    editSeed,
+    setEditSeed,
     handleRowDraftChange, commitRowDraft, cancelRowDraft,
     handleEditSelectedRows, handleCellSave, handleCellsSave,
     handleDeleteRow, handleUndoDelete, handleDeleteSelected, handleAddRow,

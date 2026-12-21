@@ -114,7 +114,7 @@ export const DeviceApiModal = ({
     setIsDarkMode(readDarkMode());
     setTab('request');
     apiClient
-      .get('/devices/api-config', { params: { view: viewKey } })
+      .get('/devices/api-config', { params: { view: viewKey, examId: String(examId || '') } })
       .then((res) => {
         const data = unwrap(res);
         if (!live) return;
@@ -148,7 +148,7 @@ export const DeviceApiModal = ({
     return () => {
       live = false;
     };
-  }, [open, viewKey, reloadTick]);
+  }, [open, viewKey, examId, reloadTick]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -171,8 +171,10 @@ export const DeviceApiModal = ({
   const addProperty = () => change({ properties: [...form.properties, { name: '', value: '' }] });
   const showParamExamAadhaar = !reportOnly;
   const showTrainingTypeVars = viewKey === 'training';
-  /** Raw enrollment tabs + Training always replace on fetch. */
-  const forceReplaceOnFetch = isEnrollmentRawTab(viewKey) || showTrainingTypeVars;
+  const showScanShiftVars = viewKey === 'scan-but-not-enroll';
+  /** Raw enrollment tabs + Training + Scan but not Enroll always replace on fetch. */
+  const forceReplaceOnFetch =
+    isEnrollmentRawTab(viewKey) || showTrainingTypeVars || showScanShiftVars || !reportOnly;
   const examAadhaarKey = resolveExamAadhaar(form.examAadhaar);
   const trainingTypeMap = resolveAadhaarTypes(form.aadhaarTypes);
   const trainingTypeValue = trainingTypeMap[examAadhaarKey];
@@ -389,6 +391,44 @@ export const DeviceApiModal = ({
       setWasScheduled(Boolean(saved.schedule?.enabled));
       setDirty(false);
       onNotify?.('API request saved.');
+      if (!reportOnly) {
+        if (!String(examId || '').trim()) {
+          onNotify?.('Token saved. Select a bio exam, then use Auto-Load from Token to fill shifts.');
+          return;
+        }
+        let loaded;
+        try {
+          loaded = unwrap(
+            await apiClient.post('/devices/shifts/load', {
+              examId: String(examId || ''),
+              confirmReplace: false,
+            }),
+          );
+        } catch (err) {
+          if (err.response?.status !== 409) throw err;
+          const ok = await confirm({
+            title: 'Replace Param shifts?',
+            message:
+              'Token saved. Load every shift id, date, shift name, and ES/TS type from this token? Current Param rows for this exam will be replaced.',
+            confirmLabel: 'Load shifts',
+            destructive: true,
+          });
+          if (!ok) return;
+          loaded = unwrap(
+            await apiClient.post('/devices/shifts/load', {
+              examId: String(examId || ''),
+              confirmReplace: true,
+            }),
+          );
+        }
+        const counts = loaded.shiftCounts || {};
+        onNotify?.(
+          `Loaded ${loaded.imported || 0} shift${loaded.imported === 1 ? '' : 's'} from token` +
+            (counts.total ? ` (${counts.es || 0} ES, ${counts.ts || 0} TS)` : '') +
+            '.',
+        );
+        await onFetched?.();
+      }
     });
 
   const test = (overrideMode = null) => {
@@ -425,14 +465,20 @@ export const DeviceApiModal = ({
         const ok = await confirm({
           title: showTrainingTypeVars
             ? 'Replace Training summaries?'
-            : isEnrollmentRawTab(viewKey)
-              ? 'Replace current-shift enrollment data?'
-              : 'Replace all rows?',
+            : showScanShiftVars
+              ? 'Replace Scan but not Enroll comparison?'
+              : isEnrollmentRawTab(viewKey)
+                ? 'Replace current-shift enrollment data?'
+                : 'Replace all rows?',
           message: showTrainingTypeVars
             ? 'Training fetches each Param TS shift only, stores centre unique Device / BioDevice counts and ID lists, and replaces previous summaries.'
-            : isEnrollmentRawTab(viewKey)
-              ? 'Requires a filled currentshift. Replaces the previous shift’s raw rows in the shared enrollment store (Aadhaar / Failed Reason / Non Aadhaar share the same source).'
-              : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
+            : showScanShiftVars
+              ? 'Downloads biometric enrollments for the S1 and S2 shift ids, then replaces the previous missing-roll comparison and Summary.'
+              : isEnrollmentRawTab(viewKey)
+                ? 'Requires a filled currentshift. Replaces the previous shift’s raw rows in the shared enrollment store (Aadhaar / Failed Reason / Non Aadhaar share the same source).'
+                : !reportOnly
+                  ? 'This loads every shift id, date, shift name, and ES/TS type from the saved token and replaces the current Param rows for this exam.'
+                  : 'Replace mode deletes every existing Device Master row once the new rows are saved.',
           confirmLabel: 'Fetch and replace',
           destructive: true,
         });
@@ -446,7 +492,13 @@ export const DeviceApiModal = ({
           view: viewKey,
         }),
       );
-      onNotify?.(`Imported ${res.imported} row${res.imported === 1 ? '' : 's'}${res.skipped ? `, skipped ${res.skipped} already there` : ''}${res.removed ? `, removed ${res.removed} old` : ''}.`);
+      onNotify?.(
+        !reportOnly && res.shiftCounts
+          ? `Loaded ${res.imported} shift${res.imported === 1 ? '' : 's'} from token (${res.shiftCounts.es || 0} ES, ${res.shiftCounts.ts || 0} TS).`
+          : showScanShiftVars
+            ? `Compared S1 and S2. Missing in Shift 2: ${res.missingInShift2 ?? 0}. Missing in Shift 1: ${res.missingInShift1 ?? 0}. Saved ${res.imported} row${res.imported === 1 ? '' : 's'}.`
+            : `Imported ${res.imported} row${res.imported === 1 ? '' : 's'}${res.skipped ? `, skipped ${res.skipped} already there` : ''}${res.removed ? `, removed ${res.removed} old` : ''}.`,
+      );
       await onFetched?.();
       onClose();
     });
@@ -628,6 +680,7 @@ export const DeviceApiModal = ({
                   setUrlTouched={setUrlTouched}
                   reportOnly={reportOnly}
                   showTrainingTypeVars={showTrainingTypeVars}
+                  showScanShiftVars={showScanShiftVars}
                   showParamExamAadhaar={showParamExamAadhaar}
                   examAadhaarKey={examAadhaarKey}
                   trainingTypeValue={trainingTypeValue}

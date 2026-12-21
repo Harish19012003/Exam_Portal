@@ -46,9 +46,12 @@ export const PageShell = ({ children, className = '', fill = false, ...rest }) =
 );
 
 /** Standard page heading bar: title block on the left, `actions` on the right. */
-export const PageHeading = ({ title, subtitle, info, leading, actions, className = '' }) => (
+export const PageHeading = ({ title, subtitle, info, leading, afterTitle, actions, className = '' }) => (
   <div className={`page-heading ${className}`.trim()}>
-    <PageTitle title={title} subtitle={subtitle} info={info} leading={leading} />
+    <div className="page-heading-lead">
+      <PageTitle title={title} subtitle={subtitle} info={info} leading={leading} />
+      {afterTitle}
+    </div>
     {actions ? <div className="page-heading-actions">{actions}</div> : null}
   </div>
 );

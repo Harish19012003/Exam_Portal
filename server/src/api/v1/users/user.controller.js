@@ -1,4 +1,5 @@
 import { successResponse } from '../../../core/response.js';
+import { generationEtag, sendConditionalJson } from '../../../core/conditional-get.js';
 import * as userService from './user.service.js';
 
 export const getProfile = async (req, res, next) => {
@@ -56,8 +57,12 @@ export const bulkUpdateUsers = async (req, res, next) => {
 
 export const listUsers = async (req, res, next) => {
   try {
-    const users = await userService.getAllUsers();
-    return successResponse(res, users, 200);
+    const gen = await userService.getUsersListGeneration();
+    return await sendConditionalJson(req, res, {
+      etag: generationEtag('users-list', gen),
+      load: () => userService.getAllUsers(),
+      send: successResponse,
+    });
   } catch (error) {
     next(error);
   }

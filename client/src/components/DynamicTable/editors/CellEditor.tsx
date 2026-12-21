@@ -2,6 +2,7 @@ import type { CellEditorProps } from '../types';
 import { isCompositeColumn, isFieldColumn } from '../types';
 import { TextEditor } from './TextEditor';
 import { PhoneEditor } from './PhoneEditor';
+import { AadhaarEditor } from './AadhaarEditor';
 import { NumberEditor } from './NumberEditor';
 import { DropdownEditor } from './DropdownEditor';
 import { MultiSelectDropdownEditor } from './MultiSelectDropdownEditor';
@@ -31,6 +32,10 @@ export function CellEditor(props: CellEditorProps) {
   // Phone with table match still uses PhoneEditor (type + exact match), not the search picker.
   if (isFieldColumn(column) && column.dataType === 'phone') {
     return <PhoneEditor {...props} />;
+  }
+
+  if (isFieldColumn(column) && column.aadhaarInput) {
+    return <AadhaarEditor {...props} />;
   }
 
   // A column that reads its choices from another table is edited by searching that table.

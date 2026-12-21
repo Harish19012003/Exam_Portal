@@ -11,8 +11,10 @@ router.get('/config', controller.getConfig);
 router.put('/config', controller.saveConfig);
 
 router.post('/import', controller.importRows);
+router.post('/bulk-patch', controller.bulkPatchRows);
 router.post('/delete', controller.deleteRows);
 
+router.get('/facets', controller.listFacets);
 router.get('/', controller.listRows);
 router.post('/', controller.createRow);
 router.get('/:id', controller.getRow);

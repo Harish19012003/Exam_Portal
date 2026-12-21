@@ -13,6 +13,8 @@ const PROACTIVE_REFRESH_MIN_GAP_MS = 10 * 60 * 1000;
 /** After a successful refresh, parallel 401s should replay — not start another refresh. */
 const JUST_REFRESHED_MS = 15_000;
 const LAST_REFRESH_AT_KEY = 'sessionRefreshedAt';
+const REFRESH_LOCK_KEY = 'sessionRefreshLockAt';
+const REFRESH_LOCK_TTL_MS = 6_000;
 
 export const apiClient = axios.create({
   baseURL: API_URL,
@@ -45,12 +47,19 @@ const clearSession = () => {
   localStorage.removeItem('sessionActive');
   localStorage.removeItem('accessCache');
   localStorage.removeItem(LAST_REFRESH_AT_KEY);
+  localStorage.removeItem(REFRESH_LOCK_KEY);
 };
 
 // Single-flight refresh: concurrent callers share one in-flight request.
 let refreshPromise = null;
+let forceLogoutRequested = false;
 /** Once a critical refresh fails, don't keep hammering /auth/refresh this page life. */
 let sessionEnded = false;
+
+const isAnotherTabRefreshing = () => {
+  const lockAt = Number(localStorage.getItem(REFRESH_LOCK_KEY) || 0);
+  return Number.isFinite(lockAt) && lockAt > 0 && Date.now() - lockAt < REFRESH_LOCK_TTL_MS;
+};
 
 /**
  * Exchanges the HTTP-only refresh cookie for a new access/refresh cookie pair.
@@ -61,14 +70,27 @@ let sessionEnded = false;
  *   session. Proactive keeper refreshes pass false so a missing cookie does not
  *   kick the user out while the access cookie is still valid.
  */
-export const refreshSession = ({ forceLogout = false } = {}) => {
+export const refreshSession = ({ forceLogout = false } = {}, _waits = 0) => {
   if (sessionEnded) {
     return Promise.reject(new Error('Session ended'));
   }
+  if (forceLogout) forceLogoutRequested = true;
   if (refreshPromise) return refreshPromise;
 
+  // Cross-tab deduplication: if another tab just started refreshing, wait briefly for its fresh cookie.
+  if (isAnotherTabRefreshing() && _waits < 5) {
+    refreshPromise = new Promise((resolve) => setTimeout(resolve, 450)).then(() => {
+      refreshPromise = null;
+      return justRefreshed()
+        ? true
+        : refreshSession({ forceLogout: forceLogoutRequested }, _waits + 1);
+    });
+    return refreshPromise;
+  }
+
+  localStorage.setItem(REFRESH_LOCK_KEY, String(Date.now()));
   refreshPromise = axios
-    .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true })
+    .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 15_000 })
     .then((response) => {
       const data = response.data?.data || {};
       if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
@@ -79,7 +101,7 @@ export const refreshSession = ({ forceLogout = false } = {}) => {
     })
     .catch((refreshError) => {
       const status = refreshError.response?.status;
-      if (forceLogout && (status === 401 || status === 403) && navigator.onLine) {
+      if (forceLogoutRequested && (status === 401 || status === 403) && navigator.onLine) {
         sessionEnded = true;
         clearSession();
         window.location.href = '/login';
@@ -87,7 +109,9 @@ export const refreshSession = ({ forceLogout = false } = {}) => {
       throw refreshError;
     })
     .finally(() => {
+      localStorage.removeItem(REFRESH_LOCK_KEY);
       refreshPromise = null;
+      forceLogoutRequested = false;
     });
 
   return refreshPromise;
@@ -103,13 +127,35 @@ const justRefreshed = () => {
   return Number.isFinite(raw) && raw > 0 && Date.now() - raw < JUST_REFRESHED_MS;
 };
 
+/**
+ * Confirms the stored session flag still has a working cookie before the app shell renders.
+ * Resolves 'ok' (cookie works), 'invalid' (cookie rejected — local session cleared),
+ * or 'unknown' (offline / server down — keep the session and let the app retry).
+ */
+export const verifySession = async () => {
+  if (localStorage.getItem('sessionActive') !== 'true') return 'invalid';
+  if (recentlyRefreshed()) return 'ok';
+  try {
+    await refreshSession({ forceLogout: false });
+    return 'ok';
+  } catch (error) {
+    const status = error?.response?.status;
+    if (status === 401 || status === 403) {
+      clearSession();
+      return 'invalid';
+    }
+    return 'unknown';
+  }
+};
+
 let keeperTimer = null;
+let keeperStarted = false;
 
 const scheduleRefresh = () => {
   clearTimeout(keeperTimer);
   keeperTimer = setTimeout(async () => {
     if (sessionEnded) return;
-    if (localStorage.getItem('sessionActive') === 'true') {
+    if (localStorage.getItem('sessionActive') === 'true' && !recentlyRefreshed()) {
       try {
         await refreshSession({ forceLogout: false });
       } catch {
@@ -128,6 +174,8 @@ const scheduleRefresh = () => {
 export const startSessionKeeper = () => {
   clearLegacyTokenStorage();
   sessionEnded = false;
+  if (keeperStarted) return;
+  keeperStarted = true;
 
   const refreshIfNeeded = async () => {
     if (sessionEnded) return;

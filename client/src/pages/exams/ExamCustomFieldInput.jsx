@@ -8,6 +8,7 @@ import {
   resolveFieldOptions,
   resolvePhoneValidation,
 } from './examFieldTypes';
+import { constrainAadhaarTyping, isAadhaarNumberField } from '@exam-view/shared';
 import { SearchableSelect } from './SearchableSelect';
 import { MultiSelectDropdown } from './MultiSelectDropdown';
 import { TableLookupSelect } from './TableLookupSelect';
@@ -455,17 +456,21 @@ export const ExamCustomFieldInput = ({
 
   const phoneRule =
     dataType === 'phone' ? resolvePhoneValidation(field) : { pattern: '', message: '' };
+  const isAadhaar = isAadhaarNumberField(field);
 
   return (
     <div className="exams-form-group">
       {label}
       <input
         id={id}
-        type={inputType}
+        type={isAadhaar ? 'text' : inputType}
+        inputMode={isAadhaar ? 'numeric' : undefined}
+        autoComplete={isAadhaar ? 'off' : undefined}
+        maxLength={isAadhaar ? 12 : undefined}
         value={value ?? ''}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(isAadhaar ? constrainAadhaarTyping(e.target.value) : e.target.value)}
         required={field.required}
-        placeholder={field.label}
+        placeholder={isAadhaar ? '12-digit Aadhaar' : field.label}
         pattern={phoneRule.pattern || undefined}
         title={phoneRule.message || undefined}
       />

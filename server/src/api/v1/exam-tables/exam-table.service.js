@@ -18,6 +18,9 @@ import {
   isOwnRowSetView,
   isSharedImportedField,
   supportsServerUniqueRollup,
+  aadhaarEntryError,
+  isAadhaarNumberField,
+  normalizeAadhaarValidation,
   normalizeCallingExpand,
   normalizeCallingLabel,
   planCallingTargetsForCenterRow,
@@ -71,6 +74,12 @@ import {
   rollupRowsByUniqueKeys,
 } from './unique-row-rollup.js';
 import { cachedUniqueRollup } from './unique-rollup.cache.js';
+import {
+  assertCallingPhoneBatch,
+  assertCallingPhoneNotOnOtherCenter,
+  assertCallingPhonePatches,
+} from './exam-table.calling-phone-unique.js';
+import { withAadhaarStatusPatch, withAadhaarStatusValues } from './exam-table.aadhaar-status.js';
 import env from '../../../config/env.js';
 
 const snapshot = async (examId, view = DEFAULT_EXAM_VIEW) => {
@@ -175,6 +184,20 @@ const cleanFieldDefinition = (raw) => {
     def = normalizeSequenceField(def);
   } else if (def.sequence !== undefined) {
     delete def.sequence;
+  }
+  const aadhaar = normalizeAadhaarValidation(def.aadhaarValidation);
+  if (dataType === 'aadhaar') {
+    def.aadhaarValidation = aadhaar || {
+      enabled: true,
+      statusFieldKey: '',
+      validValue: 'Valid',
+      invalidValue: 'Not Valid',
+    };
+    def.aadhaarValidation.enabled = true;
+  } else if (aadhaar && (dataType === 'text' || dataType === 'number' || dataType === 'code' || dataType === 'mono')) {
+    def.aadhaarValidation = aadhaar;
+  } else if (def.aadhaarValidation !== undefined) {
+    delete def.aadhaarValidation;
   }
   if (JSON.stringify(def).length > 20000) throw validationError(`Column "${key}" configuration is too large`);
   return def;
@@ -299,6 +322,12 @@ const cleanCell = (field, raw) => {
   const type = repo.effectiveType(field);
   const fail = (msg) => validationError(`${field.label}: ${msg}`);
   if (isEmpty(raw)) return type === 'boolean' || type === 'checkbox' || type === 'dot' ? Boolean(raw) : null;
+
+  if (isAadhaarNumberField(field)) {
+    const err = aadhaarEntryError(raw, field.label);
+    if (err) throw validationError(err);
+    return String(raw).replace(/\D+/g, '');
+  }
 
   switch (type) {
     case 'number':
@@ -636,8 +665,9 @@ export const createRow = (examId, body, userId) =>
     if (!fields.length) throw validationError('Add at least one column before adding rows');
     const writable = writableViewFields(fields, viewKey);
     if (!writable.length) throw validationError('Add at least one editable column before adding rows');
-    const cleaned = cleanRowValues(writable, body?.values);
+    const cleaned = withAadhaarStatusValues(fields, cleanRowValues(writable, body?.values));
     if (isOperatorGuardCallingView(viewKey)) {
+      await assertCallingPhoneNotOnOtherCenter(examId, fields, cleaned);
       const naturalKey =
         callingNaturalKeyFromValues(cleaned, 'max_day_n') ||
         `manual::${Date.now()}::${Math.random().toString(36).slice(2, 8)}`;
@@ -708,7 +738,7 @@ export const createRows = (examId, body, userId) =>
     const dateKey = dateField?.key || EXAM_DATE_KEY;
     input.forEach((raw, index) => {
       try {
-        const cleaned = cleanRowValues(writable, raw);
+        const cleaned = withAadhaarStatusValues(fields, cleanRowValues(writable, raw));
         if (
           checkCode &&
           Object.prototype.hasOwnProperty.call(cleaned, CENTER_CODE_KEY) &&
@@ -737,6 +767,14 @@ export const createRows = (examId, body, userId) =>
     });
 
     if (callingRows) {
+      if (valid.length) {
+        try {
+          await assertCallingPhoneBatch(examId, fields, valid);
+        } catch (err) {
+          failures.push({ index: 0, message: err?.message || 'Phone conflict' });
+          return { created: 0, failures };
+        }
+      }
       const items = valid.map((cleaned, i) => ({
         values: cleaned,
         naturalKey:
@@ -800,11 +838,19 @@ export const updateRow = (examId, rowId, body, userId) =>
     const viewKey = normalizeView(body?.view);
     const { table, fields, allFields } = await tableAndViewFields(examId, viewKey);
     const writableFields = writableViewFields(fields, viewKey);
-    const cleaned = cleanRowValues(writableFields, body?.values);
+    const cleanedRaw = cleanRowValues(writableFields, body?.values);
     if (isOperatorGuardCallingView(viewKey)) {
       const existing = await callingRepo.findRow(examId, allFields, rowId);
       if (!existing) throw notFound('Row not found');
+      const cleaned = withAadhaarStatusPatch(fields, existing.values, cleanedRaw);
       const nextValues = { ...(existing.values || {}), ...cleaned };
+      if (existing.dateId && !nextValues[CALLING_DATE_ID_KEY]) {
+        nextValues[CALLING_DATE_ID_KEY] = existing.dateId;
+      }
+      await assertCallingPhoneNotOnOtherCenter(examId, fields, nextValues, {
+        excludeIds: [String(rowId)],
+        changedKeys: Object.keys(cleaned),
+      });
       const naturalKey =
         existing.naturalKey ||
         callingNaturalKeyFromValues(nextValues, 'max_day_n') ||
@@ -816,6 +862,9 @@ export const updateRow = (examId, rowId, body, userId) =>
       await invalidateExamTableCache(examId);
       return row;
     }
+    const existingRow = await repo.findRow(table.id, allFields, rowId);
+    if (!existingRow) throw notFound('Row not found');
+    const cleaned = withAadhaarStatusPatch(fields, existingRow.values, cleanedRaw);
     if (isOwnRowSetView(viewKey)) {
       await assertUniqueCenterDate(table.id, fields, cleaned, rowId);
     } else {
@@ -843,6 +892,14 @@ export const bulkUpdateRows = (examId, body, userId) =>
     if (!writableFields.length) throw validationError('No editable columns on this tab');
     const cleaned = cleanRowValues(writableFields, body?.values);
     if (!Object.keys(cleaned).length) throw validationError('No field values to update');
+    const touchesAadhaar = (fields || []).some((field) => {
+      const cfg = normalizeAadhaarValidation(field?.aadhaarValidation);
+      if (!cfg) return false;
+      return (
+        Object.prototype.hasOwnProperty.call(cleaned, field.key) ||
+        (cfg.statusFieldKey && Object.prototype.hasOwnProperty.call(cleaned, cfg.statusFieldKey))
+      );
+    });
     const all = Boolean(body?.all);
     const ids = Array.isArray(body?.ids) ? body.ids.map(String).filter(Boolean) : [];
     const filterQuery = {
@@ -894,7 +951,22 @@ export const bulkUpdateRows = (examId, body, userId) =>
         targetIds = (docs || []).map((d) => String(d.id ?? d._id));
         if (!targetIds.length) return { updated: 0, all: true, filtered: false, ids: [] };
       }
-      const patches = (targetIds || []).map((id) => ({ id, values: cleaned }));
+      let patches = (targetIds || []).map((id) => ({ id, values: cleaned }));
+      if (patches.length) {
+        const existing = await callingRepo.findRowsByIds(
+          examId,
+          fields,
+          patches.map((p) => p.id),
+        );
+        const byId = new Map(existing.map((r) => [String(r.id), r]));
+        if (touchesAadhaar) {
+          patches = patches.map((patch) => ({
+            ...patch,
+            values: withAadhaarStatusPatch(fields, byId.get(String(patch.id))?.values, patch.values),
+          }));
+        }
+        await assertCallingPhonePatches(examId, fields, byId, patches);
+      }
       const updated = await callingRepo.updateRowsIndividual(
         examId,
         writableFields,
@@ -945,6 +1017,33 @@ export const bulkUpdateRows = (examId, body, userId) =>
       targetIds = null;
     }
 
+    if (touchesAadhaar) {
+      let idsForAadhaar = targetIds;
+      if (!idsForAadhaar) {
+        const listed = await repo.listRowValues(table.id, fields, { view: viewKey });
+        idsForAadhaar = listed.map((row) => row.id);
+      }
+      const existing = await repo.findRowsByIds(table.id, fields, idsForAadhaar);
+      const patches = (existing || []).map((row) => ({
+        id: row.id,
+        values: withAadhaarStatusPatch(fields, row.values, cleaned),
+      }));
+      const updated = await repo.updateRowsIndividual(
+        table.id,
+        writableFields,
+        patches,
+        userId,
+        { chunkSize: 200 },
+      );
+      if (updated) await invalidateExamTableCache(examId);
+      return {
+        updated,
+        all,
+        filtered: Boolean(useFilter),
+        ids: all ? undefined : targetIds,
+      };
+    }
+
     const updated = await repo.updateRowsBulk(
       table.id,
       writableFields,
@@ -982,6 +1081,30 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
       const cleaned = cleanRowValues(writableFields, p.values);
       if (Object.keys(cleaned).length > 0) {
         cleanedPatches.push({ id: p.id, values: cleaned });
+      }
+    }
+
+    if (cleanedPatches.length) {
+      const existing = isOperatorGuardCallingView(viewKey)
+        ? await callingRepo.findRowsByIds(
+            examId,
+            fields,
+            cleanedPatches.map((p) => p.id),
+          )
+        : await repo.findRowsByIds(
+            table.id,
+            fields,
+            cleanedPatches.map((p) => p.id),
+          );
+      const byId = new Map((existing || []).map((r) => [String(r.id), r]));
+      cleanedPatches.forEach((patch, index) => {
+        cleanedPatches[index] = {
+          ...patch,
+          values: withAadhaarStatusPatch(fields, byId.get(String(patch.id))?.values, patch.values),
+        };
+      });
+      if (isOperatorGuardCallingView(viewKey)) {
+        await assertCallingPhonePatches(examId, fields, byId, cleanedPatches);
       }
     }
 

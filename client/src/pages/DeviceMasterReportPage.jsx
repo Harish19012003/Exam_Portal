@@ -8,6 +8,7 @@ import {
   TRAINING_SUMMARY_FIELDS,
   SYNC_PENDING_SUMMARY_FIELDS,
   CSR_SUMMARY_FIELDS,
+  SCAN_BUT_NOT_ENROLL_FIELDS,
 } from '@exam-view/shared';
 import { apiClient } from '../api/client';
 import { IconButton } from '../components/Button';
@@ -17,11 +18,18 @@ import { useToast } from '../components/ui/Toast';
 import { TABLE_IDS } from '../constants/tableIds';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
+import { useDeviceMasterCreated } from '../hooks/useDevicesQuery';
+import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
 import {
+  fetchDeviceTabPage,
+  useDeviceTabFacets,
   useDeviceTabFields,
   useDeviceTabList,
   useInvalidateDeviceTab,
 } from '../hooks/useDeviceTabQuery';
+import { deviceFacetKeysFromColumns, deviceListFiltersSig } from '../hooks/deviceListQueryHelpers';
+import { useDeviceMasterListPage } from '../hooks/useDeviceMasterListPage';
+import { queryKeys } from '../api/queryKeys';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { DeviceApiModal } from './DeviceApiModal';
 import { buildFieldColumns } from './exams/examTableAdapter';
@@ -52,7 +60,18 @@ const AGGREGATED_SUMMARY_VIEWS = new Set([
   'non-aadhaar-enrollments',
   'sync-pending',
   'csr',
+  'scan-but-not-enroll',
 ]);
+/** Computed report tabs are read-only: no row edit, delete, or actions column. */
+const AGGREGATED_TABLE_FEATURES = {
+  enableActionsColumn: false,
+  enableAddRow: false,
+  enableImport: false,
+  enableCellEditing: false,
+  enableContextMenu: false,
+  enableRowSelection: false,
+};
+
 const AGGREGATED_COUNT_KEYS = {
   oprsummary: new Set(['inv_id', 'phone', 'device', 'enrollment_count']),
   'data-download': new Set(['device']),
@@ -79,8 +98,10 @@ export const DeviceMasterReportPage = ({ view }) => {
   const Icon = view?.icon;
   const accessTableId = deviceMasterTableId(viewKey) || 'devices';
   const layoutTableId = LAYOUT_ID_BY_VIEW[viewKey] || `device_report_${viewKey}_v1`;
+  const { access, can } = useAccess();
   const configVersion = useConfigLists();
-  const { examId: bioExamId } = useDeviceMasterBioExam();
+  const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
+  const masterCreated = useDeviceMasterCreated(bioExamId, { enabled: can('devices', 'view') });
   const [isDarkMode, setIsDarkMode] = useState(
     () =>
       document.documentElement.getAttribute('data-theme') === 'dark' ||
@@ -99,18 +120,49 @@ export const DeviceMasterReportPage = ({ view }) => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(layoutTableId);
 
+  const {
+    rowsPage,
+    setRowsPage,
+    rowsPageSize,
+    rowsSearch,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsFilters,
+    onPageSizeChange,
+    onFiltersChange,
+  } = useDeviceMasterListPage(bioExamId, layoutPrefs);
+
   const fieldsQuery = useDeviceTabFields(viewKey);
-  const listQuery = useDeviceTabList(viewKey, bioExamId);
+  const listQuery = useDeviceTabList(viewKey, bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
+  const listKey = queryKeys.deviceTabs.list(
+    viewKey,
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    deviceListFiltersSig(rowsFilters),
+  );
   const { invalidateList, invalidateFields, refetchList, setList } = useInvalidateDeviceTab(
     viewKey,
     bioExamId,
+    listKey,
   );
   const fields = fieldsQuery.data || [];
-  const rows = listQuery.data || [];
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
   const showSkeleton =
     !layoutReady ||
+    !examsReady ||
+    masterCreated.isPending ||
     (fieldsQuery.isPending && !fieldsQuery.data) ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data);
+  const deviceMasterMissing = examsReady && (!isBioExam || !masterCreated.created);
 
   const { addToast } = useToast();
   const setSuccessMsg = useCallback((message) => {
@@ -120,7 +172,6 @@ export const DeviceMasterReportPage = ({ view }) => {
     if (message) addToast(message, 'error');
   }, [addToast]);
 
-  const { access, can } = useAccess();
   const canConfigure = can('devices', 'configure') || can(accessTableId, 'configure');
   const isAggregatedSummary = AGGREGATED_SUMMARY_VIEWS.has(viewKey);
   const tablePerms = useMemo(() => {
@@ -176,7 +227,7 @@ export const DeviceMasterReportPage = ({ view }) => {
   }, [listQuery.isError, listQuery.error, setErrorMsg, view?.label]);
 
   const columns = useMemo(() => {
-    // Data Download matches Harry_DD sheet: Center Code | Device Count | Avg Battery | Avg Download Time.
+    // Data Download: Date | Shift indicate | Center Code | Device Count.
     if (viewKey === 'data-download') {
       return applyColumnAccess(
         buildFieldColumns(DATA_DOWNLOAD_SUMMARY_FIELDS).map((col) => ({ ...col, editable: false })),
@@ -228,6 +279,23 @@ export const DeviceMasterReportPage = ({ view }) => {
         access,
       );
     }
+    // Scan but not Enroll: Date | Center Code | Enroll in S1 not in S2 | Enroll in S2 not in S1.
+    if (viewKey === 'scan-but-not-enroll') {
+      return applyColumnAccess(
+        buildFieldColumns(SCAN_BUT_NOT_ENROLL_FIELDS).map((col) => ({
+          ...col,
+          editable: false,
+          width:
+            col.key === 'enroll_in_s1_not_s2' || col.key === 'enroll_in_s2_not_s1'
+              ? 360
+              : col.key === 'date'
+                ? 150
+                : 140,
+        })),
+        accessTableId,
+        access,
+      );
+    }
     // CSR: Date + Shift + Center + Count + Verified only.
     if (viewKey === 'csr') {
       return applyColumnAccess(
@@ -246,6 +314,25 @@ export const DeviceMasterReportPage = ({ view }) => {
       countKeys.has(col.key) ? { ...col, dataType: 'number', editable: false } : { ...col, editable: false },
     );
   }, [fields, access, accessTableId, configVersion, viewKey, isAggregatedSummary]);
+
+  const facetKeys = useMemo(() => deviceFacetKeysFromColumns(columns), [columns]);
+  const facetsQuery = useDeviceTabFacets(viewKey, bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
+
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchDeviceTabPage({
+      view: viewKey,
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [viewKey, bioExamId, rowsSearch, rowsFilters]);
 
   const refreshRows = useCallback(async () => {
     await Promise.all([refetchList(), invalidateFields()]);
@@ -269,7 +356,9 @@ export const DeviceMasterReportPage = ({ view }) => {
     ? 'Select a bio exam in the header to load rows for this tab.'
     : fields.length === 0
       ? 'Map columns on a Device Preset for this tab (KEY + Bulk API header), then fetch.'
-      : 'Use the gear to fetch this report type for the selected bio exam.';
+      : viewKey === 'scan-but-not-enroll'
+        ? 'Open settings, enter the S1 and S2 shift ids, Save, then Fetch data.'
+        : 'Use the gear to fetch this report type for the selected bio exam.';
 
   return (
     <PageShell fill className="tables-page--dynamic">
@@ -287,6 +376,8 @@ export const DeviceMasterReportPage = ({ view }) => {
       <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
         {showSkeleton ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, fields.length || 5)} />
+        ) : deviceMasterMissing ? (
+          <DeviceMasterMissing examLabel={selectedExamId ? examLabel : ''} />
         ) : !fields.length ? (
           <div className="dm-tab-empty" role="status">
             {Icon ? <Icon size={22} aria-hidden="true" /> : null}
@@ -300,8 +391,24 @@ export const DeviceMasterReportPage = ({ view }) => {
             key={`dm_report_${viewKey}_${layoutEpoch}_${configVersion}_${columns.map((c) => c.key).join(',')}`}
             tableId={layoutTableId}
             shareState={false}
+            features={isAggregatedSummary ? AGGREGATED_TABLE_FEATURES : undefined}
             initialColumns={columns}
             initialRows={rows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange,
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange,
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}
@@ -330,17 +437,14 @@ export const DeviceMasterReportPage = ({ view }) => {
             }
             onRowDelete={isAggregatedSummary ? undefined : handleRowDelete}
             onRefresh={refreshRows}
-            permissions={
-              tablePerms
-                ? { ...tablePerms, create: false, edit: false, import: false }
-                : {
-                    create: false,
-                    edit: false,
-                    import: false,
-                    delete: isAggregatedSummary ? false : canConfigure,
-                    export: true,
-                  }
-            }
+            permissions={{
+              ...(tablePerms || {}),
+              create: false,
+              edit: false,
+              import: false,
+              delete: isAggregatedSummary ? false : tablePerms ? tablePerms.delete !== false : canConfigure,
+              export: tablePerms ? tablePerms.export !== false : true,
+            }}
             isDarkMode={isDarkMode}
           />
         )}

@@ -32,9 +32,34 @@ export const ACCESS_PAGES = Object.freeze([
   { id: 'users', label: 'User Management', path: '/settings?tab=users' },
 ]);
 
+/** Exam sidebar tab → permission table. Center list keeps the original exam_rows id. */
+export const EXAM_VIEW_TABLES = Object.freeze({
+  'center-list': 'exam_rows',
+  'bio-address': 'exam_bio_address',
+  'op-guard-list': 'exam_op_guard_list',
+  'mock-day': 'exam_mock_day',
+  'tv-data': 'exam_tv_data',
+  'operator-guard-calling': 'exam_calling',
+  'exam-day': 'exam_exam_day',
+  'map-view': 'exam_map_view',
+});
+
+export const examViewTableId = (view) => EXAM_VIEW_TABLES[String(view || '').trim()] || 'exam_rows';
+
+export const EXAM_TAB_TABLE_IDS = Object.freeze(
+  Object.values(EXAM_VIEW_TABLES).filter((id) => id !== 'exam_rows'),
+);
+
 export const ACCESS_TABLES = Object.freeze([
   { id: 'exams', label: 'Exams', page: 'exams' },
   { id: 'exam_rows', label: 'Center list', page: 'exams' },
+  { id: 'exam_bio_address', label: 'Bio Address', page: 'exams' },
+  { id: 'exam_op_guard_list', label: 'Op/Guard List', page: 'exams' },
+  { id: 'exam_mock_day', label: 'Mock Day', page: 'exams' },
+  { id: 'exam_tv_data', label: 'TV Data', page: 'exams' },
+  { id: 'exam_calling', label: 'Op/Guard Calling', page: 'exams' },
+  { id: 'exam_exam_day', label: 'Exam Day', page: 'exams' },
+  { id: 'exam_map_view', label: 'Map view', page: 'exams' },
   { id: 'vendors', label: 'Vendors', page: 'vendors' },
   { id: 'consignees', label: 'Consignees', page: 'consignees' },
   { id: 'devices', label: 'Param', page: 'device_master' },
@@ -63,6 +88,7 @@ export const TABLE_ACTIONS = Object.freeze([
   { id: 'import', label: 'Import' },
   { id: 'export', label: 'Export' },
   { id: 'configure', label: 'Configure fields' },
+  { id: 'record_sidebar', label: 'Sub item sidebar' },
 ]);
 
 export const COLUMN_LEVELS = Object.freeze(['hidden', 'view', 'edit']);

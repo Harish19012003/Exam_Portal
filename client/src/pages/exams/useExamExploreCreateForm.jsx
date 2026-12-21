@@ -10,6 +10,11 @@ import {
 import { groupSyncPatch, isFromExamField, isLinkedField, isTableSourceField } from './tableLookupApi';
 import { apiErrorMessage, createExamRow } from './examTableApi';
 import { ExamCustomFieldInput } from './ExamCustomFieldInput';
+import {
+  UNIQUE_COMPOSITE_MATCH_KEY,
+  normalizeUniqueRowKeys,
+  uniqueRowKeysLabel,
+} from './examUniqueRows';
 
 export function useExamExploreCreateForm({
   examId,
@@ -103,12 +108,31 @@ export function useExamExploreCreateForm({
         !isFromExamField(f) &&
         !isTableSourceField(f),
     );
-    return importable.map((f) => ({ key: f.key, label: f.label || f.key }));
-  }, [createFields]);
+    const byKey = new Map(importable.map((f) => [f.key, { key: f.key, label: f.label || f.key }]));
+    const uniqueKeys = normalizeUniqueRowKeys(uniqueRowKeys);
+    // Op/Guard Unique keys are often shared/auto — still offer them for Match on.
+    uniqueKeys.forEach((k) => {
+      if (byKey.has(k)) return;
+      const field = (fields || []).find((f) => f.key === k);
+      byKey.set(k, { key: k, label: field?.label || k });
+    });
+    const list = [...byKey.values()];
+    if (uniqueKeys.length > 1) {
+      list.unshift({
+        key: UNIQUE_COMPOSITE_MATCH_KEY,
+        label: uniqueRowKeysLabel(fields, uniqueKeys) || 'Unique keys',
+      });
+    }
+    return list;
+  }, [createFields, uniqueRowKeys, fields]);
 
   const importDefaultMatchKey = useMemo(() => {
     const keys = new Set(importMatchKeys.map((m) => m.key));
-    const fromUnique = uniqueRowKeys.find((k) => keys.has(k));
+    const uniqueKeys = normalizeUniqueRowKeys(uniqueRowKeys);
+    if (uniqueKeys.length > 1 && keys.has(UNIQUE_COMPOSITE_MATCH_KEY)) {
+      return UNIQUE_COMPOSITE_MATCH_KEY;
+    }
+    const fromUnique = uniqueKeys.find((k) => keys.has(k));
     if (fromUnique) return fromUnique;
     const byCode = importMatchKeys.find((m) => /code/i.test(`${m.key} ${m.label}`));
     return byCode?.key || importMatchKeys[0]?.key || '';

@@ -75,6 +75,70 @@ export async function createDevice(input, examId) {
   return getDeviceById(id);
 }
 
+const MAX_BULK_PATCH = 500;
+
+export async function getDevicesByIds(ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map((id) => toId(id)))];
+  if (!list.length) return [];
+  const fields = await getCustomFields();
+  const rows = await deviceRepository.findByIds(list);
+  return rows.map((row) => decodeDevice(row, fields));
+}
+
+/** Batch partial update for Bulk Import. One unique-field scan per exam, then one bulkWrite. */
+export async function bulkPatchDevices(patches, examId) {
+  const fields = await getCustomFields();
+  requireFields(fields);
+  if (!Array.isArray(patches) || !patches.length) throw validationError('No rows to update');
+  if (patches.length > MAX_BULK_PATCH) {
+    throw validationError(`Update at most ${MAX_BULK_PATCH} rows at a time`);
+  }
+  const scopedExamId = String(examId || '').trim();
+  const seen = new Set();
+  const ids = patches.map((patch, i) => {
+    const id = toId(patch?.id);
+    if (seen.has(id)) throw validationError(`Row ${i + 1}: duplicate device id`);
+    seen.add(id);
+    return id;
+  });
+  const existing = await deviceRepository.findByIds(ids);
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  if (existing.length !== ids.length) throw new AppError('Device not found', 404, ERROR_CODES.NOT_FOUND);
+
+  const prepared = patches.map((patch, i) => {
+    const row = byId.get(ids[i]);
+    const rowExamId = String(row.exam_id || '').trim();
+    if (scopedExamId && rowExamId !== scopedExamId) {
+      throw validationError(`Row ${i + 1}: device does not belong to this exam`);
+    }
+    let values = prepare(fields, patch?.values || {}, { partial: true, prefix: `Row ${i + 1}: ` });
+    values = stripSequenceKeys(fields, values);
+    return { id: ids[i], values, examId: rowExamId };
+  });
+
+  const uniq = uniqueFields(fields).map((f) => f.key);
+  const examIds = [...new Set(prepared.map((row) => row.examId).filter(Boolean))];
+  for (const scopeId of examIds) {
+    const siblings = uniq.length ? await deviceRepository.listUniqueFieldSlice(scopeId, uniq) : [];
+    prepared
+      .filter((row) => row.examId === scopeId)
+      .forEach((row) => {
+        assertUniqueValues(fields, row.values, siblings, { excludeId: row.id });
+        const sibling = siblings.find((item) => String(item.id) === row.id);
+        if (!sibling) return;
+        uniq.forEach((key) => {
+          if (key in row.values) sibling[key] = row.values[key];
+        });
+      });
+  }
+
+  const updated = await deviceRepository.updateMany(prepared.map(({ id, values }) => ({ id, values })));
+  if (updated !== prepared.length) {
+    throw new AppError('Some devices could not be updated. Refresh and try again.', 409, ERROR_CODES.CONFLICT_VERSION_MISMATCH);
+  }
+  return { success: true, updated };
+}
+
 export async function updateDevice(id, input, version) {
   const fields = await getCustomFields();
   const deviceId = toId(id);

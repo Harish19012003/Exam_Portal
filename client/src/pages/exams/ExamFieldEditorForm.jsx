@@ -15,6 +15,7 @@ import {
   PHONE_VALIDATION_PRESETS,
   UNIQUE_FIELD_TYPES,
   emptyPhoneValidation,
+  emptyAadhaarValidation,
   emptySequenceConfig,
   normalizeSequenceConfig,
   slugifyKey,
@@ -212,6 +213,14 @@ export const ExamFieldEditorForm = ({
                   next === 'phone'
                     ? p.phoneValidation || emptyPhoneValidation()
                     : emptyPhoneValidation(),
+                aadhaarValidation:
+                  next === 'aadhaar'
+                    ? {
+                        ...emptyAadhaarValidation(),
+                        ...(p.aadhaarValidation || {}),
+                        enabled: true,
+                      }
+                    : emptyAadhaarValidation(),
               }));
               if (error) setError('');
             }}
@@ -260,6 +269,74 @@ export const ExamFieldEditorForm = ({
             </label>
           </div>
         </div>
+
+        {form.dataType === 'aadhaar' && (
+          <div className="exams-options-block">
+            <SearchableSelect
+              portal
+              id={`${formId}-aadhaar-status`}
+              label="Write Valid / Not Valid to"
+              value={form.aadhaarValidation?.statusFieldKey || ''}
+              options={(fields || [])
+                .filter((f) => f?.key && f.id !== form.id && f.key !== form.key)
+                .map((f) => ({
+                  value: f.key,
+                  label: `${f.label || f.key} (${f.key})`,
+                }))}
+              placeholder="Pick status column…"
+              searchPlaceholder="Search columns…"
+              onChange={(next) =>
+                setForm((p) => ({
+                  ...p,
+                  aadhaarValidation: {
+                    ...emptyAadhaarValidation(),
+                    ...(p.aadhaarValidation || {}),
+                    enabled: true,
+                    statusFieldKey: next,
+                  },
+                }))
+              }
+            />
+            <div className="exams-form-group">
+              <label htmlFor={`${formId}-aadhaar-valid`}>Valid label</label>
+              <input
+                id={`${formId}-aadhaar-valid`}
+                type="text"
+                value={form.aadhaarValidation?.validValue || 'Valid'}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    aadhaarValidation: {
+                      ...emptyAadhaarValidation(),
+                      ...(p.aadhaarValidation || {}),
+                      enabled: true,
+                      validValue: e.target.value,
+                    },
+                  }))
+                }
+              />
+            </div>
+            <div className="exams-form-group">
+              <label htmlFor={`${formId}-aadhaar-invalid`}>Not Valid label</label>
+              <input
+                id={`${formId}-aadhaar-invalid`}
+                type="text"
+                value={form.aadhaarValidation?.invalidValue || 'Not Valid'}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    aadhaarValidation: {
+                      ...emptyAadhaarValidation(),
+                      ...(p.aadhaarValidation || {}),
+                      enabled: true,
+                      invalidValue: e.target.value,
+                    },
+                  }))
+                }
+              />
+            </div>
+          </div>
+        )}
 
         {form.dataType === 'phone' && (
           <div className="exams-options-block">

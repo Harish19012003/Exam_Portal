@@ -5,6 +5,12 @@ import * as fieldsService from './device-fields.service.js';
 import * as apiService from './device-api.service.js';
 import { listDeviceTabRows, deleteDeviceTabRows } from './device-tab-import.service.js';
 import {
+  listDeviceTabFacets,
+  listDeviceTabPage,
+  listParamFacets,
+  listParamRows,
+} from './device-list.service.js';
+import {
   assertTable,
   assertRowVisible,
   assertWritable,
@@ -47,6 +53,47 @@ const forClient = (req, row) => {
 const examIdFromReq = (req) =>
   String(req.query?.examId || req.body?.examId || req.body?.exam_id || '').trim();
 
+const truthy = (value) => value === true || value === 1 || value === '1' || value === 'true';
+
+const parseFilters = (raw) => {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
+const parseKeys = (raw) => {
+  if (Array.isArray(raw)) return raw.map(String).map((s) => s.trim()).filter(Boolean);
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+};
+
+const wantsPagedList = (req) =>
+  req.query?.page != null || req.query?.limit != null || truthy(req.query?.all);
+
+const listOptionsFromReq = (req) => ({
+  page: req.query?.page,
+  limit: req.query?.limit,
+  search: typeof req.query?.search === 'string' ? req.query.search : '',
+  filters: parseFilters(req.query?.filters),
+  all: truthy(req.query?.all),
+});
+
+const seesAllRows = (req, tableId) => {
+  const tableAccess = req.access?.tables?.[tableId];
+  const canView = Boolean(req.access?.superAdmin || tableAccess?.actions?.view);
+  return (
+    canView &&
+    !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&
+    !(tableAccess?.denyRowScopes && tableAccess.denyRowScopes.length)
+  );
+};
+
 const autoKeys = async () => {
   try {
     return autoFillKeys((await fieldsService.getConfig())?.fields);
@@ -65,8 +112,37 @@ const loadVisible = async (req, id) => {
 export const listDevices = handle(async (req) => {
   assertTable(req, TABLE, 'view');
   const examId = examIdFromReq(req);
+  if (wantsPagedList(req)) {
+    const result = await listParamRows(examId, listOptionsFromReq(req), {
+      visible: (row) => rowVisible(req, TABLE, ruleValues(row)),
+      seesAllRows: seesAllRows(req, TABLE),
+    });
+    return {
+      ...result,
+      rows: (result.rows || []).map((row) => forClient(req, row)),
+    };
+  }
   const rows = await deviceService.getAllDevices(examId);
   return rows.filter((row) => rowVisible(req, TABLE, ruleValues(row))).map((row) => forClient(req, row));
+});
+
+export const listDeviceFacets = handle(async (req) => {
+  assertTable(req, TABLE, 'view');
+  const result = await listParamFacets(
+    examIdFromReq(req),
+    {
+      keys: parseKeys(req.query?.keys),
+      search: typeof req.query?.search === 'string' ? req.query.search : '',
+      filters: parseFilters(req.query?.filters),
+    },
+    { visible: (row) => rowVisible(req, TABLE, ruleValues(row)) },
+  );
+  const facets = {};
+  Object.entries(result.facets || {}).forEach(([key, counts]) => {
+    const visible = stripHidden(req, TABLE, { [key]: 1 });
+    if (Object.prototype.hasOwnProperty.call(visible, key)) facets[key] = counts;
+  });
+  return { facets };
 });
 
 export const getDevice = handle(async (req) => {
@@ -81,6 +157,26 @@ export const createDevice = handle(async (req) => {
   assertRowVisible(req, TABLE, values);
   return forClient(req, await deviceService.createDevice(values, examId));
 }, 201);
+
+export const bulkPatchDevices = handle(async (req) => {
+  assertTable(req, TABLE, 'edit');
+  const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
+  const examId = examIdFromReq(req);
+  const existing = await deviceService.getDevicesByIds(patches.map((patch) => patch?.id));
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  const keys = await autoKeys();
+  const prepared = patches.map((patch) => {
+    const row = byId.get(String(patch?.id || ''));
+    if (!row) throw new AppError('Device not found', 404, ERROR_CODES.NOT_FOUND);
+    assertRowVisible(req, TABLE, ruleValues(row));
+    const values = writableValues(req, TABLE, patch?.values ?? {}, keys);
+    const previous = splitRow(row).values;
+    assertWritable(req, TABLE, values, previous);
+    assertRowVisible(req, TABLE, { ...ruleValues(row), ...values });
+    return { id: String(row.id), values };
+  });
+  return deviceService.bulkPatchDevices(prepared, examId);
+});
 
 export const updateDevice = handle(async (req) => {
   assertTable(req, TABLE, 'edit');
@@ -131,7 +227,9 @@ const configureOnly = (fn) => async (req) => {
 const viewFromReq = (req) =>
   String(req.query?.view || req.body?.view || 'devices').trim() || 'devices';
 
-export const getApiConfig = handle(configureOnly((req) => apiService.getApiConfig(viewFromReq(req))));
+export const getApiConfig = handle(
+  configureOnly((req) => apiService.getApiConfig(viewFromReq(req), examIdFromReq(req))),
+);
 export const revealApiSecret = handle(
   configureOnly((req) =>
     apiService.revealApiSecret(
@@ -156,6 +254,11 @@ export const syncFromApi = handle(
       viewFromReq(req),
       req.body?.mode === 'replace' || req.body?.mode === 'append' ? req.body.mode : '',
     ),
+  ),
+);
+export const loadShiftsFromToken = handle(
+  configureOnly((req) =>
+    apiService.loadShiftsFromToken(examIdFromReq(req), req.body?.confirmReplace === true),
   ),
 );
 
@@ -184,16 +287,53 @@ export const getTabFields = handle(async (req) => {
   return { view, fields };
 });
 
+const tabRowForClient = (req, view, row) => {
+  const { system, values } = splitRow(row);
+  const tableId = deviceMasterTableId(view) || TABLE;
+  return { ...system, ...stripHidden(req, tableId, values) };
+};
+
 export const listTabRows = handle(async (req) => {
   const view = reportViewFromReq(req);
   assertReportTabAccess(req, view, 'view');
   const examId = examIdFromReq(req);
+  const tableId = deviceMasterTableId(view) || TABLE;
+  if (wantsPagedList(req)) {
+    const result = await listDeviceTabPage(view, examId, listOptionsFromReq(req), {
+      visible: (row) => rowVisible(req, tableId, ruleValues(row)),
+      seesAllRows: seesAllRows(req, tableId),
+    });
+    return {
+      ...result,
+      rows: (result.rows || []).map((row) => tabRowForClient(req, view, row)),
+    };
+  }
   const rows = await listDeviceTabRows(view, examId);
-  return rows.map((row) => {
-    const { system, values } = splitRow(row);
-    const tableId = deviceMasterTableId(view) || TABLE;
-    return { ...system, ...stripHidden(req, tableId, values) };
-  }).filter((row) => rowVisible(req, deviceMasterTableId(view) || TABLE, ruleValues(row)));
+  return rows
+    .map((row) => tabRowForClient(req, view, row))
+    .filter((row) => rowVisible(req, tableId, ruleValues(row)));
+});
+
+export const listTabFacets = handle(async (req) => {
+  const view = reportViewFromReq(req);
+  assertReportTabAccess(req, view, 'view');
+  const tableId = deviceMasterTableId(view) || TABLE;
+  const result = await listDeviceTabFacets(
+    view,
+    examIdFromReq(req),
+    {
+      keys: parseKeys(req.query?.keys),
+      search: typeof req.query?.search === 'string' ? req.query.search : '',
+      filters: parseFilters(req.query?.filters),
+    },
+    { visible: (row) => rowVisible(req, tableId, ruleValues(row)) },
+  );
+  const facets = {};
+  Object.entries(result.facets || {}).forEach(([key, counts]) => {
+    const visible = stripHidden(req, tableId, { [key]: 1 });
+    if (Object.prototype.hasOwnProperty.call(visible, key)) facets[key] = counts;
+  });
+  return { facets };
 });
 
 export const deleteTabRows = handle(async (req) => {

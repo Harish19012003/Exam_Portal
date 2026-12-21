@@ -7,23 +7,71 @@ export const queryKeys = {
   },
   devices: {
     all: ['devices'],
-    list: (examId = '') => [...queryKeys.devices.all, 'list', String(examId || '')],
+    lists: (examId = '') => [...queryKeys.devices.all, 'list', String(examId || '')],
+    list: (examId = '', page = 1, limit = 50, search = '', filtersSig = '') => [
+      ...queryKeys.devices.lists(examId),
+      Number(page) || 1,
+      Number(limit) || 50,
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
+    importIndex: (examId = '') => [...queryKeys.devices.all, 'import-index', String(examId || '')],
+    facets: (examId = '', keysSig = '', search = '', filtersSig = '') => [
+      ...queryKeys.devices.all,
+      'facets',
+      String(examId || ''),
+      String(keysSig || ''),
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
     config: () => [...queryKeys.devices.all, 'config'],
   },
   centerCsrMatching: {
     all: ['center-csr-matching'],
-    list: (examId = '') => [...queryKeys.centerCsrMatching.all, 'list', String(examId || '')],
+    lists: (examId = '') => [...queryKeys.centerCsrMatching.all, 'list', String(examId || '')],
+    list: (examId = '', page = 1, limit = 50, search = '', filtersSig = '') => [
+      ...queryKeys.centerCsrMatching.lists(examId),
+      Number(page) || 1,
+      Number(limit) || 50,
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
+    importIndex: (examId = '') => [...queryKeys.centerCsrMatching.all, 'import-index', String(examId || '')],
+    facets: (examId = '', keysSig = '', search = '', filtersSig = '') => [
+      ...queryKeys.centerCsrMatching.all,
+      'facets',
+      String(examId || ''),
+      String(keysSig || ''),
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
     config: () => [...queryKeys.centerCsrMatching.all, 'config'],
   },
   /** Device Master report tabs (Stats Center, Training, …) — rows in device_* collections. */
   deviceTabs: {
     all: ['device-tabs'],
     fields: (view = '') => [...queryKeys.deviceTabs.all, 'fields', String(view || '')],
-    list: (view = '', examId = '') => [
+    lists: (view = '', examId = '') => [
       ...queryKeys.deviceTabs.all,
       'list',
       String(view || ''),
       String(examId || ''),
+    ],
+    list: (view = '', examId = '', page = 1, limit = 50, search = '', filtersSig = '') => [
+      ...queryKeys.deviceTabs.lists(view, examId),
+      Number(page) || 1,
+      Number(limit) || 50,
+      String(search || '').trim(),
+      String(filtersSig || ''),
+    ],
+    facets: (view = '', examId = '', keysSig = '', search = '', filtersSig = '') => [
+      ...queryKeys.deviceTabs.all,
+      'facets',
+      String(view || ''),
+      String(examId || ''),
+      String(keysSig || ''),
+      String(search || '').trim(),
+      String(filtersSig || ''),
     ],
   },
   devicePresets: {
@@ -103,6 +151,23 @@ export const queryKeys = {
     mine: () => [...queryKeys.feedback.all, 'mine'],
     list: () => [...queryKeys.feedback.all, 'list'],
   },
+  notifications: {
+    all: ['notifications'],
+    summary: () => [...queryKeys.notifications.all, 'summary'],
+    list: (filter = 'all', type = '', limit = 20) => [
+      ...queryKeys.notifications.all,
+      'list',
+      String(filter || 'all'),
+      String(type || ''),
+      Number(limit) || 20,
+    ],
+    inbox: (filter = 'all', limit = 20) => [
+      ...queryKeys.notifications.all,
+      'inbox',
+      String(filter || 'all'),
+      Number(limit) || 20,
+    ],
+  },
   /** Public portal name / logo / favicon (works on login). */
   platformBranding: ['platform-branding'],
   messageTemplates: ['message-templates'],
@@ -122,6 +187,7 @@ export const queryKeys = {
     list: () => [...queryKeys.users.all, 'list'],
     tags: () => [...queryKeys.users.all, 'tags'],
     groups: () => [...queryKeys.users.all, 'groups'],
+    tableConfig: () => [...queryKeys.users.all, 'table-config'],
   },
   /** Assignee picker people for a set of user-tag ids (sig = sorted join). */
   assignableUsers: (tagSig = '') => ['assignable-users', String(tagSig || '')],

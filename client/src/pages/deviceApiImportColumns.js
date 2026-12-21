@@ -1,7 +1,6 @@
 /**
  * Default Param columns (Shift type / shift id / date / Shift indicate).
- * Load rows with CSV Import on the Param table — TrustView exceldownload has no
- * reliable shift-catalog `type` (type=currentshift is rejected).
+ * Auto-Load from Token fills these from TrustView GET /api/exa/exastatus?type=shifts.
  *
  * Applied on empty Device Master (see DeviceMasterPage).
  */

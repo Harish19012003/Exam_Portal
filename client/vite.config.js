@@ -66,6 +66,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:7002',
         changeOrigin: true,
+        timeout: 15 * 60 * 1000,
+        proxyTimeout: 15 * 60 * 1000,
         // Keep Set-Cookie host-only for the Vite origin (strip Domain / Secure from API).
         configure: (proxy) => {
           proxy.on('proxyRes', (proxyRes) => {
@@ -84,6 +86,16 @@ export default defineConfig({
         target: 'http://localhost:7002',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if (err?.code === 'EPIPE' || err?.code === 'ECONNRESET') return;
+          });
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', (err) => {
+              if (err?.code === 'EPIPE' || err?.code === 'ECONNRESET') return;
+            });
+          });
+        },
       },
     },
   },

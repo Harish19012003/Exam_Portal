@@ -5,6 +5,7 @@ import {
   EXAM_DAY_META_KEY,
   EXAM_DAY_VIEW,
 } from '@exam-view/shared';
+import { ObjectId } from '@mikro-orm/mongodb';
 import { getDb, getEm } from '../../../database/connection.js';
 import { Exam, ExamTable, ExamRow, User } from '../../../database/entities/index.js';
 import { encodeCellValue, decodeCellValue } from '../exams/exam.repository.js';
@@ -20,6 +21,22 @@ const SAFE_VALUE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 /** Must match client FILTER_BLANK_VALUE / rowFilterMatch. */
 const FILTER_BLANK_VALUE = '__dt_blank__';
 const MAX_FACET_KEYS = 24;
+const OBJECT_ID_HEX = /^[a-f0-9]{24}$/i;
+
+/**
+ * Native Mongo filter for exam_rows / exam_calling_rows.
+ * Docs are stored with `_id` only (MikroORM serializedPrimaryKey); API ids are that hex string.
+ * Filtering `{ id: "…" }` alone matches nothing and Bulk Import looked like a silent success.
+ */
+export const nativeRowIdFilter = (examId, rowId) => {
+  const sid = String(rowId || '').trim();
+  if (!sid) return null;
+  const base = { exam_id: String(examId) };
+  if (OBJECT_ID_HEX.test(sid)) {
+    return { ...base, $or: [{ id: sid }, { _id: new ObjectId(sid) }] };
+  }
+  return { ...base, id: sid };
+};
 
 export const SYSTEM_COLUMNS = ['id', 'sys_created_by', 'sys_updated_by', 'sys_created_at', 'sys_updated_at'];
 
@@ -98,6 +115,7 @@ export const effectiveType = (def) => {
   }
   // Smart pick stores a source-row id like a single-select dropdown.
   if (def?.dataType === 'smartPick') return 'dropdown';
+  if (def?.dataType === 'aadhaar') return 'text';
   return (def?.dataType === 'dropdown' || def?.dataType === 'status') && def?.allowMultiple
     ? 'multiselect'
     : def?.dataType || 'text';
@@ -369,6 +387,35 @@ const countAndPageRows = async (em, match, page, limit) => {
     total: Number(facet?.meta?.[0]?.total) || 0,
     raw: Array.isArray(facet?.rows) ? facet.rows : [],
   };
+};
+
+/**
+ * Shared Center-list rows for cross-table joins.
+ * Skips user labels and Unique-import rollup so each center keeps its own values.
+ */
+export const listSharedJoinRows = async (examId, fields, keepKeys = null) => {
+  const id = String(examId || '').trim();
+  if (!id) return [];
+  const keep = keepKeys instanceof Set && keepKeys.size ? keepKeys : null;
+  const projection = { id: 1 };
+  if (keep) {
+    keep.forEach((key) => {
+      projection[`values.${key}`] = 1;
+    });
+  } else {
+    projection.values = 1;
+  }
+  // Project only join columns — exam rows store hundreds of keys the CSR grid never reads.
+  const rows = await getDb()
+    .collection('exam_rows')
+    .find({ exam_id: id, ...rowViewMatch() })
+    .project(projection)
+    .toArray();
+  const index = buildFieldIndex(fields);
+  return rows.map((r) => ({
+    id: String(r.id ?? r._id),
+    values: decodeRowValuesWithIndex(r, index, keep),
+  }));
 };
 
 /**
@@ -906,9 +953,11 @@ export const updateRowsIndividual = async (tableId, fields, patches, userId, { c
       .map((patch) => {
         const $set = valuesPatchToSet(fields, patch.values, userId, now);
         if (Object.keys($set).length <= 2) return null; // only audit fields
+        const filter = nativeRowIdFilter(examId, patch.id);
+        if (!filter) return null;
         return {
           updateOne: {
-            filter: { exam_id: examId, id: String(patch.id) },
+            filter,
             update: { $set },
           },
         };
@@ -916,7 +965,8 @@ export const updateRowsIndividual = async (tableId, fields, patches, userId, { c
       .filter(Boolean);
     if (!ops.length) continue;
     const res = await col.bulkWrite(ops, { ordered: false });
-    touched += Number(res?.matchedCount || res?.modifiedCount || ops.length) || ops.length;
+    // Do not fall back to ops.length — that hid 0-match no-ops as "updated N".
+    touched += Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
   return touched;
 };
@@ -999,4 +1049,34 @@ export const deleteAllSharedRows = async (tableId) => {
   const examId = await resolveExamId(tableId);
   if (!examId) return 0;
   return em.nativeDelete(ExamRow, { exam_id: examId, ...rowViewMatch() });
+};
+
+/**
+ * Return the Set of exam_ids where `userId` appears in any userTags assignee column
+ * on that exam's Center-list rows.
+ */
+export const findAssignedExamIds = async (userId) => {
+  const uid = String(userId || '').trim();
+  if (!uid) return new Set();
+  const em = getEm();
+  const tables = await em.find(ExamTable, {}, { fields: ['exam_id', 'fields', 'view_configs'] });
+  const keySet = new Set();
+  for (const t of tables) {
+    // Same merged view as the rest of the server (per-tab view_configs + legacy root fields).
+    const allFields = allFieldsFromTableSnapshot({ viewConfigs: readViewConfigs(t) });
+    for (const f of allFields) {
+      if (f?.optionsSource === 'userTags' && f.key) keySet.add(f.key);
+    }
+  }
+  if (!keySet.size) return new Set();
+  // Assignee cells can hold one id, an array of ids, or a comma / unit-separator list (see encodeCellValue),
+  // so match the id as a whole token inside the stored value instead of exact equality.
+  const escaped = uid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const token = new RegExp(`(^|[,\\x1f\\s\\[\\]"])${escaped}($|[,\\x1f\\s\\[\\]"])`);
+  const orConds = [...keySet].map((key) => ({ [`values.${key}`]: { $regex: token.source } }));
+  const docs = await em.aggregate(ExamRow, [
+    { $match: { $or: orConds } },
+    { $group: { _id: '$exam_id' } },
+  ]);
+  return new Set(docs.map((d) => String(d._id || '')).filter(Boolean));
 };

@@ -1,4 +1,5 @@
-import { useConfirm } from '../feedback';
+import { useConfirm, useFeedback } from '../feedback';
+import { diagnoseExamDayBlank } from './exams/examDayBlankReason';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../api/queryKeys';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import {
   DEFAULT_EXAM_VIEW,
   EXAM_DAY_VIEW,
   examViewLabel,
+  examViewTableId,
   isExamDayView,
   isExamViewKey,
   isOperatorGuardCallingView,
@@ -18,7 +20,9 @@ import {
   supportsServerUniqueRollup,
 } from '@exam-view/shared';
 import { useExamRowFacets, useExamRows, useInvalidateExams } from '../hooks/useExamsQuery';
+import { useExamTableSocket } from '../hooks/useExamTableSocket';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
+import { useUrlListState, useUrlValue } from '../hooks/useUrlListState';
 import { useAccess } from '../hooks/useAccess';
 import {
   apiErrorMessage,
@@ -78,9 +82,13 @@ import {
 
 export const ExamExplorePage = () => {
   const confirm = useConfirm();
+  const feedback = useFeedback();
+  /** Prevent re-spamming the blank-Exam-Day alert for the same cause. */
+  const examDayBlankAlertKeyRef = useRef('');
   const queryClient = useQueryClient();
   const params = useParams();
   const examId = examIdFromUrl(params.examId);
+  useExamTableSocket(examId);
   const view = isExamViewKey(params.subTab) ? params.subTab : DEFAULT_EXAM_VIEW;
   const viewTitle = examViewLabel(view);
   const navigate = useNavigate();
@@ -88,8 +96,9 @@ export const ExamExplorePage = () => {
   const { setBreadcrumbTail } = useOutletContext() || {};
   const { access, can } = useAccess();
   /** Creating the table / changing its columns needs the explore table's configure right. */
-  const isAdmin = can('exam_rows', 'configure');
-  const canCreateRow = can('exam_rows', 'create');
+  const accessTable = examViewTableId(view);
+  const isAdmin = can(accessTable, 'configure') || can('exam_rows', 'configure');
+  const canCreateRow = can(accessTable, 'create');
 
   const [exam, setExam] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | missing | error
@@ -97,21 +106,30 @@ export const ExamExplorePage = () => {
   const [fields, setFields] = useState([]);
   const [features, setFeatures] = useState(() => tableFeaturesFor(null));
   const { invalidateRows, setRows: setRowsCache } = useInvalidateExams();
-  const [rowsPage, setRowsPage] = useState(1);
   const [rowsPageSize, setRowsPageSize] = useState(
     () => Number(DEFAULT_EXAM_TABLE_FEATURES.defaultPageSize) || 20,
   );
-  /** Explicit toolbar page-size choice — wins over layout until exam/tab changes. */
-  const [userPageSize, setUserPageSize] = useState(null);
-  /** Toolbar search (immediate). Debounced value drives API / unique-row filtering. */
-  const [rowsSearchInput, setRowsSearchInput] = useState('');
-  const [rowsSearch, setRowsSearch] = useState('');
-  /** Header filters — server-applied for normal paging; client-applied in unique-import mode. */
-  const [rowsFilters, setRowsFilters] = useState({});
+  /**
+   * Page, toolbar page size, search and header filters live in the URL (?page=&size=&q=&f=)
+   * so they survive refresh. Header filters are server-applied for normal paging and
+   * client-applied in unique-import mode.
+   */
+  const {
+    rowsPage,
+    setRowsPage,
+    userPageSize,
+    setUserPageSize,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsSearch,
+    setRowsSearch,
+    rowsFilters,
+    setRowsFilters,
+  } = useUrlListState({ searchDebounceMs: null });
   /** Focus exam date for Unique-import pages (sheet-style Total Center / Max All Day). */
-  const [focusDateId, setFocusDateId] = useState('');
-  /** Exam Day date filter — defaults to first exam date; empty = Show All dates for the page. */
-  const [examDayDateFilterId, setExamDayDateFilterId] = useState('');
+  const [focusDateId, setFocusDateId] = useUrlValue('date', '');
+  /** Exam Day date filter — empty = Show All dates for the page. */
+  const [examDayDateFilterId, setExamDayDateFilterId] = useUrlValue('day', '');
 
   const [tableError, setTableError] = useState('');
   const [presets, setPresets] = useState([]);
@@ -650,6 +668,7 @@ export const ExamExplorePage = () => {
     tableRows,
     uniqueAllRows,
     examDayPageRows,
+    examDayExpandSkipped,
     summaryLiveRows,
     rowsWithSummary,
     derivedFilteredRows,
@@ -688,6 +707,75 @@ export const ExamExplorePage = () => {
     rowsTotal,
     serverUniqueRollup: uniqueServerRollup,
   });
+
+  const examDayBlankDiagnosis = useMemo(() => {
+    const tableReady = Boolean(tableInfo);
+    if (
+      !examDayLive ||
+      status === 'loading' ||
+      showTableSkeleton ||
+      rowsLoading ||
+      rowsFetching
+    ) {
+      return null;
+    }
+    if (showPresetEmpty || showNoFieldsEmpty) {
+      return diagnoseExamDayBlank({
+        hasTable: tableReady,
+        fieldsCount: fields.length,
+        displayRowCount: 0,
+      });
+    }
+    if (!tableReady || fields.length === 0) return null;
+    if (displayTableRows.length > 0) return null;
+    return diagnoseExamDayBlank({
+      hasTable: tableReady,
+      fieldsCount: fields.length,
+      centerRows: tableRows,
+      rowsTotal,
+      dateShiftsConfig: centerListDateShifts,
+      dateFilterId: examDayDateFilterId,
+      rowsSearch,
+      rowsFilters,
+      expandSkipped: examDayExpandSkipped,
+      displayRowCount: displayTableRows.length,
+    });
+  }, [
+    examDayLive,
+    status,
+    tableInfo,
+    showTableSkeleton,
+    rowsLoading,
+    rowsFetching,
+    showPresetEmpty,
+    showNoFieldsEmpty,
+    fields.length,
+    displayTableRows.length,
+    tableRows,
+    rowsTotal,
+    centerListDateShifts,
+    examDayDateFilterId,
+    rowsSearch,
+    rowsFilters,
+    examDayExpandSkipped,
+  ]);
+
+  useEffect(() => {
+    if (!examDayBlankDiagnosis) {
+      examDayBlankAlertKeyRef.current = '';
+      return undefined;
+    }
+    const key = `${examId}|${view}|${examDayBlankDiagnosis.code}`;
+    if (examDayBlankAlertKeyRef.current === key) return undefined;
+    examDayBlankAlertKeyRef.current = key;
+    feedback.show('alert.warning', {
+      title: examDayBlankDiagnosis.title,
+      message: examDayBlankDiagnosis.reason,
+      tertiary: examDayBlankDiagnosis.fix,
+      okLabel: 'Got it',
+    });
+    return undefined;
+  }, [examDayBlankDiagnosis, examId, view, feedback]);
 
   /**
    * Export must cover the full filtered set, not only the current pager page,
@@ -1069,6 +1157,7 @@ export const ExamExplorePage = () => {
         handleImportRows={handleImportRows}
         importMatchKeys={importMatchKeys}
         importDefaultMatchKey={importDefaultMatchKey}
+        importMatchCompositeKeys={uniqueRowKeys}
         importExistingRows={importExistingRows}
         tablePerms={tablePerms}
         handleFeaturesChange={handleFeaturesChange}

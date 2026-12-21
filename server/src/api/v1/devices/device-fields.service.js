@@ -7,6 +7,7 @@ import { deviceRepository } from './device.repository.js';
 import { assertCanBecomeUnique } from '../shared/unique-fields.js';
 import { mergeLiveSequenceNext, syncSequenceCounters } from '../shared/sequence-fields.js';
 import * as repo from './device-fields.repository.js';
+import { invalidateDeviceListCache } from './device-list-cache.js';
 
 const SEQUENCE_SCOPE = 'devices';
 
@@ -48,6 +49,7 @@ export const saveConfig = async (body = {}, userId) => {
     try {
       await repo.applyFields(fields);
       await syncSequenceCounters(SEQUENCE_SCOPE, fields);
+      await invalidateDeviceListCache();
     } catch (error) {
       throw validationError(`Could not update device fields: ${error.message}`);
     }

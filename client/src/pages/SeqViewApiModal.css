@@ -855,6 +855,10 @@
   margin: 0;
 }
 
+.dv-api-aadhaar-types .sv-api-field input {
+  min-height: 44px;
+}
+
 .dv-api-aadhaar-label {
   display: inline-flex;
   align-items: center;

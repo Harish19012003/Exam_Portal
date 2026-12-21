@@ -11,6 +11,8 @@
 export const TYPE_ALIASES = {
   string: 'text',
   integer: 'number',
+  aadhar: 'aadhaar',
+  aadhaar: 'aadhaar',
   int: 'number',
   decimal: 'number',
   float: 'number',

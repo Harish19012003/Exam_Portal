@@ -19,6 +19,7 @@ import { apiErrorMessage } from '../exams/examTableApi';
 import { createDevicePreset, updateDevicePreset } from '../devices/devicePresetApi';
 import { listExamPresets } from '../exams/examPresetApi';
 import { useDevicesConfig } from '../../hooks/useDevicesQuery';
+import { useDeviceReportImportSources } from '../../hooks/useDeviceReportImportSources';
 import {
   CENTER_CSR_FIXED_KEY_SET,
   CENTER_CSR_FIXED_KEYS,
@@ -106,6 +107,7 @@ export const DevicePresetEditorPage = ({
   const preset = isNew ? null : presets.find((p) => String(p.id) === String(presetId)) || null;
 
   const [form, setForm] = useState(null);
+  const reportImportSources = useDeviceReportImportSources({ excludeView: form?.view });
   const [baseline, setBaseline] = useState('');
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -284,13 +286,14 @@ export const DevicePresetEditorPage = ({
 
   /**
    * Import sources for other Device Master tabs:
-   * - always offer live Param fields when configured
+   * - live Param fields when configured
+   * - live report tabs, including Scan but not Enroll
    * - Center-CSR-Matching also gets Exam Day service presets
    * - plus every other device preset
    */
   const importSources = useMemo(() => {
     const param = liveParamSource ? [liveParamSource] : [];
-    if (form?.view !== 'center-csr-matching') return [...param, ...otherPresets];
+    if (form?.view !== 'center-csr-matching') return [...param, ...reportImportSources, ...otherPresets];
     const examDay = (examPresetsQuery.data || [])
       .filter((p) => String(p.view || '') === EXAM_DAY_VIEW)
       .map((p) => ({
@@ -298,8 +301,8 @@ export const DevicePresetEditorPage = ({
         id: `exam-day:${p.id}`,
         fields: Array.isArray(p.fields) ? p.fields : [],
       }));
-    return [...param, ...examDay, ...otherPresets];
-  }, [form?.view, otherPresets, examPresetsQuery.data, liveParamSource]);
+    return [...param, ...reportImportSources, ...examDay, ...otherPresets];
+  }, [form?.view, otherPresets, examPresetsQuery.data, liveParamSource, reportImportSources]);
 
   /** Hardcoded columns are always shown in the builder; form.fields stores extras only. */
   const displayFields = useMemo(() => {
@@ -431,8 +434,8 @@ export const DevicePresetEditorPage = ({
         presetSources={importSources}
         sourcesEmptyHint={
           form.view === 'center-csr-matching'
-            ? 'No Param fields or Exam Day preset yet. Add columns on Device Master → Param, or create an Exam Day service preset, then import them here.'
-            : 'No Param fields yet. Open Device Master → Param, add columns there, then import them here into this tab’s preset.'
+            ? 'No Param, report tab, or Exam Day columns yet. Add columns on Device Master, or create an Exam Day service preset, then import them here.'
+            : 'No Param or report-tab columns yet. Open Device Master, add columns there, then import them here into this tab’s preset.'
         }
         bulkWorkingContext={['Device preset', form.name?.trim() || null, deviceMasterViewLabel(form.view)]
           .filter(Boolean)

@@ -9,15 +9,24 @@ import { Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
+import { useResetOnKeyChange, useUrlListState } from '../hooks/useUrlListState';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
+  centerCsrFiltersSig,
+  fetchCenterCsrPage,
+  useCenterCsrFacets,
+  useCenterCsrImportIndex,
   useInvalidateCenterCsrMatching,
   useCenterCsrMatchingConfig,
   useCenterCsrMatchingList,
 } from '../hooks/useCenterCsrMatchingQuery';
-import { useDevicesConfig } from '../hooks/useDevicesQuery';
+import { useDeviceMasterCreated, useDevicesConfig } from '../hooks/useDevicesQuery';
+import { useDeviceReportImportSources } from '../hooks/useDeviceReportImportSources';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
+import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
+import { DeviceReportFetchShortcuts } from './exams/DeviceReportFetchShortcuts';
+import { CenterCsrDateShiftFilters } from './exams/CenterCsrDateShiftFilters';
 import { TABLE_IDS } from '../constants/tableIds';
 import { ExamFieldBuilder } from './exams/ExamFieldBuilder';
 import { buildFieldColumns } from './exams/examTableAdapter';
@@ -54,10 +63,15 @@ const SYSTEM_VALUE_KEYS = new Set(['id', 'version', 'created_at', 'updated_at', 
 const FIXED_KEY_SET = new Set(CENTER_CSR_FIXED_KEYS);
 const VIEW = deviceMasterViewMeta('center-csr-matching');
 const PRESET_VIEW = 'center-csr-matching';
+const PAGE_SIZES = [10, 15, 20, 25, 50, 100, 200, 500];
+const FACET_FIELD_TYPES = new Set(['status', 'dropdown', 'select', 'multiselect', 'tags', 'smartPick']);
 
 export const CenterCsrMatchingPage = () => {
+  const { access, can } = useAccess();
+  const canViewDevices = can('devices', 'view');
   const configVersion = useConfigLists();
-  const { examId: bioExamId } = useDeviceMasterBioExam();
+  const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
+  const masterCreated = useDeviceMasterCreated(bioExamId, { enabled: canViewDevices });
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return document.documentElement.getAttribute('data-theme') === 'dark' ||
            localStorage.getItem('theme') === 'dark';
@@ -74,16 +88,73 @@ export const CenterCsrMatchingPage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(TABLE_IDS.CENTER_CSR_MATCHING);
 
-  const listQuery = useCenterCsrMatchingList(bioExamId);
+  const {
+    rowsPage,
+    setRowsPage,
+    userPageSize: urlPageSize,
+    setUserPageSize,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsSearch,
+    setRowsSearch,
+    rowsFilters,
+    setRowsFilters,
+  } = useUrlListState();
+  const userPageSize = PAGE_SIZES.includes(urlPageSize) ? urlPageSize : null;
+  const layoutPageSize = Number(layoutPrefs?.pageSize);
+  const rowsPageSize = userPageSize || (PAGE_SIZES.includes(layoutPageSize) ? layoutPageSize : 50);
+
+  useResetOnKeyChange(bioExamId, () => {
+    setRowsPage(1);
+    setRowsSearchInput('');
+    setRowsSearch('');
+    setRowsFilters({});
+  });
+
+  const listQuery = useCenterCsrMatchingList(bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
   const configQuery = useCenterCsrMatchingConfig();
-  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateCenterCsrMatching(bioExamId);
-  const rows = listQuery.data || [];
+  const listKey = queryKeys.centerCsrMatching.list(
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    centerCsrFiltersSig(rowsFilters),
+  );
+  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateCenterCsrMatching(
+    bioExamId,
+    listKey,
+  );
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
-  const displayRows = useCenterCsrDisplayRows(rows, customFields, { examId: bioExamId });
+  const displayRows = useCenterCsrDisplayRows(rows, customFields);
+  const importIndexQuery = useCenterCsrImportIndex(bioExamId, Boolean(listQuery.data));
+  const facetKeys = useMemo(
+    () =>
+      customFields
+        .filter((f) => f?.key && (f.filterAsList || FACET_FIELD_TYPES.has(String(f.dataType || ''))))
+        .map((f) => String(f.key)),
+    [customFields],
+  );
+  const facetsQuery = useCenterCsrFacets(bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
   const showSkeleton =
     !layoutReady ||
+    !examsReady ||
+    masterCreated.isPending ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
     (configQuery.isPending && !configQuery.data);
+  const deviceMasterMissing = examsReady && (!isBioExam || !masterCreated.created);
 
   const { addToast } = useToast();
   const confirm = useConfirm();
@@ -96,7 +167,6 @@ export const CenterCsrMatchingPage = () => {
   const [presetBusy, setPresetBusy] = useState(false);
   const [matchedPresetId, setMatchedPresetId] = useState('');
   const saveChain = useRef(Promise.resolve());
-  const { access, can } = useAccess();
   const canConfigure = can('center_csr_matching', 'configure');
   const canApiFetch = canConfigure || can('devices', 'configure');
   const tablePerms = useMemo(() => tablePermissions(access, 'center_csr_matching'), [access]);
@@ -113,7 +183,8 @@ export const CenterCsrMatchingPage = () => {
     queryFn: listDevicePresets,
     enabled: canConfigure,
   });
-  const paramConfigQuery = useDevicesConfig();
+  const paramConfigQuery = useDevicesConfig({ enabled: canConfigure && canViewDevices });
+  const reportImportSources = useDeviceReportImportSources({ enabled: canConfigure });
   const fieldImportSources = useMemo(() => {
     const sources = [];
     const paramFields = Array.isArray(paramConfigQuery.data?.fields) ? paramConfigQuery.data.fields : [];
@@ -126,11 +197,12 @@ export const CenterCsrMatchingPage = () => {
         fieldCount: paramFields.length,
       });
     }
+    sources.push(...reportImportSources);
     for (const p of presetsQuery.data || []) {
       sources.push(p);
     }
     return sources;
-  }, [paramConfigQuery.data?.fields, presetsQuery.data]);
+  }, [paramConfigQuery.data?.fields, presetsQuery.data, reportImportSources]);
   const viewPresets = useMemo(
     () => presetsForDeviceView(presetsQuery.data || [], PRESET_VIEW),
     [presetsQuery.data],
@@ -472,7 +544,7 @@ export const CenterCsrMatchingPage = () => {
 
     try {
       // Full-table wipe: one exam-scoped delete (avoids posting 3k+ ids).
-      if (bioExamId && ids.length > 500 && ids.length >= (rows?.length || 0) * 0.9) {
+      if (bioExamId && ids.length > 500 && ids.length >= rowsTotal * 0.9) {
         await apiClient.post('/center-csr-matching/delete', { all: true, examId: bioExamId });
         setList(() => []);
       } else {
@@ -517,10 +589,31 @@ export const CenterCsrMatchingPage = () => {
           return;
         }
 
-        const ids =
+        let ids =
           scope === 'selected'
             ? (selectedRowIds || []).map(String).filter(Boolean)
             : (targetRowIds || []).map(String).filter(Boolean);
+        // Server pages only hold the current slice — collect every filtered id.
+        if (scope === 'filtered') {
+          const collected = [];
+          let page = 1;
+          const limit = 500;
+          for (;;) {
+            const payload = await fetchCenterCsrPage({
+              examId: bioExamId,
+              page,
+              limit,
+              search,
+              filters,
+            });
+            (payload.rows || []).forEach((row) => {
+              if (row?.rowId) collected.push(String(row.rowId));
+            });
+            if (!payload.rows?.length || collected.length >= (Number(payload.total) || 0)) break;
+            page += 1;
+          }
+          ids = collected;
+        }
         if (!ids.length) {
           setErrorMsg('No rows to delete.');
           return;
@@ -548,12 +641,22 @@ export const CenterCsrMatchingPage = () => {
   );
   const importExistingRows = useMemo(
     () =>
-      (rows || []).map((r) => ({
+      (importIndexQuery.data?.rows || []).map((r) => ({
         id: String(r.rowId || r.id),
         values: r.values && typeof r.values === 'object' ? r.values : {},
       })),
-    [rows],
+    [importIndexQuery.data],
   );
+
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchCenterCsrPage({
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [bioExamId, rowsSearch, rowsFilters]);
 
   const handleImportRows = async (csvRows, handlers) => {
     if (!bioExamId) {
@@ -600,8 +703,12 @@ export const CenterCsrMatchingPage = () => {
         createBatch: async (batch) => {
           await apiClient.post('/center-csr-matching/import', { examId: bioExamId, rows: batch });
         },
-        updateOne: async (id, values) => {
-          await apiClient.patch(`/center-csr-matching/${encodeURIComponent(id)}`, { values });
+        updateBatch: async (batch) => {
+          try {
+            await apiClient.post('/center-csr-matching/bulk-patch', { examId: bioExamId, patches: batch });
+          } catch (err) {
+            throw new Error(err.response?.data?.message || err.message || 'could not be updated');
+          }
         },
         deleteMany: async (ids) => {
           await apiClient.post('/center-csr-matching/delete', { ids });
@@ -669,10 +776,32 @@ export const CenterCsrMatchingPage = () => {
   return (
     <PageShell fill className="tables-page--dynamic">
       <PageHeading
+        className="device-fetch-heading"
         title={VIEW.title}
+        afterTitle={
+          !deviceMasterMissing ? (
+            <CenterCsrDateShiftFilters
+              examId={bioExamId}
+              filters={rowsFilters}
+              onFiltersChange={(next) => {
+                setRowsFilters(next && typeof next === 'object' ? next : {});
+                setRowsPage(1);
+              }}
+              disabled={!bioExamId || showSkeleton}
+            />
+          ) : null
+        }
         actions={
           canConfigure || canApiFetch ? (
             <>
+              {canApiFetch ? (
+                <DeviceReportFetchShortcuts
+                  examId={bioExamId}
+                  disabled={deviceMasterMissing}
+                  onNotify={setSuccessMsg}
+                  onError={setErrorMsg}
+                />
+              ) : null}
               {canConfigure && viewPresets.length > 1 ? (
                 <SearchableSelect
                   ariaLabel="Center-CSR-Matching device preset"
@@ -750,6 +879,8 @@ export const CenterCsrMatchingPage = () => {
       <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
         {showSkeleton ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, customFields.length || 4)} />
+        ) : deviceMasterMissing ? (
+          <DeviceMasterMissing examLabel={selectedExamId ? examLabel : ''} />
         ) : (
           <DynamicTable
             key={`center_csr_layout_${layoutEpoch}_${configVersion}_${customFields.map((f) => f.key).join(',')}`}
@@ -757,6 +888,29 @@ export const CenterCsrMatchingPage = () => {
             shareState={false}
             initialColumns={columns}
             initialRows={displayRows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange: (size) => {
+                const n = Number(size);
+                if (!PAGE_SIZES.includes(n) || n === rowsPageSize) return;
+                setUserPageSize(n);
+                setRowsPage(1);
+              },
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange: (next) => {
+                setRowsFilters(next && typeof next === 'object' ? next : {});
+                setRowsPage(1);
+              },
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}
@@ -827,7 +981,7 @@ export const CenterCsrMatchingPage = () => {
         allowUnique
         currentView={PRESET_VIEW}
         presetSources={fieldImportSources}
-        sourcesEmptyHint="No Param fields yet. Open Device Master → Param, add columns there, then import them here."
+        sourcesEmptyHint="No Param or report-tab columns yet. Open Device Master, add columns there, then import them here."
         deleteConfirm={(f) =>
           FIXED_KEY_SET.has(f.key)
             ? `"${f.label}" is hardcoded and cannot be deleted.`

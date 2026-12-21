@@ -1,3 +1,21 @@
+/* Spreadsheet-style cell selection on the exam / portal table */
+.dt-grid td {
+  user-select: none;
+}
+.dt-grid td.dt-cell-range,
+.dt-grid td.dt-cell-focus {
+  transition: none !important;
+}
+.dt-grid td.dt-cell-range {
+  background-color: color-mix(in srgb, #2563eb 16%, transparent) !important;
+}
+.dt-grid td.dt-cell-focus {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+  position: relative;
+  z-index: 1;
+}
+
 /* Sticky checkbox / actions / pinned columns — must stay fully opaque while scrolling */
 
 /*
@@ -10,6 +28,57 @@
   --primary-hover: var(--table-accent-hover, #4e39d4);
   --primary-light: var(--table-accent-light, #f0edff);
   --primary-rgb: var(--table-accent-rgb, 92, 67, 250);
+  /* Status chips — overridden by Feature Builder Status Colors presets */
+  --dt-status-completed: #10b981;
+  --dt-status-partial: #f59e0b;
+  --dt-status-pending: #f43f5e;
+}
+
+.dt-status-dot[data-status='completed'] {
+  background-color: var(--dt-status-completed) !important;
+}
+.dt-status-dot[data-status='partial'] {
+  background-color: var(--dt-status-partial) !important;
+}
+.dt-status-dot[data-status='pending'] {
+  background-color: var(--dt-status-pending) !important;
+}
+
+/* Soft tinted pills so status cells read as chips, not plain text */
+.dt-status-badge[data-status='completed'],
+.dt-status-badge[data-status='partial'],
+.dt-status-badge[data-status='pending'] {
+  border: 1px solid transparent;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+.dt-status-badge[data-status='completed'] {
+  color: var(--dt-status-completed) !important;
+  background: color-mix(in srgb, var(--dt-status-completed) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--dt-status-completed) 28%, transparent) !important;
+}
+.dt-status-badge[data-status='partial'] {
+  color: var(--dt-status-partial) !important;
+  background: color-mix(in srgb, var(--dt-status-partial) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--dt-status-partial) 28%, transparent) !important;
+}
+.dt-status-badge[data-status='pending'] {
+  color: var(--dt-status-pending) !important;
+  background: color-mix(in srgb, var(--dt-status-pending) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--dt-status-pending) 28%, transparent) !important;
+}
+
+[data-theme='dark'] .dt-status-badge[data-status='completed'],
+html.dark .dt-status-badge[data-status='completed'] {
+  background: color-mix(in srgb, var(--dt-status-completed) 22%, transparent) !important;
+}
+[data-theme='dark'] .dt-status-badge[data-status='partial'],
+html.dark .dt-status-badge[data-status='partial'] {
+  background: color-mix(in srgb, var(--dt-status-partial) 22%, transparent) !important;
+}
+[data-theme='dark'] .dt-status-badge[data-status='pending'],
+html.dark .dt-status-badge[data-status='pending'] {
+  background: color-mix(in srgb, var(--dt-status-pending) 22%, transparent) !important;
 }
 
 .dt-sticky-cell {

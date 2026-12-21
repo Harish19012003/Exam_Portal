@@ -18,6 +18,7 @@ import { queryKeys } from '../../api/queryKeys';
 import { listExamPresets } from '../exams/examPresetApi';
 import { fetchExamTableConfig } from '../exams/examTableConfig';
 import { useCommunicationTemplates } from './useCommunicationTemplates';
+import { useUrlState } from '../../hooks/useUrlState';
 import { useEmailAccountChoices } from './useEmailAccountChoices';
 import { templateVariablesFromExamPresets } from './examTableTemplateVariables';
 import './CommunicationTemplatesTab.css';
@@ -59,8 +60,8 @@ export const CommunicationTemplatesTab = ({ actionsSlot = null }) => {
   const { addToast } = useToast();
   const { activeQuery, trashQuery, templates, trashed, save, archive, remove } = useCommunicationTemplates();
 
-  const [view, setView] = useState('active'); // 'active' | 'trash'
-  const [channel, setChannel] = useState('all'); // 'all' | 'email' | 'whatsapp'
+  const [view, setView] = useUrlState('templatesView', 'active', ['active', 'trash']);
+  const [channel, setChannel] = useUrlState('channel', 'all', ['all', 'email', 'whatsapp']);
   const [search, setSearch] = useState('');
   const [composerOpen, setComposerOpen] = useState(false);
   const [editing, setEditing] = useState(null); // null → "New template"

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { ColumnConfig } from '../types';
 
 interface FocusedCell {
@@ -8,11 +8,12 @@ interface FocusedCell {
 
 interface UseFocusScrollOptions {
   focusedCell: FocusedCell | null;
-  scrollWrapperRef: React.RefObject<HTMLDivElement | null>;
+  scrollWrapperRef: RefObject<HTMLDivElement | null>;
   visibleColumns: ColumnConfig[];
   columnWidths: Record<string, number>;
   checkboxWidth: number;
   actionsWidth: number;
+  pausedRef?: RefObject<boolean>;
 }
 
 /** Keep the focused grid cell inside the scroll viewport (accounting for sticky columns). */
@@ -23,6 +24,7 @@ export function useFocusScroll({
   columnWidths,
   checkboxWidth,
   actionsWidth,
+  pausedRef,
 }: UseFocusScrollOptions) {
   const prevCellRef = useRef<FocusedCell | null>(null);
 
@@ -31,6 +33,7 @@ export function useFocusScroll({
       prevCellRef.current = null;
       return;
     }
+    if (pausedRef?.current) return;
 
     // Only scroll into view when the focused cell changes, NOT on column width changes!
     if (
@@ -72,5 +75,5 @@ export function useFocusScroll({
     } else if (elRect.bottom > wrapperRect.bottom - FOOTER_HEIGHT) {
       wrapper.scrollTop += elRect.bottom - (wrapperRect.bottom - FOOTER_HEIGHT) + 10;
     }
-  }, [focusedCell, visibleColumns, columnWidths, scrollWrapperRef, checkboxWidth, actionsWidth]);
+  }, [focusedCell, visibleColumns, columnWidths, scrollWrapperRef, checkboxWidth, actionsWidth, pausedRef]);
 }

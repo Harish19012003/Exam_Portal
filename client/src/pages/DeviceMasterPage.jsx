@@ -1,18 +1,26 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useToast } from '../components/ui/Toast';
+import { useConfirm } from '../feedback';
 import { Button, IconButton } from '../components/Button';
 import { PageHeading, PageShell } from '../components/PageHeading';
 import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
-import { ListPlus, Plus, Settings, SlidersHorizontal } from 'lucide-react';
+import { CloudDownload, GraduationCap, ListPlus, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
+  fetchDevicePage,
+  useDevicesFacets,
+  useDevicesImportIndex,
   useInvalidateDevices,
+  useDeviceMasterCreated,
   useDevicesConfig,
   useDevicesList,
 } from '../hooks/useDevicesQuery';
+import { deviceFacetKeysFromColumns, deviceListFiltersSig } from '../hooks/deviceListQueryHelpers';
+import { useDeviceMasterListPage } from '../hooks/useDeviceMasterListPage';
+import { queryKeys } from '../api/queryKeys';
 import { useDeviceMasterBioExam } from '../hooks/useDeviceMasterBioExam.jsx';
 import { TABLE_IDS } from '../constants/tableIds';
 import { BulkFieldsModal } from './exams/BulkFieldsModal';
@@ -27,6 +35,7 @@ import { useConfigLists } from './settings/useConfigLists';
 import { DeviceApiModal } from './DeviceApiModal';
 import { buildDeviceApiImportFields } from './deviceApiImportColumns';
 import { deviceMasterViewMeta } from './deviceMasterViews';
+import { DeviceMasterMissing } from './exams/DeviceMasterMissing';
 import './ExamsPage.css';
 
 /** `devices` keeps only these fixed columns; no custom field may use them. */
@@ -36,7 +45,8 @@ const VIEW = deviceMasterViewMeta('devices');
 
 export const DeviceMasterPage = () => {
   const configVersion = useConfigLists();
-  const { examId: bioExamId } = useDeviceMasterBioExam();
+  const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
+  const masterCreated = useDeviceMasterCreated(bioExamId);
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return document.documentElement.getAttribute('data-theme') === 'dark' ||
            localStorage.getItem('theme') === 'dark';
@@ -53,24 +63,56 @@ export const DeviceMasterPage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(TABLE_IDS.DEVICES);
 
-  const listQuery = useDevicesList(bioExamId);
+  const {
+    rowsPage,
+    setRowsPage,
+    rowsPageSize,
+    rowsSearch,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsFilters,
+    onPageSizeChange,
+    onFiltersChange,
+  } = useDeviceMasterListPage(bioExamId, layoutPrefs);
+  const listQuery = useDevicesList(bioExamId, {
+    page: rowsPage,
+    limit: rowsPageSize,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: layoutReady,
+  });
+  const listKey = queryKeys.devices.list(
+    bioExamId,
+    rowsPage,
+    rowsPageSize,
+    rowsSearch,
+    deviceListFiltersSig(rowsFilters),
+  );
   const configQuery = useDevicesConfig();
-  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateDevices(bioExamId);
-  const rows = listQuery.data || [];
+  const { invalidateList, refetchList, setList, setConfigFields } = useInvalidateDevices(bioExamId, listKey);
+  const rows = listQuery.data?.rows || [];
+  const rowsTotal = Number(listQuery.data?.total) || 0;
+  const importIndexQuery = useDevicesImportIndex(bioExamId, Boolean(listQuery.data));
   const customFields = Array.isArray(configQuery.data?.fields) ? configQuery.data.fields : [];
   const showSkeleton =
     !layoutReady ||
+    !examsReady ||
+    masterCreated.isPending ||
     (Boolean(bioExamId) && listQuery.isPending && !listQuery.data) ||
     (configQuery.isPending && !configQuery.data);
+  const deviceMasterMissing = examsReady && (!isBioExam || !masterCreated.created);
 
   // Confirmations and errors show as toasts (top right) instead of a banner that shifts the table down.
   const { addToast } = useToast();
+  const confirm = useConfirm();
   const setSuccessMsg = useCallback((message) => { if (message) addToast(message, 'success'); }, [addToast]);
   const setErrorMsg = useCallback((message) => { if (message) addToast(message, 'error'); }, [addToast]);
   const [bulkFieldsOpen, setBulkFieldsOpen] = useState(false);
   const [manageFieldsOpen, setManageFieldsOpen] = useState(false);
   const [manageStartNew, setManageStartNew] = useState(false);
   const [apiOpen, setApiOpen] = useState(false);
+  const [loadingShifts, setLoadingShifts] = useState(false);
+  const [reportFetch, setReportFetch] = useState('');
   const saveChain = useRef(Promise.resolve());
   const [savingFields, setSavingFields] = useState(false);
   const [fieldsError, setFieldsError] = useState('');
@@ -110,6 +152,90 @@ export const DeviceMasterPage = () => {
     await refetchList();
   }, [refetchList]);
 
+  const loadShiftsFromToken = useCallback(async () => {
+    if (!bioExamId) {
+      setErrorMsg('Select a bio exam before loading shifts from the token.');
+      return;
+    }
+    if (rowsTotal) {
+      const ok = await confirm({
+        title: 'Replace Param shifts?',
+        message:
+          'This loads every shift id, date, shift name, and ES/TS type from the saved token and replaces the current Param rows for this exam.',
+        confirmLabel: 'Load shifts',
+        destructive: true,
+      });
+      if (!ok) return;
+    }
+    setLoadingShifts(true);
+    try {
+      const res = await apiClient.post('/devices/shifts/load', {
+        examId: String(bioExamId),
+        confirmReplace: true,
+      });
+      const data = res.data?.data || res.data || {};
+      const counts = data.shiftCounts || {};
+      setSuccessMsg(
+        `Loaded ${data.imported || 0} shift${data.imported === 1 ? '' : 's'} from token` +
+          (counts.total ? ` (${counts.es || 0} ES, ${counts.ts || 0} TS)` : '') +
+          '.',
+      );
+      await refetchList();
+    } catch (err) {
+      setErrorMsg(err.response?.data?.message || err.message || 'Could not load shifts from the token.');
+    } finally {
+      setLoadingShifts(false);
+    }
+  }, [bioExamId, rowsTotal, refetchList, setErrorMsg, setSuccessMsg, confirm]);
+
+  const fetchReportShortcut = useCallback(
+    async (view) => {
+      if (!bioExamId) {
+        setErrorMsg('Select a bio exam before fetching this report.');
+        return;
+      }
+      const training = view === 'training';
+      const label = training ? 'Training' : 'Data Download';
+      setReportFetch(view);
+      try {
+        const cfgRes = await apiClient.get('/devices/api-config', {
+          params: { view, examId: String(bioExamId) },
+        });
+        const cfg = cfgRes.data?.data || cfgRes.data || {};
+        const willReplace = training || cfg.mode === 'replace';
+        if (willReplace) {
+          const ok = await confirm({
+            title: training ? 'Replace Training summaries?' : 'Replace Data Download rows?',
+            message: training
+              ? 'Training fetches each Param TS shift only, stores centre unique Device / BioDevice counts and ID lists, and replaces previous summaries.'
+              : 'Replace mode deletes the existing Data Download rows for this exam once the new rows are saved.',
+            confirmLabel: 'Fetch and replace',
+            destructive: true,
+          });
+          if (!ok) return;
+        }
+        const res = await apiClient.post('/devices/sync', {
+          confirmReplace: willReplace,
+          mode: training ? 'replace' : undefined,
+          examId: String(bioExamId),
+          view,
+        });
+        const data = res.data?.data || res.data || {};
+        setSuccessMsg(
+          `${label}: imported ${data.imported || 0} row${data.imported === 1 ? '' : 's'}` +
+            (data.skipped ? `, skipped ${data.skipped} already there` : '') +
+            (data.removed ? `, removed ${data.removed} old` : '') +
+            '.',
+        );
+      } catch (err) {
+        setErrorMsg(err.response?.data?.message || err.message || `Could not fetch ${label}.`);
+      } finally {
+        setReportFetch('');
+      }
+    },
+    [bioExamId, confirm, setErrorMsg, setSuccessMsg],
+  );
+
   const openAddField = () => {
     setManageStartNew(true);
     setManageFieldsOpen(true);
@@ -128,6 +254,22 @@ export const DeviceMasterPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customFields, access, configVersion],
   );
+  const facetKeys = useMemo(() => deviceFacetKeysFromColumns(columns), [columns]);
+  const facetsQuery = useDevicesFacets(bioExamId, {
+    keys: facetKeys,
+    search: rowsSearch,
+    filters: rowsFilters,
+    enabled: Boolean(listQuery.data) && facetKeys.length > 0,
+  });
+  const getExportRows = useCallback(async () => {
+    const payload = await fetchDevicePage({
+      examId: bioExamId,
+      all: true,
+      search: rowsSearch,
+      filters: rowsFilters,
+    });
+    return payload.rows || [];
+  }, [bioExamId, rowsSearch, rowsFilters]);
 
   /**
    * Fields drawer. Every change is saved immediately to the API.
@@ -304,11 +446,11 @@ export const DeviceMasterPage = () => {
   );
   const importExistingRows = useMemo(
     () =>
-      (rows || []).map((r) => ({
+      (importIndexQuery.data?.rows || []).map((r) => ({
         id: String(r.rowId || r.id),
         values: r.values && typeof r.values === 'object' ? r.values : {},
       })),
-    [rows],
+    [importIndexQuery.data],
   );
 
   // ── CSV / paste import: Add / Update / Upsert / Replace all ──
@@ -354,8 +496,12 @@ export const DeviceMasterPage = () => {
         createBatch: async (batch) => {
           await apiClient.post('/devices/import', { examId: bioExamId, rows: batch });
         },
-        updateOne: async (id, values) => {
-          await apiClient.patch(`/devices/${encodeURIComponent(id)}`, { values });
+        updateBatch: async (batch) => {
+          try {
+            await apiClient.post('/devices/bulk-patch', { examId: bioExamId, patches: batch });
+          } catch (err) {
+            throw new Error(err.response?.data?.message || err.message || 'could not be updated');
+          }
         },
         deleteMany: async (ids) => {
           await apiClient.post('/devices/delete', { ids });
@@ -384,10 +530,32 @@ export const DeviceMasterPage = () => {
     <PageShell fill className="tables-page--dynamic">
       {/* Page Header */}
       <PageHeading
+        className="device-param-heading"
         title={VIEW.title}
         actions={
           canConfigure ? (
             <>
+              <IconButton
+                label={reportFetch === 'data-download' ? 'Fetching Data Download…' : 'Data Download'}
+                onClick={() => fetchReportShortcut('data-download')}
+                disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
+              >
+                <CloudDownload size={16} strokeWidth={2} />
+              </IconButton>
+              <IconButton
+                label={reportFetch === 'training' ? 'Fetching Training…' : 'Training'}
+                onClick={() => fetchReportShortcut('training')}
+                disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
+              >
+                <GraduationCap size={16} strokeWidth={2} />
+              </IconButton>
+              <IconButton
+                label={loadingShifts ? 'Loading shifts…' : 'Auto-Load from Token'}
+                onClick={loadShiftsFromToken}
+                disabled={loadingShifts || Boolean(reportFetch) || !bioExamId}
+              >
+                <RefreshCw size={16} strokeWidth={2} />
+              </IconButton>
               <IconButton label="Fetch data from an API (admin)" onClick={() => setApiOpen(true)}>
                 <Settings size={16} strokeWidth={2} />
               </IconButton>
@@ -403,6 +571,8 @@ export const DeviceMasterPage = () => {
       <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column' }}>
         {showSkeleton ? (
           <TableSkeleton isDarkMode={isDarkMode} columns={Math.max(4, customFields.length || 5)} />
+        ) : deviceMasterMissing ? (
+          <DeviceMasterMissing examLabel={selectedExamId ? examLabel : ''} canCreate={canConfigure && isBioExam} />
         ) : customFields.length === 0 ? (
           <div
             style={{
@@ -445,6 +615,21 @@ export const DeviceMasterPage = () => {
             shareState={false}
             initialColumns={columns}
             initialRows={rows}
+            rowsFetching={listQuery.isFetching}
+            getExportRows={getExportRows}
+            serverPagination={{
+              totalRowCount: rowsTotal,
+              page: rowsPage,
+              pageSize: rowsPageSize,
+              onPageChange: setRowsPage,
+              onPageSizeChange,
+              search: rowsSearchInput,
+              onSearchChange: setRowsSearchInput,
+              filters: rowsFilters,
+              onFiltersChange,
+              filterFacets: facetsQuery.data && typeof facetsQuery.data === 'object' ? facetsQuery.data : undefined,
+              isFetching: listQuery.isFetching,
+            }}
             layoutPrefs={layoutPrefs}
             onLayoutPrefsChange={onLayoutPrefsChange}
             canSaveLayoutAsDefault={canSaveLayoutAsDefault}

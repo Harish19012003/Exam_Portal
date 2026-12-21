@@ -6,6 +6,7 @@ import { logger } from '../../../core/logger.js';
 import {
   peekCache,
   putCache,
+  getOrSet,
   getGeneration,
   bumpGeneration,
   bypassCache,
@@ -52,6 +53,19 @@ export const peekExamAccessFromDetailCache = async (examId) => {
     logger.debug('[cache] exam access peek failed', { errMessage: error?.message });
   }
   return null;
+};
+
+/** Access checks may use exam values at most this stale (writes bump the generation first). */
+const ACCESS_ROW_TTL = { softTtlMs: 30_000, hardTtlMs: 60_000, jitterMs: 5_000, l1TtlMs: 10_000 };
+
+/**
+ * id + values for Explore ACL on every exam (not only Today / Last 7), so table
+ * reads don't cost a Mongo round trip each. Resolves null when the exam is missing.
+ */
+export const cachedExamAccessRow = async (examId, loader) => {
+  const id = String(examId);
+  const gen = await getGeneration(id);
+  return getOrSet(cacheKey('exams', 'access', id, gen), loader, ACCESS_ROW_TTL);
 };
 
 /**

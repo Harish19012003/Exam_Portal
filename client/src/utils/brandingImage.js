@@ -32,16 +32,43 @@ export const optimizedLogoUrl = (url) => withTransform(url, 'c_fit,w_160,h_160,f
 /** Browser-tab icon: a small square PNG (favicons need a widely supported format). */
 export const optimizedFaviconUrl = (url) => withTransform(url, 'c_pad,w_64,h_64,f_png');
 
+let metaPromise = null;
+let metaCache = null;
+
+const readMetaFile = async ({ bust = false } = {}) => {
+  if (!bust && metaCache) return metaCache;
+  if (!bust && metaPromise) return metaPromise;
+
+  metaPromise = fetch('/branding/meta.json', bust ? { cache: 'no-store' } : undefined)
+    .then(async (res) => {
+      if (!res.ok) return {};
+      const meta = await res.json();
+      metaCache = meta && typeof meta === 'object' ? meta : {};
+      return metaCache;
+    })
+    .catch(() => metaCache || {})
+    .finally(() => {
+      metaPromise = null;
+    });
+
+  return metaPromise;
+};
+
+/** Drop the in-memory meta so the next read picks up a newly mirrored file. */
+export const refreshLocalBrandingMeta = () => {
+  metaCache = null;
+  metaPromise = null;
+};
+
 /**
  * Read `/branding/meta.json` written by the server mirror (no API).
  * Returns a cache-busted public path, or '' when nothing is mirrored yet.
+ * Logo + favicon share one in-flight request.
  */
-export const resolveLocalBrandingUrl = async (kind) => {
+export const resolveLocalBrandingUrl = async (kind, options = {}) => {
   if (kind !== 'logo' && kind !== 'favicon') return '';
   try {
-    const res = await fetch('/branding/meta.json', { cache: 'no-store' });
-    if (!res.ok) return '';
-    const meta = await res.json();
+    const meta = await readMetaFile(options);
     const file = meta?.[kind];
     if (!file || typeof file !== 'string') return '';
     const v = meta.updatedAt ? `?v=${encodeURIComponent(String(meta.updatedAt))}` : '';

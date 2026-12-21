@@ -1,3 +1,10 @@
+/** True when the exam/service value is Verification. Verification exams have no Op/Guard List. */
+export const isVerificationService = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .includes('verification');
+
 /** True when the exam/service value is Bio-Metric (any common spelling). */
 export const isBioMetricService = (value) => {
   const key = String(value || '')

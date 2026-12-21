@@ -11,6 +11,8 @@ import {
   enrollmentSourceByKey,
   resolveTrainingReportType,
   summarizeTrainingRows,
+  SCAN_BUT_NOT_ENROLL_VIEW,
+  SCAN_BUT_NOT_ENROLL_FIELDS,
 } from '@exam-view/shared';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
@@ -33,6 +35,8 @@ import {
   isCurrentShiftAll,
   TS_PARAM_ROW_KEY,
 } from './device-api.fetch.js';
+import { loadParamShiftsFromToken } from './device-api.shifts.js';
+import { runScanButNotEnrollSync } from './device-api.scan.js';
 
 // ─── Response item extraction ─────────────────────────────────────────────────
 export const pickItems = (json, dataPath) => {
@@ -100,6 +104,7 @@ export const getFieldsForView = async (view = 'devices') => {
   const key = normalizeView(view);
   if (key === 'devices') return getCustomFields();
   if (key === 'center-csr-matching') return getCenterCsrFields();
+  if (key === SCAN_BUT_NOT_ENROLL_VIEW) return SCAN_BUT_NOT_ENROLL_FIELDS.map((field) => ({ ...field }));
   const extras = await devicePresetRepo.findLatestFieldsByView(key);
   if (isDeviceReportFixedView(key)) {
     return withHardcodedDeviceReportFields(stripDeviceReportFixedFields(extras));
@@ -230,6 +235,15 @@ export const runSync = async (config, confirmReplace, examId, viewKey = 'devices
 
   if (key === 'training') {
     return runTrainingSummarySync(config, confirmReplace, scopedExamId);
+  }
+
+  if (key === SCAN_BUT_NOT_ENROLL_VIEW) {
+    return runScanButNotEnrollSync(config, confirmReplace, scopedExamId);
+  }
+
+  // Param: token loads every shift id, date, name, and ES/TS type.
+  if (key === 'devices') {
+    return loadParamShiftsFromToken(config, scopedExamId, confirmReplace);
   }
 
   let syncConfig = enforceEnrollmentRawFetchRules(config, key);

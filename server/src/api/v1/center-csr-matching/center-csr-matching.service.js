@@ -5,6 +5,8 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import { decodeRow, getCustomFields, pickCustomValues } from './center-csr-matching-fields.service.js';
 import { enrichRowsWithLookups, stripLookupValues } from './center-csr-lookup.service.js';
+import { enrichRowsWithSummaries } from './center-csr-summary.service.js';
+import { invalidateCenterCsrListCache, listCenterCsrRows } from './center-csr-list.service.js';
 
 const SEQUENCE_SCOPE = 'center_csr_matching';
 
@@ -54,13 +56,11 @@ const requireFields = (fields) => {
 
 export async function getAllRows(examId) {
   const id = toExamId(examId);
-  const [rows, fields] = await Promise.all([
-    centerCsrMatchingRepository.findByExamId(id),
-    getCustomFields(),
-  ]);
-  const decoded = rows.map((row) => decodeRow(row, fields));
-  return enrichRowsWithLookups(decoded, fields, id);
+  const result = await listCenterCsrRows(id, { all: true });
+  return result.rows;
 }
+
+export { listCenterCsrRows };
 
 export async function getRowById(id) {
   const row = await centerCsrMatchingRepository.findById(toId(id));
@@ -68,7 +68,8 @@ export async function getRowById(id) {
   const fields = await getCustomFields();
   const decoded = decodeRow(row, fields);
   const examId = String(decoded?.exam_id || '').trim();
-  const [enriched] = await enrichRowsWithLookups([decoded], fields, examId);
+  const [withLookups] = await enrichRowsWithLookups([decoded], fields, examId, { scoped: true });
+  const [enriched] = await enrichRowsWithSummaries([withLookups || decoded], fields, examId, { scoped: true });
   return enriched || decoded;
 }
 
@@ -80,7 +81,77 @@ export async function createRow(input, examId) {
   values = await applySequences(SEQUENCE_SCOPE, fields, values, { allowProvided: false });
   assertUniqueValues(fields, values, await centerCsrMatchingRepository.findByExamId(scopedExamId));
   const id = await centerCsrMatchingRepository.create({ ...values, exam_id: scopedExamId });
+  invalidateCenterCsrListCache(scopedExamId);
   return getRowById(id);
+}
+
+const MAX_BULK_PATCH = 500;
+
+export async function getRowsByIds(ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map((id) => toId(id)))];
+  if (!list.length) return [];
+  const fields = await getCustomFields();
+  const rows = await centerCsrMatchingRepository.findByIds(list);
+  return rows.map((row) => decodeRow(row, fields));
+}
+
+/** Batch partial update for Bulk Import. Avoids reloading every exam row for each patch. */
+export async function bulkPatchRows(patches, examId) {
+  const fields = await getCustomFields();
+  requireFields(fields);
+  if (!Array.isArray(patches) || !patches.length) throw validationError('No rows to update');
+  if (patches.length > MAX_BULK_PATCH) {
+    throw validationError(`Update at most ${MAX_BULK_PATCH} rows at a time`);
+  }
+  const scopedExamId = String(examId || '').trim();
+  const seen = new Set();
+  const ids = patches.map((patch, i) => {
+    const id = toId(patch?.id);
+    if (seen.has(id)) throw validationError(`Row ${i + 1}: duplicate row id`);
+    seen.add(id);
+    return id;
+  });
+  const existing = await centerCsrMatchingRepository.findByIds(ids);
+  const byId = new Map(existing.map((row) => [String(row.id), row]));
+  if (existing.length !== ids.length) {
+    throw new AppError('Center-CSR-Matching row not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const prepared = patches.map((patch, i) => {
+    const row = byId.get(ids[i]);
+    const rowExamId = String(row.exam_id || '').trim();
+    if (scopedExamId && rowExamId !== scopedExamId) {
+      throw validationError(`Row ${i + 1}: row does not belong to this exam`);
+    }
+    let values = prepare(fields, patch?.values || {}, { partial: true, prefix: `Row ${i + 1}: ` });
+    values = stripSequenceKeys(fields, values);
+    return { id: ids[i], values, examId: rowExamId };
+  });
+
+  const uniq = uniqueFields(fields).map((f) => f.key);
+  const examIds = [...new Set(prepared.map((row) => row.examId).filter(Boolean))];
+  for (const scopeId of examIds) {
+    const siblings = uniq.length ? await centerCsrMatchingRepository.listUniqueFieldSlice(scopeId, uniq) : [];
+    prepared
+      .filter((row) => row.examId === scopeId)
+      .forEach((row) => {
+        assertUniqueValues(fields, row.values, siblings, { excludeId: row.id });
+        const sibling = siblings.find((item) => String(item.id) === row.id);
+        if (!sibling) return;
+        uniq.forEach((key) => {
+          if (key in row.values) sibling[key] = row.values[key];
+        });
+      });
+  }
+
+  const updated = await centerCsrMatchingRepository.updateMany(
+    prepared.map(({ id, values }) => ({ id, values })),
+  );
+  if (updated !== prepared.length) {
+    throw new AppError('Some rows could not be updated. Refresh and try again.', 409, ERROR_CODES.CONFLICT_VERSION_MISMATCH);
+  }
+  examIds.forEach((id) => invalidateCenterCsrListCache(id));
+  return { success: true, updated };
 }
 
 export async function updateRow(id, input, version) {
@@ -96,6 +167,7 @@ export async function updateRow(id, input, version) {
     : [];
   assertUniqueValues(fields, values, siblings, { excludeId: rowId });
   await centerCsrMatchingRepository.update(rowId, values, version);
+  invalidateCenterCsrListCache(scopeId);
   return getRowById(rowId);
 }
 
@@ -108,13 +180,16 @@ export async function deleteRows(ids) {
     ),
   ];
   if (!list.length) throw validationError('No rows to delete');
-  return { success: true, deleted: await centerCsrMatchingRepository.deleteMany(list) };
+  const deleted = await centerCsrMatchingRepository.deleteMany(list);
+  invalidateCenterCsrListCache();
+  return { success: true, deleted };
 }
 
 /** Wipe every CSR row for one exam (Bulk Import Replace). */
 export async function deleteAllForExam(examId) {
   const scopedExamId = toExamId(examId);
   const deleted = await centerCsrMatchingRepository.deleteByExamId(scopedExamId);
+  invalidateCenterCsrListCache(scopedExamId);
   return {
     success: true,
     deleted: typeof deleted === 'number' ? deleted : Number(deleted?.deletedCount) || 0,
@@ -139,5 +214,6 @@ export async function importRows(rows, examId, { ignoreExisting = false } = {}) 
   }
   const stamped = prepared.map((row) => ({ ...row, exam_id: scopedExamId }));
   const count = await centerCsrMatchingRepository.createMany(stamped);
+  invalidateCenterCsrListCache(scopedExamId);
   return { success: true, count };
 }

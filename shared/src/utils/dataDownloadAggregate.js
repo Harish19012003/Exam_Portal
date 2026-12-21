@@ -7,15 +7,10 @@
  *   - Shift indicate   = Param shift stamp from the fetch
  *   - Center Code
  *   - Device Count     = unique Device IDs within that date + center
- *   - Avg Battery      = mean Battery for rows in that group
- *   - Avg Download Time = mean time-of-day of Download Time as HH:mm:ss
  *
  * Same device on another download date appears again on that date's row
  * (Harry_DD pass-1 uniqueness). Param date is NOT forced onto every row.
  */
-
-const NO_DATA = 'No Data Found';
-const AVG_DECIMALS = 2;
 
 const trim = (value) => String(value ?? '').trim();
 
@@ -26,26 +21,6 @@ const bag = (row) => {
 };
 
 const pad2 = (n) => (n < 10 ? '0' : '') + n;
-
-const parseNumber = (value) => {
-  if (value === null || value === undefined || value === '') return null;
-  const match = String(value).match(/-?\d+(\.\d+)?/);
-  if (!match) return null;
-  const num = Number.parseFloat(match[0]);
-  return Number.isFinite(num) ? num : null;
-};
-
-const roundAvg = (num) => {
-  const factor = 10 ** AVG_DECIMALS;
-  return Math.round(num * factor) / factor;
-};
-
-const secondsToHHMMSS = (totalSeconds) => {
-  const h = Math.floor(totalSeconds / 3600) % 24;
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = totalSeconds % 60;
-  return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
-};
 
 /** @returns {{ dateKey: string, secondsOfDay: number|null } | null} */
 export const parseDownloadDateTime = (value) => {
@@ -122,14 +97,6 @@ export const DATA_DOWNLOAD_SUMMARY_FIELDS = [
   { id: 'dd_shift', key: 'shift', label: 'Shift indicate', dataType: 'text', order: 2 },
   { id: 'dd_center_code', key: 'center_code', label: 'Center Code', dataType: 'text', order: 3 },
   { id: 'dd_device_count', key: 'device', label: 'Device Count', dataType: 'number', order: 4 },
-  { id: 'dd_avg_battery', key: 'avg_battery', label: 'Avg Battery', dataType: 'text', order: 5 },
-  {
-    id: 'dd_avg_download_time',
-    key: 'avg_download_time',
-    label: 'Avg Download Time',
-    dataType: 'text',
-    order: 6,
-  },
 ];
 
 /**
@@ -144,10 +111,6 @@ export const aggregateDataDownloadRows = (rows = []) => {
    *   center_code: string,
    *   deviceIds: Set<string>,
    *   rowCount: number,
-   *   batterySum: number,
-   *   batteryN: number,
-   *   timeSecSum: number,
-   *   timeSecN: number,
    * }>}
    */
   const groups = new Map();
@@ -160,17 +123,13 @@ export const aggregateDataDownloadRows = (rows = []) => {
     const paramShift = trim(r.shift);
     const downloadTime = r.download_time ?? r.downloadTime ?? r['Download Time'];
     let parsed = parseDownloadDateTime(downloadTime);
-    let hasClock = false;
 
-    if (parsed) {
-      hasClock = parsed.secondsOfDay !== null && parsed.secondsOfDay !== undefined;
-    } else {
-      // No Download Time stored — last resort Param date (date-only, no avg time).
+    if (!parsed) {
+      // No Download Time stored — last resort Param date.
       const paramDate = trim(r.date);
       if (!paramDate) continue;
       const fromDate = parseDownloadDateTime(paramDate);
       parsed = { dateKey: fromDate?.dateKey || paramDate, secondsOfDay: null };
-      hasClock = false;
     }
 
     const key = `${parsed.dateKey}\0${paramShift}\0${center_code}`;
@@ -182,10 +141,6 @@ export const aggregateDataDownloadRows = (rows = []) => {
         center_code,
         deviceIds: new Set(),
         rowCount: 0,
-        batterySum: 0,
-        batteryN: 0,
-        timeSecSum: 0,
-        timeSecN: 0,
       };
       groups.set(key, g);
     }
@@ -193,25 +148,11 @@ export const aggregateDataDownloadRows = (rows = []) => {
     g.rowCount += 1;
     const deviceId = trim(r.device);
     if (deviceId) g.deviceIds.add(deviceId);
-
-    if (hasClock) {
-      g.timeSecSum += parsed.secondsOfDay;
-      g.timeSecN += 1;
-    }
-
-    const batteryVal = parseNumber(r.battery ?? r.Battery);
-    if (batteryVal !== null) {
-      g.batterySum += batteryVal;
-      g.batteryN += 1;
-    }
   }
 
   return [...groups.values()]
     .sort(groupSort)
     .map((g, index) => {
-      const avgBattery = g.batteryN > 0 ? roundAvg(g.batterySum / g.batteryN) : NO_DATA;
-      const avgDownloadTime =
-        g.timeSecN > 0 ? secondsToHHMMSS(Math.round(g.timeSecSum / g.timeSecN)) : NO_DATA;
       const id = `data_download_${index}_${g.date}_${g.shift}_${g.center_code}`.replace(
         /[^\w.-]+/g,
         '_',
@@ -222,8 +163,6 @@ export const aggregateDataDownloadRows = (rows = []) => {
         shift: g.shift,
         center_code: g.center_code,
         device: g.deviceIds.size > 0 ? g.deviceIds.size : g.rowCount,
-        avg_battery: avgBattery,
-        avg_download_time: avgDownloadTime,
       };
     });
 };

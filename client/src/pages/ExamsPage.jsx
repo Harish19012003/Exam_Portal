@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, EXAM_VIEW_KEYS, examViewTableId } from '@exam-view/shared';
 import { examPath } from './exams/examUrl';
 import { IconButton } from '../components/Button';
 import { PageTitle, PageShell } from '../components/PageHeading';
@@ -43,7 +43,10 @@ import { clearLookupDisplayOverrides } from '../components/DynamicTable/editors/
 import { clearLookupPicksForRow } from '../components/DynamicTable/editors/lookupPicks';
 import { restoreLookupIds, useLookupDisplayRows } from './exams/useLookupLabels';
 import { ExamDateWindowChips } from './exams/ExamDateWindowChips';
-import { filterRowsByDateWindow } from './exams/examDateWindow';
+import { EXAM_DATE_WINDOWS, filterRowsByDateWindow } from './exams/examDateWindow';
+import { useUrlState } from '../hooks/useUrlState';
+
+const DATE_WINDOW_VALUES = EXAM_DATE_WINDOWS.map((w) => w.id);
 import { groupSyncPatch } from './exams/tableLookupApi';
 import { useConfigLists } from './settings/useConfigLists';
 import {
@@ -153,7 +156,7 @@ export const ExamsPage = () => {
     () => creatableFields(formFields, 'exams', access),
     [formFields, access],
   );
-  const [dateWindow, setDateWindow] = useState('all');
+  const [dateWindow, setDateWindow] = useUrlState('window', 'all', DATE_WINDOW_VALUES);
   const savedTableRows = useMemo(() => buildExamTableRows(exams), [exams]);
   // Table-column fields store a row id; the table shows that row's current label.
   const lookupDisplayRows = useLookupDisplayRows(savedTableRows, formFields);
@@ -875,8 +878,7 @@ export const ExamsPage = () => {
               onRowUpdate={handleRowUpdate}
               onRowDelete={handleRowDelete}
               onDeleteRowRequest={handleDeleteRowRequest}
-              onDuplicateRow={handleDuplicateRow}
-              onExploreRow={can('exam_rows', 'view') ? handleExploreRow : undefined}
+              onExploreRow={EXAM_VIEW_KEYS.some((key) => can(examViewTableId(key), 'view')) ? handleExploreRow : undefined}
               onImportRows={handleImportRows}
               importMatchKeys={importMatchKeys}
               importDefaultMatchKey={importDefaultMatchKey}
@@ -896,6 +898,7 @@ export const ExamsPage = () => {
                 rowActions: {
                   ...DEFAULT_EXAM_TABLE_FEATURES.rowActions,
                   ...(tableFeatures?.rowActions || {}),
+                  showDuplicate: false,
                   width: Math.max(
                     196,
                     Number(tableFeatures?.rowActions?.width) ||

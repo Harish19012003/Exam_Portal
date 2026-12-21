@@ -10,6 +10,7 @@ import { deleteSetting } from '../settings/settings.repository.js';
 import { getPlatformSettings } from '../settings/platform-settings.service.js';
 import { sendTemplatedEmail } from '../../../services/templated-email.js';
 import { invalidateAuthUserCache } from '../auth/auth-user.cache.js';
+import { cachedListUsers, getUsersListGeneration, invalidateUsersListCache } from './user-list.cache.js';
 import { logger } from '../../../core/logger.js';
 
 const MAX_TAGS_PER_USER = 30;
@@ -267,6 +268,7 @@ export const transferPrimarySuperAdmin = async (targetId, currentActor) => {
     em.assign(targetEntity, { is_primary: true });
   });
 
+  await invalidateUsersListCache();
   const updatedTarget = await getUserById(targetId);
   const updatedActor = await getUserById(currentActor.id);
 
@@ -277,28 +279,43 @@ export const transferPrimarySuperAdmin = async (targetId, currentActor) => {
   };
 };
 
-export const getAllUsers = async () => {
-  const users = await userRepository.findAll();
-  return users.map((u) => {
-    let perms = u.permissions;
-    if (typeof perms === 'string') {
-      try {
-        perms = JSON.parse(perms);
-      } catch {
-        perms = [];
-      }
+const mapListUser = (u) => {
+  let perms = u.permissions;
+  if (typeof perms === 'string') {
+    try {
+      perms = JSON.parse(perms);
+    } catch {
+      perms = [];
     }
-    if (!perms) perms = DEFAULT_ROLE_PERMISSIONS[u.role] || [];
-    return {
-      ...u,
-      phone_number: u.phone_number || null,
-      is_primary: Boolean(u.is_primary),
-      two_factor_enabled: Boolean(u.two_factor_enabled),
-      timezone: u.timezone || 'UTC',
-      permissions: perms,
-    };
-  });
+  }
+  if (!perms) perms = DEFAULT_ROLE_PERMISSIONS[u.role] || [];
+  return {
+    id: u.id,
+    email: u.email,
+    first_name: u.first_name,
+    last_name: u.last_name,
+    phone_number: u.phone_number || null,
+    user_code: u.user_code || null,
+    role: u.role,
+    status: u.status,
+    is_primary: Boolean(u.is_primary),
+    permissions: perms,
+    access_overrides: u.access_overrides || null,
+    tag_ids: Array.isArray(u.tag_ids) ? u.tag_ids : [],
+    two_factor_enabled: Boolean(u.two_factor_enabled),
+    timezone: u.timezone || 'UTC',
+    avatar_url: u.avatar_url || null,
+    last_active_at: u.last_active_at || null,
+  };
 };
+
+export const getAllUsers = async () =>
+  cachedListUsers(async () => {
+    const users = await userRepository.findAll();
+    return users.map(mapListUser);
+  });
+
+export { getUsersListGeneration };
 
 const displayName = (u) =>
   `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || 'User';
@@ -545,7 +562,10 @@ export const bulkCreateUsers = async (usersList, creatorUser) => {
     }
   }
 
-  if (results.successCount > 0) invalidateAccessCache();
+  if (results.successCount > 0) {
+    invalidateAccessCache();
+    await invalidateUsersListCache();
+  }
   return results;
 };
 
@@ -746,7 +766,10 @@ export const bulkUpdateUsers = async (usersList, actorUser) => {
     await em.flush();
   }
 
-  if (results.successCount > 0) invalidateAccessCache();
+  if (results.successCount > 0) {
+    invalidateAccessCache();
+    await invalidateUsersListCache();
+  }
   return results;
 };
 

@@ -3,7 +3,7 @@ import { useNotifications, useMarkNotificationRead, useAnnouncements } from '../
 import { Skeleton } from './Skeleton';
 
 export const NotificationWidget = () => {
-  const { data: notifications, isLoading: isNotifLoading } = useNotifications();
+  const { data: notifications, isLoading: isNotifLoading } = useNotifications({ filter: 'all', limit: 50 });
   const { data: announcements, isLoading: isAnnounceLoading } = useAnnouncements();
   const { mutate: markRead } = useMarkNotificationRead();
 
