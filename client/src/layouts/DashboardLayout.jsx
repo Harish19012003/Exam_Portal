@@ -14,6 +14,7 @@ import { Outlet, NavLink, useNavigate, useLocation, Link } from 'react-router-do
 import { useSocketManager } from '../hooks/useSocket';
 import { apiClient } from '../api/client';
 import { useAccess, clearAccessCache } from '../hooks/useAccess';
+import { useRememberRouteParams } from '../hooks/useUrlListState';
 import { NetworkIndicator } from '../components/ui/NetworkIndicator';
 import { NotificationDropdown } from '../components/ui/NotificationDropdown';
 import {
@@ -69,7 +70,7 @@ import {
 import { useReleaseInfoPrompt } from '../components/PlatformRelease/useReleaseInfoPrompt';
 import { optimizedLogoUrl, preferBrandingUrl } from '../utils/brandingImage';
 import { useLocalBranding } from '../hooks/useLocalBranding';
-import { isBioMetricService } from '../utils/bioService';
+import { isBioMetricService, isVerificationService } from '../utils/bioService';
 import { deviceMasterTableId, examViewTableId } from '@exam-view/shared';
 
 const deviceTabTableId = (tab) => {
@@ -91,7 +92,7 @@ import './ExamSidebar.css';
 const EXAM_SUB_ITEMS = [
   { tab: 'center-list', label: 'Center list', icon: MapPin },
   { tab: 'bio-address', label: 'Bio Address', icon: BookUser, bioOnly: true },
-  { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound },
+  { tab: 'op-guard-list', label: 'Op/Guard List', icon: UsersRound, hideForVerification: true },
   { tab: 'mock-day', label: 'Mock Day', icon: ClipboardList },
   { tab: 'tv-data', label: 'TV Data', icon: Monitor, bioOnly: true },
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
@@ -179,6 +180,7 @@ export const DashboardLayout = () => (
 const DashboardLayoutInner = () => {
   // Initialize and hold the global socket connection
   useSocketManager();
+  useRememberRouteParams();
   const navigate = useNavigate();
   const location = useLocation();
   const avatarRef = useRef(null);
@@ -200,7 +202,7 @@ const DashboardLayoutInner = () => {
       return !prev;
     });
   };
-  const { ready: accessReady, canPage, can } = useAccess();
+  const { ready: accessReady, canPage, can, me } = useAccess();
   // Until permissions load, show the full menu; the server still blocks anything not allowed.
   const navItems = accessReady ? NAV_ITEMS.filter((item) => canPage(item.page)) : NAV_ITEMS;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -468,6 +470,9 @@ const DashboardLayoutInner = () => {
   const targetExamIsBio = isBioMetricService(
     pick(targetExamForSubnav?.values || {}, ['service']),
   );
+  const targetExamIsVerification = isVerificationService(
+    pick(targetExamForSubnav?.values || {}, ['service']),
+  );
   const {
     examId: deviceMasterBioExamId,
     selectedExamId: deviceMasterSelectedExamId,
@@ -563,7 +568,7 @@ const DashboardLayoutInner = () => {
                 </NavLink>
                 {item.page === 'exams' && (
                   <div className="xs-subnav" role="group" aria-label="Exam sections">
-                    {EXAM_SUB_ITEMS.filter((sub) => (!sub.bioOnly || targetExamIsBio) && (!accessReady || can(examViewTableId(sub.tab), 'view'))).map((sub) => {
+                    {EXAM_SUB_ITEMS.filter((sub) => (!sub.bioOnly || targetExamIsBio) && (!sub.hideForVerification || !targetExamIsVerification) && (!accessReady || can(examViewTableId(sub.tab), 'view'))).map((sub) => {
                       const SubIcon = sub.icon;
                       // Without an open exam, use the last one opened; with none, send to the exam list.
                       const targetExam = targetExamIdForSubnav;
@@ -695,15 +700,17 @@ const DashboardLayoutInner = () => {
             >
               <CircleHelp size={18} strokeWidth={2} />
             </button>
-            <NavLink
-              to="/docs"
-              onClick={closeMobile}
-              className={({ isActive }) => `xs-icon-btn xs-footer-extra ${isActive ? 'active' : ''}`}
-              title="Documentation"
-              aria-label="Documentation"
-            >
-              <BookOpen size={18} strokeWidth={2} />
-            </NavLink>
+            {currentUser?.role === 'super_admin' && isPrimaryAdmin && (
+              <NavLink
+                to="/docs"
+                onClick={closeMobile}
+                className={({ isActive }) => `xs-icon-btn xs-footer-extra ${isActive ? 'active' : ''}`}
+                title="Documentation"
+                aria-label="Documentation"
+              >
+                <BookOpen size={18} strokeWidth={2} />
+              </NavLink>
+            )}
             <button
               type="button"
               className="xs-icon-btn xs-footer-extra"
@@ -712,14 +719,16 @@ const DashboardLayoutInner = () => {
             >
               {isDarkMode ? <Sun size={18} strokeWidth={2} /> : <Moon size={18} strokeWidth={2} />}
             </button>
-            <NavLink
-              to={settingsLink}
-              onClick={closeMobile}
-              className={({ isActive }) => `xs-icon-btn ${isActive ? 'active' : ''}`}
-              title="Settings"
-            >
-              <Settings size={18} strokeWidth={2} />
-            </NavLink>
+            {accessReady && canPage('settings') && (
+              <NavLink
+                to={settingsLink}
+                onClick={closeMobile}
+                className={({ isActive }) => `xs-icon-btn ${isActive ? 'active' : ''}`}
+                title="Settings"
+              >
+                <Settings size={18} strokeWidth={2} />
+              </NavLink>
+            )}
           </div>
 
           <div
@@ -748,7 +757,10 @@ const DashboardLayoutInner = () => {
               </div>
               <div className="xs-user xs-label">
                 <span className="xs-user-name" title={displayName}>{displayName}</span>
-                <span className="xs-user-role">{isPrimaryAdmin ? 'Primary Admin' : roleDisplay.toLowerCase()}</span>
+                <span className="xs-user-role" title={me?.tags?.length ? `${isPrimaryAdmin ? 'Primary Admin' : roleDisplay.toLowerCase()} · ${me.tags.join(', ')}` : undefined}>
+                  {isPrimaryAdmin ? 'Primary Admin' : roleDisplay.toLowerCase()}
+                  {me?.tags?.length ? ` · ${me.tags.join(', ')}` : ''}
+                </span>
               </div>
             </div>
             <button

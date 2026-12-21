@@ -9,6 +9,7 @@ import { Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
+import { useResetOnKeyChange, useUrlListState } from '../hooks/useUrlListState';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
@@ -66,9 +67,11 @@ const PAGE_SIZES = [10, 15, 20, 25, 50, 100, 200, 500];
 const FACET_FIELD_TYPES = new Set(['status', 'dropdown', 'select', 'multiselect', 'tags', 'smartPick']);
 
 export const CenterCsrMatchingPage = () => {
+  const { access, can } = useAccess();
+  const canViewDevices = can('devices', 'view');
   const configVersion = useConfigLists();
   const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
-  const masterCreated = useDeviceMasterCreated(bioExamId);
+  const masterCreated = useDeviceMasterCreated(bioExamId, { enabled: canViewDevices });
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return document.documentElement.getAttribute('data-theme') === 'dark' ||
            localStorage.getItem('theme') === 'dark';
@@ -85,31 +88,28 @@ export const CenterCsrMatchingPage = () => {
     onResetLayoutToDefault,
   } = useTableLayoutPrefs(TABLE_IDS.CENTER_CSR_MATCHING);
 
-  const [rowsPage, setRowsPage] = useState(1);
-  const [userPageSize, setUserPageSize] = useState(null);
-  const [rowsSearchInput, setRowsSearchInput] = useState('');
-  const [rowsSearch, setRowsSearch] = useState('');
-  const [rowsFilters, setRowsFilters] = useState({});
+  const {
+    rowsPage,
+    setRowsPage,
+    userPageSize: urlPageSize,
+    setUserPageSize,
+    rowsSearchInput,
+    setRowsSearchInput,
+    rowsSearch,
+    setRowsSearch,
+    rowsFilters,
+    setRowsFilters,
+  } = useUrlListState();
+  const userPageSize = PAGE_SIZES.includes(urlPageSize) ? urlPageSize : null;
   const layoutPageSize = Number(layoutPrefs?.pageSize);
   const rowsPageSize = userPageSize || (PAGE_SIZES.includes(layoutPageSize) ? layoutPageSize : 50);
 
-  useEffect(() => {
+  useResetOnKeyChange(bioExamId, () => {
     setRowsPage(1);
     setRowsSearchInput('');
     setRowsSearch('');
     setRowsFilters({});
-  }, [bioExamId]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = String(rowsSearchInput || '').trim();
-      setRowsSearch((prev) => {
-        if (prev !== next) setRowsPage(1);
-        return next;
-      });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [rowsSearchInput]);
+  });
 
   const listQuery = useCenterCsrMatchingList(bioExamId, {
     page: rowsPage,
@@ -167,7 +167,6 @@ export const CenterCsrMatchingPage = () => {
   const [presetBusy, setPresetBusy] = useState(false);
   const [matchedPresetId, setMatchedPresetId] = useState('');
   const saveChain = useRef(Promise.resolve());
-  const { access, can } = useAccess();
   const canConfigure = can('center_csr_matching', 'configure');
   const canApiFetch = canConfigure || can('devices', 'configure');
   const tablePerms = useMemo(() => tablePermissions(access, 'center_csr_matching'), [access]);
@@ -184,7 +183,7 @@ export const CenterCsrMatchingPage = () => {
     queryFn: listDevicePresets,
     enabled: canConfigure,
   });
-  const paramConfigQuery = useDevicesConfig();
+  const paramConfigQuery = useDevicesConfig({ enabled: canConfigure && canViewDevices });
   const reportImportSources = useDeviceReportImportSources({ enabled: canConfigure });
   const fieldImportSources = useMemo(() => {
     const sources = [];

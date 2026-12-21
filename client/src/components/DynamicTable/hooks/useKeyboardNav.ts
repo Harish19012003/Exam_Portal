@@ -346,15 +346,20 @@ export function useKeyboardNav({
     const inEditor = Boolean(editingCell) && typing;
 
     if (meta && e.key.toLowerCase() === 'f') {
-      e.preventDefault();
       const input = tableRootRef.current?.querySelector('input[aria-label="Global search"]') as HTMLInputElement | null;
-      input?.focus();
-      input?.select();
+      // Focus the table search box on first Ctrl/Cmd+F; if already focused there (or missing), let native browser Find open.
+      if (input && document.activeElement !== input) {
+        e.preventDefault();
+        input.focus();
+        input.select();
+        return;
+      }
       return;
     }
 
-    if (typing && !inEditor && !(target instanceof HTMLElement && target.closest('[tabindex="0"]') === scrollWrapperRef.current)) {
-      if (!(meta && ['a', 'c', 'x', 'v', 'z', 'y', 'd', 'r', 'f'].includes(e.key.toLowerCase()))) return;
+    // Never hijack native shortcuts (Ctrl/Cmd+A/C/X/V/Z, etc.) when typing in a normal input like Search or filters.
+    if (typing && !inEditor) {
+      return;
     }
 
     if (inEditor) {
@@ -563,7 +568,7 @@ export function useKeyboardNav({
     };
     const onPaste = (e: ClipboardEvent) => {
       if (!inTableScope(e.target)) return;
-      if (isTypingTarget(e.target) && editingCell) return;
+      if (isTypingTarget(e.target)) return;
       handlePaste(e);
     };
     window.addEventListener('keydown', onKey);

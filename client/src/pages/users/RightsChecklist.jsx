@@ -7,11 +7,16 @@ import { Shield } from 'lucide-react';
 import { RIGHTS_MATRIX } from '@exam-view/shared';
 import { RIGHTS_CATEGORY_ICONS } from './usersPageHelpers';
 
+/** Only show settings / admin / user-management categories here; data pages are managed via Groups. */
+const VISIBLE_CATEGORIES = new Set(['Users', 'Administration', 'System', 'Security']);
+const VISIBLE_MATRIX = RIGHTS_MATRIX.filter((row) => VISIBLE_CATEGORIES.has(row.category));
+export const VISIBLE_RIGHT_IDS = VISIBLE_MATRIX.flatMap((r) => [r.view, r.edit].filter(Boolean));
+
 /** Rights picker: category list (with n/m badges) on the left, a View / Edit matrix on the right. */
 export const RightsChecklist = ({ selected, onChange }) => {
   const groups = useMemo(
     () =>
-      RIGHTS_MATRIX.reduce((acc, row) => {
+      VISIBLE_MATRIX.reduce((acc, row) => {
         (acc[row.category] ||= []).push(row);
         return acc;
       }, {}),

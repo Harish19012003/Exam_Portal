@@ -193,5 +193,6 @@ export interface TablePermissions {
   delete?: boolean;
   import?: boolean;
   export?: boolean;
+  recordSidebar?: boolean;
 }
 

@@ -442,8 +442,17 @@ export function RecordEditSidebar({
     setDraftSubRows(prev => prev.filter(r => r.rowId !== subRowId));
   };
 
+  const isColEditable = (col: ColumnConfig) =>
+    isFieldColumn(col) && col.editable !== false && !String(col.key || '').startsWith('__');
+
+  const canSaveAny = fieldCols.some(isColEditable) || Boolean(enableSubRows);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSaveAny) {
+      handleClose();
+      return;
+    }
     onSave({
       ...row,
       values: draftValues,
@@ -513,18 +522,24 @@ export function RecordEditSidebar({
               {fieldCols.map(col => {
                 const val = draftValues[col.key];
                 const isWide = (col.width && col.width > 220) || WIDE_TYPES.has(col.dataType);
+                const editable = isColEditable(col);
                 return (
                   <div key={col.key} className={isWide ? 'col-span-2' : 'col-span-1'}>
                     <label className={`block text-xs font-semibold mb-1 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
                       {col.label}
                     </label>
-                    <FieldControl
-                      col={col}
-                      value={val}
-                      onChange={v => handleFieldChange(col.key, v)}
-                      row={recordContext}
-                      isDarkMode={isDarkMode}
-                    />
+                    <div
+                      className={editable ? undefined : 'pointer-events-none opacity-75 select-text'}
+                      aria-disabled={!editable || undefined}
+                    >
+                      <FieldControl
+                        col={col}
+                        value={val}
+                        onChange={editable ? (v => handleFieldChange(col.key, v)) : () => {}}
+                        row={recordContext}
+                        isDarkMode={isDarkMode}
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -634,16 +649,18 @@ export function RecordEditSidebar({
                 : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
             }`}
           >
-            Cancel
+            {canSaveAny ? 'Cancel' : 'Close'}
           </button>
-          <button
-            type="submit"
-            form="record-sidebar-form"
-            className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#13C296] text-white hover:bg-[#0eb188] transition-colors shadow-sm"
-          >
-            <Check className="w-4 h-4" />
-            Save Changes
-          </button>
+          {canSaveAny && (
+            <button
+              type="submit"
+              form="record-sidebar-form"
+              className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#13C296] text-white hover:bg-[#0eb188] transition-colors shadow-sm"
+            >
+              <Check className="w-4 h-4" />
+              Save Changes
+            </button>
+          )}
         </div>
       </div>
     </div>,

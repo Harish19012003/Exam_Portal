@@ -6,8 +6,8 @@ import React from 'react';
 import { Plus, X, ShieldAlert } from 'lucide-react';
 import { SearchableSelect } from '../exams/SearchableSelect';
 import { ROLE_SELECT_OPTIONS, STATUS_SELECT_OPTIONS, TIMEZONES } from './usersPageHelpers';
-import { RightsChecklist } from './RightsChecklist';
-import { AVAILABLE_RIGHTS, DEFAULT_ROLE_PERMISSIONS } from '@exam-view/shared';
+import { RightsChecklist, VISIBLE_RIGHT_IDS } from './RightsChecklist';
+import { DEFAULT_ROLE_PERMISSIONS } from '@exam-view/shared';
 
 export const UserCreateModal = ({ createForm, setCreateForm, submitting, onClose, onSubmit }) => (
   <div className="modal-overlay" onClick={onClose}>
@@ -168,9 +168,11 @@ export const UserCreateModal = ({ createForm, setCreateForm, submitting, onClose
               type="button"
               className="quick-rights-toggle"
               onClick={() => {
-                const allIds = AVAILABLE_RIGHTS.map((r) => r.id);
-                const hasAll = allIds.every((id) => createForm.permissions.includes(id));
-                setCreateForm({ ...createForm, permissions: hasAll ? [] : allIds });
+                const hasAll = VISIBLE_RIGHT_IDS.every((id) => createForm.permissions.includes(id));
+                const next = hasAll
+                  ? createForm.permissions.filter((id) => !VISIBLE_RIGHT_IDS.includes(id))
+                  : [...new Set([...createForm.permissions, ...VISIBLE_RIGHT_IDS])];
+                setCreateForm({ ...createForm, permissions: next });
               }}
             >
               Toggle All

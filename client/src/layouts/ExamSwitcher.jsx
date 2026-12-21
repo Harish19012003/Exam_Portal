@@ -9,7 +9,7 @@ import {
   EXAM_SWITCHER_WINDOWS,
   resolveExamScheduleFields,
 } from '../pages/exams/examDateWindow';
-import { isBioMetricService } from '../utils/bioService';
+import { isBioMetricService, isVerificationService } from '../utils/bioService';
 import { serviceHue } from '../utils/serviceTone';
 
 const STALE_MS = 60 * 1000;
@@ -168,13 +168,15 @@ export const ExamSwitcher = ({
   /** Same sub-tab as now; bio-only tabs fall back to Center list for non-bio exams. */
   const pathForExam = (id) => {
     let nextTab = location.pathname.replace(/\/$/, '').split('/')[3] || 'center-list';
-    if (nextTab === 'tv-data' || nextTab === 'bio-address') {
+    if (nextTab === 'tv-data' || nextTab === 'bio-address' || nextTab === 'op-guard-list') {
       const dest =
         flatVisible.find((e) => e.id === id) ||
         rows.find((e) => String(e?.id || '') === String(id));
       const service =
         dest?.service || pick(dest?.raw?.values || dest?.values || {}, ['service']);
-      if (!isBioMetricService(service)) nextTab = 'center-list';
+      if (nextTab === 'op-guard-list' ? isVerificationService(service) : !isBioMetricService(service)) {
+        nextTab = 'center-list';
+      }
     }
     return examPath(id, nextTab);
   };

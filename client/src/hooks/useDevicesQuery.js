@@ -80,18 +80,20 @@ export const useDevicesFacets = (examId, { keys, search, filters, enabled } = {}
   });
 };
 
-export const useDevicesConfig = () =>
+export const useDevicesConfig = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: queryKeys.devices.config(),
     queryFn: fetchDeviceConfig,
+    enabled: Boolean(enabled),
   });
 
 /** Param rows are the Device Master for one exam. Zero rows means it was never created. */
-export const useDeviceMasterCreated = (examId) => {
-  const query = useDevicesList(examId, { page: 1, limit: 1, enabled: Boolean(examId) });
+export const useDeviceMasterCreated = (examId, { enabled = true } = {}) => {
+  const active = Boolean(examId) && Boolean(enabled);
+  const query = useDevicesList(examId, { page: 1, limit: 1, enabled: active });
   return {
-    isPending: Boolean(examId) && query.isPending && !query.data,
-    created: Number(query.data?.total) > 0,
+    isPending: active && query.isPending && !query.data,
+    created: !enabled || Number(query.data?.total) > 0,
   };
 };
 

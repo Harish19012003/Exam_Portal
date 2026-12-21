@@ -18,6 +18,7 @@ import './PermissionSetEditor.css';
 import './PermissionSetLayout.css';
 
 const PAGE_LIST = PERMISSION_PAGES;
+const GROUP_HIDDEN_PAGE_IDS = new Set(['settings', 'users']);
 
 const parentGroupId = (item) => {
   if (!item?.depth) return null;
@@ -314,17 +315,22 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
     };
   }, []);
 
+  const availablePages = useMemo(
+    () => (mode === 'group' ? PAGE_LIST.filter((item) => !GROUP_HIDDEN_PAGE_IDS.has(item.id)) : PAGE_LIST),
+    [mode],
+  );
+
   const shownPages = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matched = !q
-      ? PAGE_LIST
-      : PAGE_LIST.filter((item) => `${item.label} ${item.description || ''}`.toLowerCase().includes(q));
+      ? availablePages
+      : availablePages.filter((item) => `${item.label} ${item.description || ''}`.toLowerCase().includes(q));
     if (q) return matched;
     return matched.filter((item) => {
       const parent = parentGroupId(item);
       return !parent || !collapsedGroups.has(parent);
     });
-  }, [query, collapsedGroups]);
+  }, [availablePages, query, collapsedGroups]);
 
   const toggleGroup = (id) =>
     setCollapsedGroups((prev) => {
@@ -334,7 +340,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
       return next;
     });
 
-  const selected = PAGE_LIST.find((item) => item.id === selectedId) || PAGE_LIST[0];
+  const selected = availablePages.find((item) => item.id === selectedId) || availablePages[0];
 
   const commit = (next) => onChange(next);
 

@@ -14,7 +14,7 @@ import {
 import { AppError } from './errors.js';
 import { onInvalidate, publishInvalidate } from './cache/invalidation-bus.js';
 import { getEm } from '../database/connection.js';
-import { User, UserGroup } from '../database/entities/index.js';
+import { User, UserGroup, UserTag } from '../database/entities/index.js';
 
 const CACHE_TTL_MS = 30_000;
 const cache = new Map();
@@ -36,7 +36,7 @@ const loadAccess = async (userId) => {
   const user = await em.findOne(
     User,
     { _id: uid },
-    { fields: ['_id', 'email', 'first_name', 'last_name', 'role', 'access_overrides'] },
+    { fields: ['_id', 'email', 'first_name', 'last_name', 'role', 'access_overrides', 'tag_ids'] },
   );
   if (!user) throw new AppError('User not found', 401, ERROR_CODES.UNAUTHORIZED);
   // Multikey on user_ids — only groups that include this user.
@@ -54,7 +54,13 @@ const loadAccess = async (userId) => {
     deny: overrides.deny,
   });
   const name = `${user.first_name || ''} ${user.last_name || ''}`.trim();
-  return { access, me: { id: String(user._id), email: user.email, name } };
+  const tagIds = Array.isArray(user.tag_ids) ? user.tag_ids.map(String).filter(Boolean) : [];
+  let tags = [];
+  if (tagIds.length) {
+    const tagRows = await em.find(UserTag, { id: { $in: tagIds } }, { fields: ['name'] });
+    tags = tagRows.map((t) => t?.name).filter(Boolean);
+  }
+  return { access, me: { id: String(user._id), email: user.email, name, tags } };
 };
 
 export const getAccessFor = async (userId) => {

@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { BarChart3, ClipboardList, RefreshCw, ScanLine, Users } from 'lucide-react';
-import { Button } from '../../components/Button';
+import { IconButton } from '../../components/Button';
 import { apiClient } from '../../api/client';
 import { useConfirm } from '../../feedback';
 
@@ -98,14 +98,14 @@ export const DeviceReportFetchShortcuts = ({
     const Icon = shortcut.icon;
     const busy = busyView === shortcut.view;
     return (
-      <Button
+      <IconButton
         key={shortcut.view}
-        icon={<Icon size={16} />}
+        label={busy ? `Fetching ${shortcut.label}…` : shortcut.label}
         onClick={() => runFetch(shortcut)}
         disabled={disabled || checking || Boolean(busyView) || !examId}
       >
-        {busy ? 'Fetching…' : shortcut.label}
-      </Button>
+        <Icon size={16} strokeWidth={2} />
+      </IconButton>
     );
   });
 };

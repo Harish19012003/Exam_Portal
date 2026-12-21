@@ -5,6 +5,12 @@ import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 
 /**
+ * Display order = import order (first row in the file is first). New single rows append at the end.
+ * `_id` breaks ties for rows inserted together (same `created_at`) so file order is kept.
+ */
+const IMPORT_ORDER_SORT = { created_at: 1, _id: 1 };
+
+/**
  * Rows are flat documents in `device_center_csr_matching`: system fields plus one top-level key per custom field.
  * Each row belongs to one bio exam via `exam_id`.
  */
@@ -49,7 +55,7 @@ export class CenterCsrMatchingRepository {
 
   async findAll() {
     const em = getEm();
-    const docs = await em.aggregate(CenterCsrMatching, [{ $sort: { created_at: -1 } }]);
+    const docs = await em.aggregate(CenterCsrMatching, [{ $sort: IMPORT_ORDER_SORT }]);
     return docs.map(toApi);
   }
 
@@ -60,7 +66,7 @@ export class CenterCsrMatchingRepository {
     // Aggregate keeps schema-less custom top-level keys (em.find would drop them).
     const docs = await em.aggregate(CenterCsrMatching, [
       { $match: { exam_id: id } },
-      { $sort: { created_at: -1 } },
+      { $sort: IMPORT_ORDER_SORT },
     ]);
     return docs.map(toApi);
   }
@@ -76,7 +82,7 @@ export class CenterCsrMatchingRepository {
     return Number(row?.total) || 0;
   }
 
-  /** One page, same newest-first order as findByExamId. */
+  /** One page, same import order as findByExamId. */
   async findPageByExamId(examId, page, limit) {
     const em = getEm();
     const id = String(examId || '').trim();
@@ -85,7 +91,7 @@ export class CenterCsrMatchingRepository {
     const safeLimit = Math.max(1, Number(limit) || 50);
     const docs = await em.aggregate(CenterCsrMatching, [
       { $match: { exam_id: id } },
-      { $sort: { created_at: -1 } },
+      { $sort: IMPORT_ORDER_SORT },
       { $skip: (safePage - 1) * safeLimit },
       { $limit: safeLimit },
     ]);

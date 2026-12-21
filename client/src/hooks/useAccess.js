@@ -115,6 +115,7 @@ export const tablePermissions = (access, tableId) => {
     delete: can('delete'),
     import: can('import'),
     export: can('export'),
+    recordSidebar: can('record_sidebar'),
   };
 };
 
