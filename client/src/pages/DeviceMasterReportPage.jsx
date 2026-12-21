@@ -98,9 +98,10 @@ export const DeviceMasterReportPage = ({ view }) => {
   const Icon = view?.icon;
   const accessTableId = deviceMasterTableId(viewKey) || 'devices';
   const layoutTableId = LAYOUT_ID_BY_VIEW[viewKey] || `device_report_${viewKey}_v1`;
+  const { access, can } = useAccess();
   const configVersion = useConfigLists();
   const { examId: bioExamId, examsReady, isBioExam, label: examLabel, selectedExamId } = useDeviceMasterBioExam();
-  const masterCreated = useDeviceMasterCreated(bioExamId);
+  const masterCreated = useDeviceMasterCreated(bioExamId, { enabled: can('devices', 'view') });
   const [isDarkMode, setIsDarkMode] = useState(
     () =>
       document.documentElement.getAttribute('data-theme') === 'dark' ||
@@ -171,7 +172,6 @@ export const DeviceMasterReportPage = ({ view }) => {
     if (message) addToast(message, 'error');
   }, [addToast]);
 
-  const { access, can } = useAccess();
   const canConfigure = can('devices', 'configure') || can(accessTableId, 'configure');
   const isAggregatedSummary = AGGREGATED_SUMMARY_VIEWS.has(viewKey);
   const tablePerms = useMemo(() => {

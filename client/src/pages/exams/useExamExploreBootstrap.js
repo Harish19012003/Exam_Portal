@@ -4,6 +4,7 @@ import { getExam } from './examApi';
 import { apiErrorMessage, getExamTable } from './examTableApi';
 import { listExamPresets } from './examPresetApi';
 import { tableFeaturesFor } from './examExploreFeatures';
+import { useResetOnKeyChange } from '../../hooks/useUrlListState';
 import {
   hydrateFeatureStores,
   restoreFeatureStores,
@@ -77,6 +78,8 @@ export function useExamExploreBootstrap({
   const viewCacheRef = useRef(new Map());
   /** After first default, empty examDayDateFilterId means Show All (do not re-coerce). */
   const examDayDateFilterReadyRef = useRef(false);
+  /** True once the unique-import focus-date picker has had options for this view. */
+  const focusDateReadyRef = useRef(false);
   /** Route view whose snapshot is currently painted — gates empty “Load preset” UI. */
   const [appliedView, setAppliedView] = useState(null);
 
@@ -120,37 +123,39 @@ export function useExamExploreBootstrap({
     }
   }, [examId, invalidateRows, viewTitle, setMessage]);
 
-  useEffect(() => {
+  useResetOnKeyChange(`${examId}::${layoutTableId}`, () => {
     setUserPageSize(null);
-  }, [examId, layoutTableId, setUserPageSize]);
+  });
 
   useEffect(() => {
     if (resolvedRowsPageSize == null) return;
     setRowsPageSize((prev) => (prev === resolvedRowsPageSize ? prev : resolvedRowsPageSize));
   }, [resolvedRowsPageSize, setRowsPageSize]);
 
-  useEffect(() => {
+  useResetOnKeyChange(examId, () => {
     setRowsPage(1);
     setRowsFilters({});
     setRowsSearchInput('');
     setRowsSearch('');
     setFocusDateId('');
+    focusDateReadyRef.current = false;
     examDayDateFilterReadyRef.current = false;
     setExamDayDateFilterId('');
     setColumnOrderOverride(null);
     // New exam — drop other exams' tab cache.
     viewCacheRef.current.clear();
-  }, [examId, setRowsPage, setRowsFilters, setRowsSearchInput, setRowsSearch, setFocusDateId, setExamDayDateFilterId, setColumnOrderOverride]);
+  });
 
-  useEffect(() => {
+  useResetOnKeyChange(view, () => {
     setRowsPage(1);
     examDayDateFilterReadyRef.current = false;
     setExamDayDateFilterId('');
-  }, [view, setRowsPage, setExamDayDateFilterId]);
+    focusDateReadyRef.current = false;
+  });
 
-  useEffect(() => {
-    if (uniqueImportActive) setRowsPage(1);
-  }, [uniqueImportActive, uniqueRowKeysSig, setRowsPage]);
+  useResetOnKeyChange(uniqueImportActive ? uniqueRowKeysSig : '', () => {
+    setRowsPage(1);
+  });
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -166,24 +171,31 @@ export function useExamExploreBootstrap({
 
   useEffect(() => {
     if (!canFocusExamDate) {
+      // Options are not loaded yet on refresh — keep the URL value until the picker was available.
+      if (!focusDateReadyRef.current) return;
+      focusDateReadyRef.current = false;
       if (focusDateId) setFocusDateId('');
       return;
     }
+    focusDateReadyRef.current = true;
     const stillValid = focusDateOptions.some((o) => o.value === focusDateId);
     if (!stillValid) setFocusDateId(focusDateOptions[0].value);
   }, [canFocusExamDate, focusDateOptions, focusDateId, setFocusDateId]);
 
   useEffect(() => {
     if (!canFilterExamDayDate) {
+      if (!examDayDateFilterReadyRef.current) return;
       examDayDateFilterReadyRef.current = false;
       if (examDayDateFilterId) setExamDayDateFilterId('');
       return;
     }
-    // First ready: Show All so centers with activity on any date appear
-    // (first date alone looks blank when that day is all zeros but later days have counts).
+    // First ready: keep a valid date from the URL, otherwise Show All so centers with activity
+    // on any date appear (first date alone looks blank when that day is all zeros).
     if (!examDayDateFilterReadyRef.current) {
       examDayDateFilterReadyRef.current = true;
-      if (examDayDateFilterId !== '') setExamDayDateFilterId('');
+      const fromUrlValid =
+        examDayDateFilterId !== '' && focusDateOptions.some((o) => o.value === examDayDateFilterId);
+      if (examDayDateFilterId !== '' && !fromUrlValid) setExamDayDateFilterId('');
       return;
     }
     // Empty = Show All — keep it. Only coerce unknown non-empty ids.

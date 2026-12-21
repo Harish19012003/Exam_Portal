@@ -139,13 +139,11 @@ export const listCenterCsrRows = async (examId, options = {}, access = {}) => {
 
   const page = normalizePage(options.page);
   const limit = normalizeLimit(options.limit);
-  // Row scopes can hide centers, so those lists still scan the stored set before paging.
+  // Row scopes & assignee visibility can depend on hydrated lookup columns (e.g. ZM/RM/AM/VC), so filter after enrichment.
   if (typeof access.visible === 'function' && access.seesAllRows !== true) {
-    const { fields, rows } = await loadStoredRows(id);
-    const visible = visibleRows(rows, access.visible);
-    const sliced = pageSlice(visible, page, limit);
-    const enriched = await enrichDisplayRows(sliced.rows, fields, id, { scoped: true });
-    return { ...sliced, rows: enriched };
+    const full = await loadFullDisplayRows(id);
+    const visible = visibleRows(full, access.visible);
+    return pageSlice(visible, page, limit);
   }
 
   const [fields, total] = await Promise.all([
@@ -185,8 +183,11 @@ export const listCenterCsrFacets = async (examId, options = {}, access = {}) => 
   if (!id || !keys.length) return { facets: {} };
 
   const query = queryOf(options);
-  // Stored values only — do not join every source table just to fill filter dropdowns.
-  const { rows } = await loadStoredRows(id);
+  // When row-level / assignee visibility applies, hydrate lookup columns first so counts match visible rows.
+  const rows =
+    typeof access.visible === 'function' && access.seesAllRows !== true
+      ? await loadFullDisplayRows(id)
+      : (await loadStoredRows(id)).rows;
   const visible = visibleRows(rows, access.visible);
   const matched = hasActiveQuery(query) ? visible.filter((row) => rowMatchesQuery(row, query)) : visible;
   const facets = {};

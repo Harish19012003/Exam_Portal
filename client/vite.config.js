@@ -86,6 +86,16 @@ export default defineConfig({
         target: 'http://localhost:7002',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if (err?.code === 'EPIPE' || err?.code === 'ECONNRESET') return;
+          });
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', (err) => {
+              if (err?.code === 'EPIPE' || err?.code === 'ECONNRESET') return;
+            });
+          });
+        },
       },
     },
   },

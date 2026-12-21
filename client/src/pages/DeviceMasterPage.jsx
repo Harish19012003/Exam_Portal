@@ -535,27 +535,27 @@ export const DeviceMasterPage = () => {
         actions={
           canConfigure ? (
             <>
-              <Button
-                icon={<CloudDownload size={16} />}
+              <IconButton
+                label={reportFetch === 'data-download' ? 'Fetching Data Download…' : 'Data Download'}
                 onClick={() => fetchReportShortcut('data-download')}
                 disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
               >
-                {reportFetch === 'data-download' ? 'Fetching…' : 'Data Download'}
-              </Button>
-              <Button
-                icon={<GraduationCap size={16} />}
+                <CloudDownload size={16} strokeWidth={2} />
+              </IconButton>
+              <IconButton
+                label={reportFetch === 'training' ? 'Fetching Training…' : 'Training'}
                 onClick={() => fetchReportShortcut('training')}
                 disabled={Boolean(reportFetch) || loadingShifts || !bioExamId || deviceMasterMissing}
               >
-                {reportFetch === 'training' ? 'Fetching…' : 'Training'}
-              </Button>
-              <Button
-                icon={<RefreshCw size={16} />}
+                <GraduationCap size={16} strokeWidth={2} />
+              </IconButton>
+              <IconButton
+                label={loadingShifts ? 'Loading shifts…' : 'Auto-Load from Token'}
                 onClick={loadShiftsFromToken}
                 disabled={loadingShifts || Boolean(reportFetch) || !bioExamId}
               >
-                {loadingShifts ? 'Loading shifts…' : 'Auto-Load from Token'}
-              </Button>
+                <RefreshCw size={16} strokeWidth={2} />
+              </IconButton>
               <IconButton label="Fetch data from an API (admin)" onClick={() => setApiOpen(true)}>
                 <Settings size={16} strokeWidth={2} />
               </IconButton>

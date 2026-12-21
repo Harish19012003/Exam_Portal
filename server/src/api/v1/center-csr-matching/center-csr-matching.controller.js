@@ -12,7 +12,7 @@ import {
   writableValues,
 } from '../../../core/access.js';
 import { AppError } from '../../../core/errors.js';
-import { ERROR_CODES } from '@exam-view/shared';
+import { ERROR_CODES, assigneeFieldKeys } from '@exam-view/shared';
 
 const handle = (fn, status = 200) => async (req, res, next) => {
   try {
@@ -74,8 +74,8 @@ const autoKeys = async () => {
 };
 
 const loadVisible = async (req, id) => {
-  const row = await rowService.getRowById(id);
-  assertRowVisible(req, TABLE, ruleValues(row));
+  const [row, fields] = await Promise.all([rowService.getRowById(id), fieldsService.getCustomFields()]);
+  assertRowVisible(req, TABLE, ruleValues(row), fields);
   return row;
 };
 
@@ -83,8 +83,11 @@ const loadVisible = async (req, id) => {
 export const listRows = handle(async (req) => {
   assertTable(req, TABLE, 'view');
   const examId = examIdFromReq(req);
+  const fields = await fieldsService.getCustomFields();
   const tableAccess = req.access?.tables?.[TABLE];
+  const hasAssigneeRestriction = !req.access?.superAdmin && assigneeFieldKeys(fields).length > 0;
   const seesAllRows =
+    !hasAssigneeRestriction &&
     !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&
     !(tableAccess?.denyRowScopes && tableAccess.denyRowScopes.length);
   const result = await listCenterCsrRows(
@@ -98,7 +101,7 @@ export const listRows = handle(async (req) => {
       stored: truthy(req.query?.stored),
     },
     {
-      visible: (row) => rowVisible(req, TABLE, ruleValues(row)),
+      visible: (row) => rowVisible(req, TABLE, ruleValues(row), fields),
       seesAllRows,
     },
   );
@@ -110,6 +113,13 @@ export const listRows = handle(async (req) => {
 
 export const listFacets = handle(async (req) => {
   assertTable(req, TABLE, 'view');
+  const fields = await fieldsService.getCustomFields();
+  const tableAccess = req.access?.tables?.[TABLE];
+  const hasAssigneeRestriction = !req.access?.superAdmin && assigneeFieldKeys(fields).length > 0;
+  const seesAllRows =
+    !hasAssigneeRestriction &&
+    !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&
+    !(tableAccess?.denyRowScopes && tableAccess.denyRowScopes.length);
   return listCenterCsrFacets(
     examIdFromReq(req),
     {
@@ -117,7 +127,10 @@ export const listFacets = handle(async (req) => {
       search: typeof req.query?.search === 'string' ? req.query.search : '',
       filters: parseFilters(req.query?.filters),
     },
-    { visible: (row) => rowVisible(req, TABLE, ruleValues(row)) },
+    {
+      visible: (row) => rowVisible(req, TABLE, ruleValues(row), fields),
+      seesAllRows,
+    },
   );
 });
 

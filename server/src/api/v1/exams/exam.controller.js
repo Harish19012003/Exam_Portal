@@ -1,6 +1,7 @@
 import { successResponse } from '../../../core/response.js';
 import * as examService from './exam.service.js';
 import * as settingsService from '../settings/settings.service.js';
+import { findAssignedExamIds } from '../exam-tables/exam-table.repository.js';
 import { AppError } from '../../../core/errors.js';
 import { ERROR_CODES } from '@exam-view/shared';
 import {
@@ -38,11 +39,19 @@ const findExam = async (id) => {
   }
 };
 
+const ADMIN_ROLES = new Set(['super_admin', 'global_admin', 'admin']);
+const seesAllExams = (req) => Boolean(req.access?.superAdmin) || ADMIN_ROLES.has(req.user?.role);
+
 export const listExams = async (req, res, next) => {
   try {
     assertTable(req, TABLE, 'view');
     const exams = await examService.listExams();
-    const visible = exams.filter((exam) => rowVisible(req, TABLE, ruleValues(exam)));
+    const assignedIds = seesAllExams(req) ? null : await findAssignedExamIds(req.me?.id);
+    const visible = exams.filter(
+      (exam) =>
+        rowVisible(req, TABLE, ruleValues(exam)) &&
+        (!assignedIds || assignedIds.has(String(exam.id))),
+    );
     return successResponse(res, visible.map((exam) => forClient(req, exam)), 200);
   } catch (error) {
     next(error);
@@ -54,6 +63,12 @@ export const getExam = async (req, res, next) => {
     assertTable(req, TABLE, 'view');
     const exam = await examService.getExam(req.params.id);
     assertRowVisible(req, TABLE, ruleValues(exam));
+    if (!seesAllExams(req)) {
+      const assignedIds = await findAssignedExamIds(req.me?.id);
+      if (!assignedIds.has(String(exam.id))) {
+        throw new AppError('This exam is outside your access', 403, ERROR_CODES.FORBIDDEN);
+      }
+    }
     return successResponse(res, forClient(req, exam), 200);
   } catch (error) {
     next(error);

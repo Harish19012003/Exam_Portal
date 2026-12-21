@@ -11,6 +11,7 @@ const ACTION_HELP = {
   import: 'Upload CSV files',
   export: 'Download CSV / Excel / PDF',
   configure: 'Change fields & table features',
+  record_sidebar: 'Open the sub item sidebar',
 };
 
 const OP_WORDS = {
@@ -24,11 +25,15 @@ const OP_WORDS = {
 
 const LEVEL_WORD = { edit: 'Editable', view: 'View only', hidden: 'Hidden' };
 
+/** Actions already covered by the page-level Rights (View / Update), so they are not shown here. */
+const HIDDEN_ACTION_IDS = new Set(['view', 'create', 'edit']);
+const VISIBLE_TABLE_ACTIONS = TABLE_ACTIONS.filter((a) => !HIDDEN_ACTION_IDS.has(a.id));
+
 export const ActionsBlock = ({ title, actions, mode, disabled, onToggle }) => (
   <div className="perm-block">
     <h4>{title}</h4>
     <div className="perm-actions">
-      {TABLE_ACTIONS.map((a) => {
+      {VISIBLE_TABLE_ACTIONS.map((a) => {
         const on = Boolean(actions[a.id]);
         return (
           <button

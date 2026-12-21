@@ -1,4 +1,4 @@
-import { DEFAULT_EXAM_VIEW, examViewTableId } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, examViewTableId, supportsServerUniqueRollup } from '@exam-view/shared';
 import { successResponse } from '../../../core/response.js';
 import { emitExamTableEvent } from '../../../core/socket.js';
 import { broadcastRowUpdated } from './exam-table.live.js';
@@ -8,11 +8,26 @@ import {
   assertTable,
   assertRowVisible,
   assertWritable,
+  assigneeFieldKeys,
   autoFillKeys,
   rowVisible,
   stripHidden,
   writableValues,
 } from '../../../core/access.js';
+
+const DEFAULT_ROW_PAGE_SIZE = 100;
+const MAX_ROW_PAGE_SIZE = 500;
+
+/**
+ * True when this user's rows must be filtered one by one (row rules or assignee tags).
+ * Those rules are not in Mongo, so paging must happen AFTER filtering to keep totals right.
+ */
+const needsVisibilityFilter = (req, tableId, defs) => {
+  if (req.access?.superAdmin) return false;
+  const t = req.access?.tables?.[tableId];
+  if (t?.rowScopes?.length || t?.denyRowScopes?.length) return true;
+  return assigneeFieldKeys(defs).length > 0;
+};
 
 const TABLE = 'exam_rows';
 
@@ -124,18 +139,47 @@ export const listRows = async (req, res, next) => {
       typeof req.query?.slimForView === 'string' ? String(req.query.slimForView).trim() : '';
     const focusDateId =
       typeof req.query?.focusDateId === 'string' ? String(req.query.focusDateId).trim() : '';
-    const result = await service.listRows(req.params.examId, {
-      page,
-      limit,
+    const view = viewOf(req);
+    const baseOpts = {
       search,
       searchKeys,
       filters,
-      view: viewOf(req),
+      view,
       examValues: exam.values,
-      ...(all ? { all: true } : {}),
       ...(includeHidden ? { includeHidden: true } : {}),
       ...(slimForView ? { slimForView } : {}),
       ...(focusDateId ? { focusDateId } : {}),
+    };
+    const defs = await service.listAllFields(req.params.examId).catch(() => []);
+    // Rollup views (Unique-import) build their own list; keep their existing paging.
+    const rollupView = supportsServerUniqueRollup(view) || supportsServerUniqueRollup(slimForView);
+    if (!all && !rollupView && needsVisibilityFilter(req, tableId, defs)) {
+      // Filter first, then page: totals and page count reflect only this user's rows.
+      const full = await service.listRows(req.params.examId, { ...baseOpts, all: true });
+      const aclFields = full?.fields || defs;
+      const visible = (full?.rows || []).filter((row) =>
+        rowVisible(req, tableId, ruleValues(req, row), aclFields),
+      );
+      const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+      const limitNum = Math.min(
+        MAX_ROW_PAGE_SIZE,
+        Math.max(1, Number.parseInt(limit, 10) || DEFAULT_ROW_PAGE_SIZE),
+      );
+      const total = visible.length;
+      const start = (pageNum - 1) * limitNum;
+      return successResponse(res, {
+        rows: visible.slice(start, start + limitNum).map((row) => forClient(req, row, tableId)),
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.max(1, Math.ceil(total / limitNum) || 1),
+      });
+    }
+    const result = await service.listRows(req.params.examId, {
+      page,
+      limit,
+      ...baseOpts,
+      ...(all ? { all: true } : {}),
     });
     const { fields: allFields = [], ...pageResult } = result || {};
     const rows = (pageResult.rows || [])

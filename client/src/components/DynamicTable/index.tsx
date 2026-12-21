@@ -355,7 +355,7 @@ export function DynamicTable({
     ],
   );
 
-  const permissionKey = ['create', 'edit', 'delete', 'import', 'export']
+  const permissionKey = ['create', 'edit', 'delete', 'import', 'export', 'recordSidebar']
     .map((k) => (allow(k as keyof TablePermissions) ? 1 : 0))
     .join('');
   const activeFeatures = useMemo(() => {
@@ -368,6 +368,7 @@ export function DynamicTable({
       enableBulkActions: baseFeatures.enableBulkActions && (allow('edit') || allow('delete')),
       rowActions: {
         ...baseFeatures.rowActions,
+        showRecordSidebar: baseFeatures.rowActions?.showRecordSidebar !== false && allow('recordSidebar'),
         showEdit: baseFeatures.rowActions?.showEdit !== false && allow('edit'),
         showDelete: baseFeatures.rowActions?.showDelete !== false && allow('delete'),
         showDuplicate: Boolean(baseFeatures.rowActions?.showDuplicate) && allow('create'),

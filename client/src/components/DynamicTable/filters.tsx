@@ -3,6 +3,10 @@ import { isFieldColumn } from './types';
 import type { FilterComponentProps } from './types';
 import { resolveStatusColors } from './utils';
 import { filterOptionLabel, isFilterBlankValue } from '../DynamicData/filterOptions';
+import { assigneeFieldShowsCode, getAssigneeLabel } from './editors/assigneeLabels';
+
+const LOOKS_LIKE_USER_ID =
+  /^(?:[a-f0-9]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** Show search in multi-checkbox filters once the list is this long (same idea as SearchableSelect). */
 const SET_FILTER_SEARCH_THRESHOLD = 8;
@@ -123,7 +127,39 @@ export function SetFilter({
   isDarkMode,
   onDraftSelectionChange,
 }: FilterComponentProps) {
-  const options = isFieldColumn(column) ? (column.options ?? []) : [];
+  const rawOptions = isFieldColumn(column) ? (column.options ?? []) : [];
+  const counts = isFieldColumn(column) ? column.optionCounts : undefined;
+  const isAssigneeCol = isFieldColumn(column) && Boolean(column.userTags);
+  const withCode = isAssigneeCol ? assigneeFieldShowsCode(column) : true;
+
+  const optionLabel = (opt: string) => {
+    if (isFilterBlankValue(opt)) return filterOptionLabel(opt);
+    if (isAssigneeCol && LOOKS_LIKE_USER_ID.test(opt)) {
+      return getAssigneeLabel(opt, { withCode }) || opt;
+    }
+    return filterOptionLabel(opt);
+  };
+
+  // Hide duplicate 0-count display-name entries when a raw user-ID facet already resolves to that same name.
+  const options = useMemo(() => {
+    if (!isAssigneeCol || !counts) return rawOptions;
+    const resolvedFromIds = new Set<string>();
+    rawOptions.forEach((opt) => {
+      const s = String(opt);
+      if (LOOKS_LIKE_USER_ID.test(s)) {
+        const lbl = getAssigneeLabel(s, { withCode });
+        if (lbl) resolvedFromIds.add(lbl);
+      }
+    });
+    if (resolvedFromIds.size === 0) return rawOptions;
+    return rawOptions.filter((opt) => {
+      const s = String(opt);
+      if (isFilterBlankValue(s) || LOOKS_LIKE_USER_ID.test(s)) return true;
+      const cnt = Object.prototype.hasOwnProperty.call(counts, s) ? counts[s] : 0;
+      return !(cnt === 0 && resolvedFromIds.has(s));
+    });
+  }, [rawOptions, counts, isAssigneeCol, withCode]);
+
   const cf = currentFilter as any;
   const [selected, setSelected] = useState<string[]>(cf?.value ?? []);
   const [query, setQuery] = useState('');
@@ -131,8 +167,8 @@ export function SetFilter({
   const filteredOptions = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
-    return options.filter((opt) => filterOptionLabel(String(opt)).toLowerCase().includes(q));
-  }, [options, query]);
+    return options.filter((opt) => optionLabel(String(opt)).toLowerCase().includes(q));
+  }, [options, query, isAssigneeCol, withCode]);
 
   useEffect(() => {
     onDraftSelectionChange?.(selected.length, options.length);
@@ -183,8 +219,7 @@ export function SetFilter({
             const blank = isFilterBlankValue(opt);
             const colors = blank ? null : resolveStatusColors(opt);
             const isChecked = selected.includes(opt);
-            const label = filterOptionLabel(String(opt));
-            const counts = isFieldColumn(column) ? column.optionCounts : undefined;
+            const label = optionLabel(String(opt));
             const count =
               counts && Object.prototype.hasOwnProperty.call(counts, opt)
                 ? counts[opt]

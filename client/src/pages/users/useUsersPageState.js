@@ -384,7 +384,7 @@ export function useUsersPageState() {
     [processedUsers],
   );
 
-  const userColumns = useMemo(() => buildUserColumns(tags), [tags]);
+  const userColumns = useMemo(() => buildUserColumns(tags, groups), [tags, groups]);
   const userImportColumns = useMemo(() => buildUserImportColumns(tags), [tags]);
 
   /** Match keys for the Add / Update / Upsert bar — same as Exams. */
@@ -422,6 +422,20 @@ export function useUsersPageState() {
   } = useTableLayoutPrefs(TABLE_IDS.USERS);
 
   // ── Table rows (memoised) ─────────────────────────────────────────────────
+  const groupsByUserId = useMemo(() => {
+    const map = new Map();
+    groups.forEach((g) => {
+      if (!g?.name) return;
+      (g.userIds || []).forEach((uid) => {
+        const key = String(uid);
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(g.name);
+      });
+    });
+    map.forEach((names) => names.sort((a, b) => a.localeCompare(b)));
+    return map;
+  }, [groups]);
+
   const tableRows = useMemo(
     () =>
       processedUsers.map((u) => ({
@@ -438,6 +452,7 @@ export function useUsersPageState() {
             .map((id) => tagById.get(String(id))?.name)
             .filter(Boolean)
             .sort((a, b) => a.localeCompare(b)),
+          groups: groupsByUserId.get(String(u.id)) || [],
           role: ROLE_LABELS[u.role] || 'User',
           status: STATUS_LABELS[u.status || 'active'] || 'Active',
           two_fa: u.two_factor_enabled ? '2FA ON' : '2FA OFF',
@@ -445,7 +460,7 @@ export function useUsersPageState() {
           last_active_at: u.last_active_at || '',
         },
       })),
-    [processedUsers, tagById],
+    [processedUsers, tagById, groupsByUserId],
   );
 
   // ── Feature Builder ───────────────────────────────────────────────────────

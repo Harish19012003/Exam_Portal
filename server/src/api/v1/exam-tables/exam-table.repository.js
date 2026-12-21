@@ -1050,3 +1050,33 @@ export const deleteAllSharedRows = async (tableId) => {
   if (!examId) return 0;
   return em.nativeDelete(ExamRow, { exam_id: examId, ...rowViewMatch() });
 };
+
+/**
+ * Return the Set of exam_ids where `userId` appears in any userTags assignee column
+ * on that exam's Center-list rows.
+ */
+export const findAssignedExamIds = async (userId) => {
+  const uid = String(userId || '').trim();
+  if (!uid) return new Set();
+  const em = getEm();
+  const tables = await em.find(ExamTable, {}, { fields: ['exam_id', 'fields', 'view_configs'] });
+  const keySet = new Set();
+  for (const t of tables) {
+    // Same merged view as the rest of the server (per-tab view_configs + legacy root fields).
+    const allFields = allFieldsFromTableSnapshot({ viewConfigs: readViewConfigs(t) });
+    for (const f of allFields) {
+      if (f?.optionsSource === 'userTags' && f.key) keySet.add(f.key);
+    }
+  }
+  if (!keySet.size) return new Set();
+  // Assignee cells can hold one id, an array of ids, or a comma / unit-separator list (see encodeCellValue),
+  // so match the id as a whole token inside the stored value instead of exact equality.
+  const escaped = uid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const token = new RegExp(`(^|[,\\x1f\\s\\[\\]"])${escaped}($|[,\\x1f\\s\\[\\]"])`);
+  const orConds = [...keySet].map((key) => ({ [`values.${key}`]: { $regex: token.source } }));
+  const docs = await em.aggregate(ExamRow, [
+    { $match: { $or: orConds } },
+    { $group: { _id: '$exam_id' } },
+  ]);
+  return new Set(docs.map((d) => String(d._id || '')).filter(Boolean));
+};

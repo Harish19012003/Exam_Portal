@@ -88,6 +88,7 @@ export const TABLE_ACTIONS = Object.freeze([
   { id: 'import', label: 'Import' },
   { id: 'export', label: 'Export' },
   { id: 'configure', label: 'Configure fields' },
+  { id: 'record_sidebar', label: 'Sub item sidebar' },
 ]);
 
 export const COLUMN_LEVELS = Object.freeze(['hidden', 'view', 'edit']);
