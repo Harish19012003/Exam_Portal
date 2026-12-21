@@ -17,6 +17,7 @@ export const setAuthCookies = (res, { accessToken, refreshToken }) => {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+    partitioned: env.NODE_ENV === 'production',
     path: '/',
   };
 
@@ -43,6 +44,7 @@ export const clearAuthCookies = (res) => {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+    partitioned: env.NODE_ENV === 'production',
     path: '/',
   };
   res.clearCookie('accessToken', cookieOptions);
