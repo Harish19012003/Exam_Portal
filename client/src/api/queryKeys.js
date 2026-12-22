@@ -181,13 +181,25 @@ export const queryKeys = {
     push: ['integrations', 'push'],
   },
   tableLayout: (tableId) => ['table-layout', String(tableId || '')],
+  tableViews: (tableId) => ['table-views', String(tableId || '')],
   lookupResolve: (sig) => ['lookup-resolve', sig],
+  /** Smart pick-list (lookup cell) pages — one entry per table / column / search / page offset. */
+  lookupRows: (table = '', column = '', detail = '', cols = '', search = '', skip = 0) => [
+    'lookup-rows',
+    String(table || ''),
+    String(column || ''),
+    String(detail || ''),
+    String(cols || ''),
+    String(search || ''),
+    Number(skip) || 0,
+  ],
   users: {
     all: ['users'],
     list: () => [...queryKeys.users.all, 'list'],
     tags: () => [...queryKeys.users.all, 'tags'],
     groups: () => [...queryKeys.users.all, 'groups'],
     tableConfig: () => [...queryKeys.users.all, 'table-config'],
+    signedInAccess: () => [...queryKeys.users.all, 'signed-in-access'],
   },
   /** Assignee picker people for a set of user-tag ids (sig = sorted join). */
   assignableUsers: (tagSig = '') => ['assignable-users', String(tagSig || '')],

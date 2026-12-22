@@ -33,6 +33,7 @@ export interface TableDataRowMemoProps {
   isDarkMode: boolean;
   conditionalFormats: ConditionalFormatRule[];
   enableRowSelection?: boolean;
+  enableRowClickSelect?: boolean;
   enableActionsColumn?: boolean;
   actionsSpacerWidth?: number;
   enableAddColumn?: boolean;
@@ -79,6 +80,7 @@ export const tableDataRowPropsEqual = (
   && prev.isDarkMode === next.isDarkMode
   && prev.conditionalFormats === next.conditionalFormats
   && prev.enableRowSelection === next.enableRowSelection
+  && prev.enableRowClickSelect === next.enableRowClickSelect
   && prev.enableActionsColumn === next.enableActionsColumn
   && prev.actionsSpacerWidth === next.actionsSpacerWidth
   && prev.enableAddColumn === next.enableAddColumn

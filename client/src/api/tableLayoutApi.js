@@ -41,6 +41,21 @@ export const saveOrgTableLayoutDefault = async (tableId, layout) => {
   return unwrap(data);
 };
 
+/** Personal saved views for the signed-in user on this table. */
+export const fetchUserTableViews = async (tableId) => {
+  if (!tableId) return [];
+  const { data } = await apiClient.get(`/settings/table-views/${encodeURIComponent(tableId)}`);
+  const out = unwrap(data);
+  return Array.isArray(out?.views) ? out.views : [];
+};
+
+export const saveUserTableViews = async (tableId, views) => {
+  if (!tableId) return [];
+  const { data } = await apiClient.put(`/settings/table-views/${encodeURIComponent(tableId)}`, { views });
+  const out = unwrap(data);
+  return Array.isArray(out?.views) ? out.views : views;
+};
+
 const readUser = (user = null) => {
   if (user) return user;
   try {

@@ -184,6 +184,7 @@ export function ConstructionSidebar({
   const interactExtras: { key: keyof TableFeaturesConfig; label: string; subtitle?: string; scope: FeatureScope }[] = [
     { key: 'enableCellEditing', label: 'Inline Cell Editing', subtitle: 'Click a cell to edit its value', scope: 'view' },
     { key: 'enableBulkActions', label: 'Bulk Edit', subtitle: 'Select rows with the checkbox, then edit one field for all of them at once (also shows bulk delete)', scope: 'view' },
+    { key: 'enableRowClickSelect', label: 'Click Row to Select', subtitle: 'Click anywhere on a row to check it. When off, rows are selected with the checkbox only', scope: 'view' },
   ];
   const summarizeExtras: { key: keyof TableFeaturesConfig; label: string; subtitle?: string; scope: FeatureScope }[] = [
     { key: 'enableFooter', label: 'Aggregation Footer', subtitle: 'Sum, average, count at the bottom of the grid', scope: 'view' },

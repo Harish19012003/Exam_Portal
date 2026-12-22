@@ -8,6 +8,7 @@ const router = Router();
 router.use(authenticate, withAccess);
 
 // Anyone signed in can report and see their own reports.
+router.post('/upload-signature', feedbackController.uploadSignature);
 router.post('/', feedbackController.create);
 router.get('/mine', feedbackController.listMine);
 

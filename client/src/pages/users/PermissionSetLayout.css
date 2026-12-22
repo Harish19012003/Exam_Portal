@@ -190,6 +190,17 @@
   text-align: center;
 }
 
+.perm-nav-signed-in {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  color: #10b981;
+}
+
+.perm-nav-signed-in + .perm-nav-count {
+  margin-left: 0;
+}
+
 .perm-nav-count.empty {
   background: rgba(100, 116, 139, 0.12);
   color: #64748b;

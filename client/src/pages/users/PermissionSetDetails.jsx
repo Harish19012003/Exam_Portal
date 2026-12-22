@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Eye, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { ROW_RULE_OPS, TABLE_ACTIONS } from '@exam-view/shared';
+import { ROW_RULE_OPS, SCOPE_ACTION_IDS, TABLE_ACTIONS } from '@exam-view/shared';
 import { SearchableSelect } from '../exams/SearchableSelect';
 
 const ACTION_HELP = {
@@ -25,8 +25,8 @@ const OP_WORDS = {
 
 const LEVEL_WORD = { edit: 'Editable', view: 'View only', hidden: 'Hidden' };
 
-/** Actions already covered by the page-level Rights (View / Update), so they are not shown here. */
-const HIDDEN_ACTION_IDS = new Set(['view', 'create', 'edit']);
+/** Covered by page-level Rights, the See all exams card, or the row choice below. */
+const HIDDEN_ACTION_IDS = new Set(['view', 'create', 'edit', ...SCOPE_ACTION_IDS]);
 const VISIBLE_TABLE_ACTIONS = TABLE_ACTIONS.filter((a) => !HIDDEN_ACTION_IDS.has(a.id));
 
 export const ActionsBlock = ({ title, actions, mode, disabled, onToggle }) => (
@@ -124,7 +124,47 @@ export const ColumnsBlock = ({ copy, mode, columns, loading, values, defaultLeve
   );
 };
 
-export const RowsBlock = ({ copy, rules, fields, disabled, onChange }) => {
+const TAG_FILTER_CHOICES = {
+  group: [
+    { allRows: false, label: 'Filter by their tags', hint: 'Only rows assigned to them or their tags, plus unassigned rows.' },
+    { allRows: true, label: 'Show all rows', hint: 'Every row in this tab, whoever it is assigned to.' },
+  ],
+  grant: [
+    { allRows: false, label: 'No change', hint: 'Follows their groups.' },
+    { allRows: true, label: 'Show all rows', hint: 'Every row in this tab, whoever it is assigned to.' },
+  ],
+  deny: [
+    { allRows: false, label: 'No change', hint: 'Follows their groups.' },
+    { allRows: true, label: 'Always filter by tags', hint: 'Show all rows from a group is ignored for this person.' },
+  ],
+};
+
+const TagFilterChoice = ({ mode, allRows, disabled, onChange }) => {
+  const choices = TAG_FILTER_CHOICES[mode] || TAG_FILTER_CHOICES.group;
+  const active = choices.find((c) => c.allRows === allRows) || choices[0];
+  return (
+    <div className="perm-tag-filter">
+      <div className="perm-seg" role="radiogroup" aria-label="Which rows they see">
+        {choices.map((choice) => (
+          <button
+            key={String(choice.allRows)}
+            type="button"
+            role="radio"
+            aria-checked={choice.allRows === allRows}
+            disabled={disabled}
+            className={`perm-seg-btn${choice.allRows === allRows ? ' on' : ''}`}
+            onClick={() => onChange(choice.allRows)}
+          >
+            <span>{choice.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="perm-hint">{active.hint}</p>
+    </div>
+  );
+};
+
+export const RowsBlock = ({ copy, mode = 'group', tagFilter = null, rules, fields, disabled, onChange }) => {
   const setRule = (i, patch) => onChange(rules.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const remove = (i) => onChange(rules.filter((_, idx) => idx !== i));
   const add = () => onChange([...rules, { field: fields[0]?.key || '', op: 'in', values: [] }]);
@@ -132,6 +172,9 @@ export const RowsBlock = ({ copy, rules, fields, disabled, onChange }) => {
   return (
     <div className="perm-block">
       <h4>{copy.rowsTitle}</h4>
+      {tagFilter && (
+        <TagFilterChoice mode={mode} allRows={tagFilter.allRows} disabled={disabled} onChange={tagFilter.onChange} />
+      )}
       {rules.length === 0 ? (
         <p className="perm-hint">{copy.rowsEmpty}</p>
       ) : (

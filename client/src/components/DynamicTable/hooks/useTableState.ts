@@ -1,4 +1,7 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../../api/queryKeys';
+import { fetchUserTableViews, saveUserTableViews } from '../../../api/tableLayoutApi';
 import type { AggregationType, ColumnConfig, ConditionalFormatRule, DataRow, RowData, FilterValue, PendingDelete, SortConfig, PendingEdit, SavedView, Density } from '../types';
 import { genRowId } from '../utils';
 import {
@@ -189,8 +192,32 @@ export function useTableState(
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => initialSeed.columnWidths);
 
+  const queryClient = useQueryClient();
   const [savedViews, setSavedViews] = useState<SavedView[]>(() => loadSavedViews(tableId));
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
+
+  const viewsQuery = useQuery({
+    queryKey: queryKeys.tableViews(tableId),
+    queryFn: () => fetchUserTableViews(tableId),
+    enabled: Boolean(tableId),
+  });
+
+  useEffect(() => {
+    if (Array.isArray(viewsQuery.data)) {
+      setSavedViews(viewsQuery.data as SavedView[]);
+    }
+  }, [viewsQuery.data]);
+
+  const persistSavedViews = useCallback(
+    (next: SavedView[]) => {
+      if (!tableId) return;
+      queryClient.setQueryData(queryKeys.tableViews(tableId), next);
+      void saveUserTableViews(tableId, next).catch(() => {
+        /* keep local cache; next load will resync from server */
+      });
+    },
+    [queryClient, tableId],
+  );
 
   const [columnOrder, setColumnOrder] = useState<string[]>(() => initialSeed.columnOrder);
 
@@ -859,6 +886,7 @@ export function useTableState(
     setFilters,
     setSort,
     tableId,
+    persistSavedViews,
   );
 
   const {

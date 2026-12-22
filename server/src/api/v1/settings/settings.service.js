@@ -13,6 +13,7 @@ export const EXAM_TABLE_CONFIG_KEY = 'exam_table_config';
 
 const tableLayoutDefaultKey = (tableId) => `table_layout_default:${tableId}`;
 const tableLayoutUserKey = (tableId) => `table:${tableId}`;
+const tableViewsUserKey = (tableId) => `table_views:${tableId}`;
 
 const parseJsonValue = (raw) => {
   if (raw == null) return null;
@@ -173,6 +174,40 @@ export const saveOrgTableLayoutDefault = async (tableId, userId, payload) => {
   return getTableLayout(id, userId);
 };
 
+const normalizeSavedViews = (input) => {
+  const list = Array.isArray(input) ? input : [];
+  return list
+    .filter((v) => v && typeof v === 'object' && typeof v.id === 'string' && typeof v.name === 'string' && v.name.trim())
+    .slice(0, 30)
+    .map((v) => ({
+      id: String(v.id).slice(0, 80),
+      name: String(v.name).trim().slice(0, 80),
+      columnOrder: Array.isArray(v.columnOrder) ? v.columnOrder.map(String).slice(0, 300) : [],
+      columnVisibility: v.columnVisibility && typeof v.columnVisibility === 'object' ? v.columnVisibility : {},
+      columnWidths: v.columnWidths && typeof v.columnWidths === 'object' ? v.columnWidths : {},
+      filters: v.filters && typeof v.filters === 'object' ? v.filters : {},
+      sort: Array.isArray(v.sort) ? v.sort.slice(0, 10) : [],
+    }));
+};
+
+export const getUserTableViews = async (tableId, userId) => {
+  const id = assertTableId(tableId);
+  if (!userId) return [];
+  const row = await preferencesRepository.getUserPreference(userId, tableViewsUserKey(id));
+  const raw = parseJsonValue(row?.pref_value);
+  return normalizeSavedViews(raw);
+};
+
+export const saveUserTableViews = async (tableId, userId, payload) => {
+  const id = assertTableId(tableId);
+  if (!userId) {
+    throw new AppError('Authentication required', 401, ERROR_CODES.UNAUTHORIZED);
+  }
+  const views = normalizeSavedViews(Array.isArray(payload) ? payload : payload?.views);
+  await preferencesRepository.upsertUserPreference(userId, tableViewsUserKey(id), views);
+  return views;
+};
+
 const DEFAULT_EXAM_TABLE_FEATURES = {
   enableSearch: true,
   enableRefresh: true,
@@ -185,6 +220,7 @@ const DEFAULT_EXAM_TABLE_FEATURES = {
   enableActionsColumn: true,
   enableRowSelection: true,
   enableBulkActions: true,
+  enableRowClickSelect: false,
   enableCellEditing: true,
   enableFooter: false,
   enableSavedViews: false,

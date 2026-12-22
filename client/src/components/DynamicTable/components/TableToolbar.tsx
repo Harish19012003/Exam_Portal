@@ -582,7 +582,8 @@ export function TableToolbar({
               </div>
             )}
 
-            {onOpenShortcuts && (
+            {/* Shortcuts live in the Table Settings menu. Keep the icon only when that menu is turned off. */}
+            {onOpenShortcuts && features?.enableSettings === false && (
               <button
                 type="button"
                 onClick={onOpenShortcuts}
@@ -636,6 +637,15 @@ export function TableToolbar({
                       <PanelRight className="w-4 h-4 opacity-70" />
                       Manage Columns
                     </button>
+
+                    {onOpenShortcuts && (
+                      <button onClick={() => { onOpenShortcuts(); setShowSettings(false); }}
+                        className={`w-[calc(100%-16px)] mx-2 text-left px-3 py-2 text-[13px] font-medium rounded-md transition-colors flex items-center gap-2.5
+                        ${isDarkMode ? 'text-gray-200 hover:bg-gray-700/50' : 'text-gray-700 hover:bg-gray-100'}`}>
+                        <span className="w-4 text-center text-[13px] font-bold leading-none opacity-70" aria-hidden="true">⌘</span>
+                        Keyboard shortcuts
+                      </button>
+                    )}
 
                     <div className={`my-2 h-px ${isDarkMode ? 'bg-gray-700/50' : 'bg-gray-100'}`} />
 

@@ -10,10 +10,11 @@ export const FeedbackSchema = new EntitySchema({
   properties: {
     _id: { type: 'ObjectId', primary: true },
     id: { type: 'string', serializedPrimaryKey: true },
-    kind: { type: 'string' }, // 'bug' | 'feature'
+    kind: { type: 'string' }, // 'bug' | 'feature' | 'improvement'
     title: { type: 'string' },
     description: { type: 'string' },
     steps: { type: 'string', nullable: true },
+    attachments: { type: 'json', nullable: true },
     priority: { type: 'string', default: 'medium' },
     status: { type: 'string', default: 'new' },
     admin_note: { type: 'string', nullable: true },

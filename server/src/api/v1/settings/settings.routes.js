@@ -81,5 +81,8 @@ router.put(
   authorize([ROLES.SUPER_ADMIN, ROLES.GLOBAL_ADMIN, ROLES.ADMIN]),
   settingsController.putOrgTableLayoutDefault,
 );
+/** Personal saved views per user + table (never affects org default). */
+router.get('/table-views/:tableId', settingsController.getUserTableViews);
+router.put('/table-views/:tableId', settingsController.putUserTableViews);
 
 export default router;

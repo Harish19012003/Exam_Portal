@@ -10,11 +10,27 @@ import {
   columnLevel,
   assigneeFieldKeys,
   passesAssigneeVisibility,
+  seesAllTaggedRows,
 } from '@exam-view/shared';
 import { AppError } from './errors.js';
 import { onInvalidate, publishInvalidate } from './cache/invalidation-bus.js';
 import { getEm } from '../database/connection.js';
-import { User, UserGroup, UserTag } from '../database/entities/index.js';
+import { SystemSetting, User, UserGroup, UserTag } from '../database/entities/index.js';
+
+export const SIGNED_IN_ACCESS_KEY = 'signed_in_access';
+
+const loadSignedInIds = async (em) => {
+  const row = await em.findOne(SystemSetting, { setting_key: SIGNED_IN_ACCESS_KEY }, { fields: ['setting_value'] });
+  let value = row?.setting_value;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = null;
+    }
+  }
+  return Array.isArray(value?.ids) ? value.ids : [];
+};
 
 const CACHE_TTL_MS = 30_000;
 const cache = new Map();
@@ -36,7 +52,7 @@ const loadAccess = async (userId) => {
   const user = await em.findOne(
     User,
     { _id: uid },
-    { fields: ['_id', 'email', 'first_name', 'last_name', 'role', 'access_overrides', 'tag_ids'] },
+    { fields: ['_id', 'email', 'first_name', 'last_name', 'role', 'access_overrides', 'tag_ids', 'avatar_url'] },
   );
   if (!user) throw new AppError('User not found', 401, ERROR_CODES.UNAUTHORIZED);
   // Multikey on user_ids — only groups that include this user.
@@ -52,6 +68,7 @@ const loadAccess = async (userId) => {
     sets,
     grant: overrides.grant,
     deny: overrides.deny,
+    signedIn: await loadSignedInIds(em),
   });
   const name = `${user.first_name || ''} ${user.last_name || ''}`.trim();
   const tagIds = Array.isArray(user.tag_ids) ? user.tag_ids.map(String).filter(Boolean) : [];
@@ -60,7 +77,10 @@ const loadAccess = async (userId) => {
     const tagRows = await em.find(UserTag, { id: { $in: tagIds } }, { fields: ['name'] });
     tags = tagRows.map((t) => t?.name).filter(Boolean);
   }
-  return { access, me: { id: String(user._id), email: user.email, name, tags } };
+  return {
+    access,
+    me: { id: String(user._id), email: user.email, name, tags, avatarUrl: user.avatar_url || '' },
+  };
 };
 
 export const getAccessFor = async (userId) => {
@@ -187,9 +207,8 @@ export const rowVisible = (req, tableId, values, fields) => {
   if (!canSeeRow(req.access, tableId, values, req.me)) return false;
   if (!fields) return true;
   const bypassAssignee =
-    Boolean(req.access?.superAdmin) ||
-    ((tableId === 'exams' || String(tableId || '').startsWith('exam_')) &&
-      canAction(req.access, 'exams', 'view_all'));
+    seesAllTaggedRows(req.access, tableId) ||
+    (tableId === 'exams' && canAction(req.access, 'exams', 'view_all'));
   return passesAssigneeVisibility(req.me, values, assigneeFieldKeys(fields), {
     superAdmin: bypassAssignee,
   });

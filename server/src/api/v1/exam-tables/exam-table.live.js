@@ -33,7 +33,7 @@ setExamRoomAuthorizer(async (userId, examId) => {
     name: String(me.name || '').trim() || me.email || 'User',
     email: me.email || '',
     role: '',
-    avatarUrl: '',
+    avatarUrl: me.avatarUrl || '',
   };
 });
 

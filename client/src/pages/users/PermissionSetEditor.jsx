@@ -4,13 +4,21 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Globe,
   Lock,
   LockOpen,
   Pencil,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
-import { ROW_RULE_OPS, ROW_RULE_SYSTEM_FIELDS, TABLE_ACTIONS, DEVICE_MASTER_VIEWS } from '@exam-view/shared';
+import {
+  ROW_RULE_OPS,
+  ROW_RULE_SYSTEM_FIELDS,
+  SCOPE_ACTION_IDS,
+  TABLE_ACTIONS,
+  DEVICE_MASTER_VIEWS,
+  supportsTagRowFilter,
+} from '@exam-view/shared';
 import { apiClient } from '../../api/client';
 import { ActionsBlock, RowsBlock } from './PermissionSetDetails';
 import { PERMISSION_PAGES, tableActions, tableEntry } from './permissionPages';
@@ -34,7 +42,7 @@ const COPY = {
     columnsTitle: 'Columns',
     columnsHint: 'Auto follows the access level above. Pick Hidden or View only to protect a column.',
     rowsTitle: 'Which rows they see',
-    rowsEmpty: 'All rows. Add a rule to limit them (e.g. only their state or service).',
+    rowsEmpty: 'No row rules. Add a rule to limit rows (e.g. only their state or service).',
     rowsLead: 'Only show rows where',
     actionsTitle: 'Exactly what they can do',
     columnChoices: [
@@ -76,9 +84,11 @@ const COPY = {
   },
 };
 
-const ALL_ACTIONS = TABLE_ACTIONS.map((a) => a.id);
-const UPDATE_ACTIONS = ALL_ACTIONS.filter((id) => id !== 'view' && id !== 'view_all');
+const ALL_ACTIONS = TABLE_ACTIONS.map((a) => a.id).filter((id) => !SCOPE_ACTION_IDS.includes(id));
+const UPDATE_ACTIONS = ALL_ACTIONS.filter((id) => id !== 'view');
 const asActions = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
+const scopeActionsOf = (actions = {}) =>
+  Object.fromEntries(SCOPE_ACTION_IDS.filter((id) => actions[id]).map((id) => [id, true]));
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? null;
 
@@ -297,7 +307,7 @@ const PermCheck = ({ checked, partial = false, disabled, label, onToggle }) => (
  * mode 'grant' — extra rights for one person, on top of their groups.
  * mode 'deny'  — rights taken away from one person, whatever their groups say.
  */
-export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled = false }) => {
+export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled = false, signedInIds = null }) => {
   const set = value || { pages: {}, tables: {} };
   const copy = COPY[mode] || COPY.group;
   const [catalog, setCatalog] = useState(null);
@@ -500,7 +510,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
       });
       if (mode !== 'group') return;
       if (enable) t.actions = { ...(t.actions || {}), view: true, create: true, edit: true };
-      else if (t.actions.view) t.actions = { view: true };
+      else if (t.actions.view) t.actions = { ...scopeActionsOf(t.actions), view: true };
     });
 
   const toggleFieldUpdate = (area, tableId, key) =>
@@ -558,7 +568,7 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
       }
       const current = next.tables[table.id] || {};
       next.tables[table.id] = {
-        actions: asActions(ALL_ACTIONS),
+        actions: { ...scopeActionsOf(current.actions), ...asActions(ALL_ACTIONS) },
         columns: mode === 'group' ? {} : { ...(current.columns || {}) },
         rows: { rules: [...(current.rows?.rules || [])] },
       };
@@ -645,6 +655,11 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                   >
                     <Icon size={15} aria-hidden="true" />
                     <span>{item.label}</span>
+                    {signedInIds?.has(item.id) ? (
+                      <span className="perm-nav-signed-in" title="Open to all signed-in users">
+                        <Globe size={12} aria-label="Open to all signed-in users" />
+                      </span>
+                    ) : null}
                     <em className={`perm-nav-count ${tone}`}>{scoreReady ? `${score.on}/${score.total}` : '—'}</em>
                   </button>
                 </div>
@@ -678,8 +693,8 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                 <strong>{mode === 'deny' ? 'Block seeing all exams' : 'See all exams'}</strong>
                 <span>
                   {mode === 'deny'
-                    ? 'Force assignee tag filtering even if a group grants See all exams.'
-                    : 'Show all exams and exam table rows without filtering by assigned user tags.'}
+                    ? 'Only show exams assigned to their tags in Exam Management, even if a group grants See all exams.'
+                    : 'Show every exam in Exam Management, not only exams assigned to their tags. Rows inside each tab are set per tab.'}
                 </span>
               </div>
               <PermCheck
@@ -872,6 +887,23 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
                     />
                     <RowsBlock
                       copy={copy}
+                      mode={mode}
+                      tagFilter={
+                        supportsTagRowFilter(table.id)
+                          ? {
+                              allRows: Boolean(t.actions?.all_rows),
+                              onChange: (allRows) =>
+                                updateTable(selected, table.id, (next) => {
+                                  if (allRows) {
+                                    next.actions.all_rows = true;
+                                    if (mode !== 'deny') next.actions.view = true;
+                                  } else {
+                                    delete next.actions.all_rows;
+                                  }
+                                }),
+                            }
+                          : null
+                      }
                       rules={t.rows?.rules || []}
                       fields={uniqueByKey([...columns, ...(SYSTEM_RULE_FIELDS[table.id] || [])])}
                       disabled={disabled}
