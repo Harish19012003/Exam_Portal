@@ -2,8 +2,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 export default defineConfig({
+  build: {
+    sourcemap: 'hidden',
+  },
   worker: {
     format: 'es',
   },
@@ -57,7 +61,20 @@ export default defineConfig({
           }
         ]
       }
-    })
+    }),
+    // Upload source maps to Sentry on production builds when SENTRY_AUTH_TOKEN is provided.
+    ...(process.env.SENTRY_AUTH_TOKEN
+      ? [
+          sentryVitePlugin({
+            org: 'abc-upy',
+            project: 'exam-view-frontend',
+            authToken: process.env.SENTRY_AUTH_TOKEN,
+            sourcemaps: {
+              filesToDeleteAfterUpload: ['./dist/**/*.map'],
+            },
+          }),
+        ]
+      : []),
   ],
   server: {
     port: 7001, // Required by PLANNING.md

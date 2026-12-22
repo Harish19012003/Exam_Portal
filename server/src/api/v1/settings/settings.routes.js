@@ -7,6 +7,7 @@ import * as messageTemplatesController from './message-templates.controller.js';
 import * as emailIntegrationController from './integration-email.controller.js';
 import * as storageIntegrationController from './integration-storage.controller.js';
 import * as pushIntegrationController from './integration-push.controller.js';
+import * as systemHealthController from './system-health.controller.js';
 import { authenticate, authorize } from '../../../core/auth.middleware.js';
 import { requireTable, requirePage, requireSuperAdmin } from '../../../core/access.js';
 import { ROLES } from '@exam-view/shared';
@@ -84,5 +85,8 @@ router.put(
 /** Personal saved views per user + table (never affects org default). */
 router.get('/table-views/:tableId', settingsController.getUserTableViews);
 router.put('/table-views/:tableId', settingsController.putUserTableViews);
+
+/** Super-admin System Health & live platform monitoring */
+router.get('/system-health', requireSuperAdmin, systemHealthController.getSystemHealth);
 
 export default router;

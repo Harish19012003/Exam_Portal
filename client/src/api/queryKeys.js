@@ -209,4 +209,6 @@ export const queryKeys = {
     String(tagSig || ''),
     String(search || ''),
   ],
+  /** Super-admin System Health snapshot (Settings → System Health). */
+  systemHealth: () => ['settings', 'system-health'],
 };
