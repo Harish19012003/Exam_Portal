@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import type { Density, TableFeaturesConfig } from '../types';
+import type { ActiveTableUser, Density, TableFeaturesConfig } from '../types';
 import {
   X, RefreshCw, PanelRight, Filter, Layers, Plus, Trash2, Settings, RotateCcw, Edit2, PinOff, EyeOff, Maximize, Minimize, ArrowLeftRight, AlignJustify, Bookmark, Check, Loader2, FileText, FileSpreadsheet, FileDown, Code2, Copy, Printer
 } from 'lucide-react';
@@ -10,6 +10,7 @@ import { VIEW_TOOLBAR_STACK_CLASS, viewToolbarBorderClass } from '../../DynamicD
 import { useQuickFiltersStore } from '../../DynamicData/quickFiltersStore';
 import { QuickFiltersVisibilityToggle } from '../../DynamicData/QuickFiltersBar';
 import { SummaryChipsEyeToggle } from '../../DynamicData/SummaryChipsChrome';
+import { ActiveUsersPresence } from './ActiveUsersPresence';
 interface TableToolbarProps {
   search: string;
   onSearch: (s: string) => void;
@@ -56,6 +57,8 @@ interface TableToolbarProps {
   onDeleteView?: (id: string) => void;
   features?: TableFeaturesConfig;
   onOpenShortcuts?: () => void;
+  activeUsers?: ActiveTableUser[];
+  currentUserId?: string;
 }
 
 export function TableToolbar({
@@ -101,6 +104,8 @@ export function TableToolbar({
   onDeleteView,
   features,
   onOpenShortcuts,
+  activeUsers,
+  currentUserId,
 }: TableToolbarProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [showDensity, setShowDensity] = useState(false);
@@ -289,6 +294,15 @@ export function TableToolbar({
 
         {/* Right-side buttons */}
         <div className="flex items-center gap-2 ml-auto flex-wrap justify-end">
+
+          {/* ── Active users viewing this table (Google Sheets–style presence) ── */}
+          {activeUsers && activeUsers.length > 0 && (
+            <ActiveUsersPresence
+              users={activeUsers}
+              currentUserId={currentUserId}
+              isDarkMode={isDarkMode}
+            />
+          )}
 
           {/* ── Add row ── */}
           {features?.enableAddRow !== false && (

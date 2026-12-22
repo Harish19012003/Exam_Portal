@@ -88,13 +88,13 @@ export const ExamExplorePage = () => {
   const queryClient = useQueryClient();
   const params = useParams();
   const examId = examIdFromUrl(params.examId);
-  useExamTableSocket(examId);
   const view = isExamViewKey(params.subTab) ? params.subTab : DEFAULT_EXAM_VIEW;
+  const { activeUsers } = useExamTableSocket(examId, view);
   const viewTitle = examViewLabel(view);
   const navigate = useNavigate();
   const configVersion = useConfigLists();
   const { setBreadcrumbTail } = useOutletContext() || {};
-  const { access, can } = useAccess();
+  const { access, me, can } = useAccess();
   /** Creating the table / changing its columns needs the explore table's configure right. */
   const accessTable = examViewTableId(view);
   const isAdmin = can(accessTable, 'configure') || can('exam_rows', 'configure');
@@ -1181,6 +1181,8 @@ export const ExamExplorePage = () => {
             ? (row, anchor) => setCenterInfo({ row, anchor })
             : null
         }
+        activeUsers={activeUsers}
+        currentUserId={me?.id}
       />
 
       <CenterInfoModal

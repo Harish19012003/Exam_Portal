@@ -6,10 +6,82 @@ import { logger } from './logger.js';
 let io;
 let redisPubClient = null;
 let redisSubClient = null;
-/** (userId, examId) => Promise<boolean>; registered by the exam-table module. */
+/** (userId, examId) => Promise<boolean | object | null>; registered by the exam-table module. */
 let examRoomAuthorizer = null;
 /** Server-to-server events (delivered to every process via the Redis adapter). */
 const serverEventHandlers = new Map();
+/** In-memory local presence: examId -> Map<socketId, viewerInfo>. */
+const examRoomPresence = new Map();
+/** Coalescing timers per examId so join/leave bursts emit once. */
+const presenceTimers = new Map();
+const PRESENCE_COALESCE_MS = 200;
+
+const dedupeViewers = (list) => {
+  const byId = new Map();
+  for (const v of list) {
+    if (!v || !v.id) continue;
+    const key = String(v.id);
+    if (!byId.has(key)) {
+      byId.set(key, {
+        id: key,
+        name: String(v.name || 'User'),
+        email: String(v.email || ''),
+        role: String(v.role || ''),
+        avatarUrl: String(v.avatarUrl || ''),
+      });
+    }
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+};
+
+const presenceKey = (examId, view = 'default') => `${String(examId)}:${String(view || 'default')}`;
+
+const broadcastExamPresence = async (examId, view = 'default') => {
+  if (!io || !examId) return;
+  const key = presenceKey(examId, view);
+  const room = examTablePresenceRoom(examId, view);
+  try {
+    let viewers;
+    if (redisPubClient) {
+      const sockets = await io.in(room).fetchSockets();
+      viewers = dedupeViewers(sockets.map((s) => s.data?.viewer).filter(Boolean));
+    } else {
+      const localMap = examRoomPresence.get(key);
+      viewers = localMap ? dedupeViewers(localMap.values()) : [];
+    }
+    io.to(room).emit('exam-table:presence', {
+      examId: String(examId),
+      view: String(view || 'default'),
+      users: viewers,
+      ts: Date.now(),
+    });
+  } catch (err) {
+    logger.debug('[socket] presence broadcast failed', { examId, view, errMessage: err?.message });
+  }
+};
+
+const schedulePresenceBroadcast = (examId, view = 'default') => {
+  const id = String(examId || '').trim();
+  const v = String(view || 'default').trim() || 'default';
+  if (!id || !io) return;
+  const key = presenceKey(id, v);
+  if (presenceTimers.has(key)) return;
+  const timer = setTimeout(() => {
+    presenceTimers.delete(key);
+    void broadcastExamPresence(id, v);
+  }, PRESENCE_COALESCE_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+  presenceTimers.set(key, timer);
+};
+
+const removeSocketFromExamPresence = (socket, examId, view = 'default') => {
+  const key = presenceKey(examId, view);
+  const roomMap = examRoomPresence.get(key);
+  if (!roomMap) return false;
+  const removed = roomMap.delete(socket.id);
+  if (roomMap.size === 0) examRoomPresence.delete(key);
+  return removed;
+};
 
 export const onServerEvent = (name, handler) => {
   serverEventHandlers.set(name, handler);
@@ -34,6 +106,8 @@ export const setExamRoomAuthorizer = (fn) => {
 };
 
 export const examTableRoom = (examId) => `exam-table:${String(examId)}`;
+export const examTablePresenceRoom = (examId, view = 'default') =>
+  `exam-table-presence:${String(examId)}:${String(view || 'default')}`;
 
 const attachRedisAdapter = async (ioServer) => {
   if (env.CACHE_DRIVER !== 'redis') return;
@@ -114,16 +188,41 @@ export const initializeSocket = (httpServer, clientUrl) => {
     logger.info(`[socket] User connected: ${socket.user.id} (Socket ID: ${socket.id})`);
 
     socket.data.userId = String(socket.user.id);
+    socket.data.presenceRooms = new Map(); // key -> { examId, view }
+    // Latest join token per room; a leave or a newer join makes an in-flight join stale.
+    socket.data.joinTokens = new Map();
     socket.join(`user:${socket.user.id}`);
     socket.join(`role:${socket.user.role}`);
 
     socket.on('exam-table:join', async (payload) => {
       const examId = String(payload?.examId || '').trim();
+      const view = String(payload?.view || '').trim() || 'default';
       if (!examId || !examRoomAuthorizer) return;
+      const key = presenceKey(examId, view);
+      const token = Symbol(key);
+      socket.data.joinTokens.set(key, token);
       try {
-        if (await examRoomAuthorizer(socket.user.id, examId)) {
-          socket.join(examTableRoom(examId));
-        }
+        const authorized = await examRoomAuthorizer(socket.user.id, examId);
+        if (!authorized) return;
+        if (!socket.connected || socket.data.joinTokens.get(key) !== token) return;
+        const viewer =
+          typeof authorized === 'object'
+            ? authorized
+            : {
+                id: String(socket.user.id),
+                name: 'User',
+                email: '',
+                role: String(socket.user.role || ''),
+                avatarUrl: '',
+              };
+        socket.data.viewer = viewer;
+        socket.join(examTableRoom(examId));
+
+        socket.data.presenceRooms.set(key, { examId, view });
+        socket.join(examTablePresenceRoom(examId, view));
+        if (!examRoomPresence.has(key)) examRoomPresence.set(key, new Map());
+        examRoomPresence.get(key).set(socket.id, viewer);
+        schedulePresenceBroadcast(examId, view);
       } catch (err) {
         logger.debug('[socket] exam-table:join denied', { examId, errMessage: err?.message });
       }
@@ -131,7 +230,32 @@ export const initializeSocket = (httpServer, clientUrl) => {
 
     socket.on('exam-table:leave', (payload) => {
       const examId = String(payload?.examId || '').trim();
-      if (examId) socket.leave(examTableRoom(examId));
+      const view = String(payload?.view || '').trim() || 'default';
+      if (!examId) return;
+      const key = presenceKey(examId, view);
+      socket.data.joinTokens.delete(key);
+      socket.leave(examTablePresenceRoom(examId, view));
+      socket.data.presenceRooms.delete(key);
+      if (removeSocketFromExamPresence(socket, examId, view)) {
+        schedulePresenceBroadcast(examId, view);
+      }
+      // Only leave the shared exam row-updates room if no other views of this exam remain on this socket.
+      const stillInExam = [...socket.data.presenceRooms.values()].some((r) => r.examId === examId);
+      if (!stillInExam) {
+        socket.leave(examTableRoom(examId));
+      }
+    });
+
+    socket.on('disconnecting', () => {
+      socket.data.joinTokens.clear();
+      if (socket.data.presenceRooms?.size) {
+        for (const { examId, view } of socket.data.presenceRooms.values()) {
+          if (removeSocketFromExamPresence(socket, examId, view)) {
+            schedulePresenceBroadcast(examId, view);
+          }
+        }
+        socket.data.presenceRooms.clear();
+      }
     });
 
     socket.on('disconnect', () => {
@@ -180,6 +304,9 @@ export const fetchLocalExamRoomSockets = async (examId) => {
 };
 
 export const closeSocket = async () => {
+  for (const timer of presenceTimers.values()) clearTimeout(timer);
+  presenceTimers.clear();
+  examRoomPresence.clear();
   try {
     await Promise.allSettled([
       redisPubClient?.quit?.(),

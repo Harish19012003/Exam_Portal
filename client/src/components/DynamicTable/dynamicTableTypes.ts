@@ -180,6 +180,10 @@ export interface DynamicTableProps {
     row: DataRow,
     anchor: Pick<DOMRect, 'top' | 'left' | 'bottom' | 'right' | 'width' | 'height'>,
   ) => void;
+  /** Users currently viewing this table (live Socket.IO presence). */
+  activeUsers?: import('./types').ActiveTableUser[];
+  /** Current signed-in user id (used to label "(You)" in presence list). */
+  currentUserId?: string;
 }
 
 export interface DynamicTableVisibilityApi {

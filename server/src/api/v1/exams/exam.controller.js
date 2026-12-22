@@ -3,7 +3,7 @@ import * as examService from './exam.service.js';
 import * as settingsService from '../settings/settings.service.js';
 import { findAssignedExamIds } from '../exam-tables/exam-table.repository.js';
 import { AppError } from '../../../core/errors.js';
-import { ERROR_CODES } from '@exam-view/shared';
+import { canAction, ERROR_CODES } from '@exam-view/shared';
 import {
   assertTable,
   assertRowVisible,
@@ -40,7 +40,10 @@ const findExam = async (id) => {
 };
 
 const ADMIN_ROLES = new Set(['super_admin', 'global_admin', 'admin']);
-const seesAllExams = (req) => Boolean(req.access?.superAdmin) || ADMIN_ROLES.has(req.user?.role);
+const seesAllExams = (req) =>
+  Boolean(req.access?.superAdmin) ||
+  ADMIN_ROLES.has(req.user?.role) ||
+  canAction(req.access, TABLE, 'view_all');
 
 export const listExams = async (req, res, next) => {
   try {
