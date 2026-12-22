@@ -104,6 +104,8 @@ export function DynamicTable({
   visibilityApiRef,
   onVisibilityApiReady,
   onCenterInfoOpen = null,
+  activeUsers,
+  currentUserId,
 }: DynamicTableProps) {
   const allow = (key: keyof TablePermissions) => permissions?.[key] !== false;
   const onImportRows = allow('import') ? onImportRowsProp : undefined;
@@ -937,6 +939,8 @@ export function DynamicTable({
           totalCount={totalCount}
           filteredCount={filteredCount}
           isDarkMode={isDarkMode}
+          activeUsers={activeUsers}
+          currentUserId={currentUserId}
           editingCount={state.editingRowIds.size}
           isSaving={isSaving}
           isFullScreen={isFullScreen}

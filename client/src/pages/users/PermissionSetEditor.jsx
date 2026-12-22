@@ -77,7 +77,7 @@ const COPY = {
 };
 
 const ALL_ACTIONS = TABLE_ACTIONS.map((a) => a.id);
-const UPDATE_ACTIONS = ALL_ACTIONS.filter((id) => id !== 'view');
+const UPDATE_ACTIONS = ALL_ACTIONS.filter((id) => id !== 'view' && id !== 'view_all');
 const asActions = (ids) => Object.fromEntries(ids.map((id) => [id, true]));
 
 const unwrap = (res) => res?.data?.data ?? res?.data ?? null;
@@ -668,6 +668,38 @@ export const PermissionSetEditor = ({ value, onChange, mode = 'group', disabled 
             <button type="button" disabled={disabled} onClick={() => applyPage(selected, false)}>Clear</button>
           </div>
         </header>
+
+        {selected.kind === 'area' && selected.tables.some((t) => t.id === 'exams') && (() => {
+          const examsEntry = tableEntry(set, 'exams');
+          const viewAllChecked = Boolean(examsEntry.actions?.view_all);
+          return (
+            <div className="perm-special-toggle">
+              <div className="perm-special-toggle-copy">
+                <strong>{mode === 'deny' ? 'Block seeing all exams' : 'See all exams'}</strong>
+                <span>
+                  {mode === 'deny'
+                    ? 'Force assignee tag filtering even if a group grants See all exams.'
+                    : 'Show all exams and exam table rows without filtering by assigned user tags.'}
+                </span>
+              </div>
+              <PermCheck
+                checked={viewAllChecked}
+                disabled={disabled}
+                label={mode === 'deny' ? 'Block seeing all exams' : 'See all exams'}
+                onToggle={() =>
+                  updateTable(selected, 'exams', (next) => {
+                    if (viewAllChecked) {
+                      delete next.actions.view_all;
+                    } else {
+                      next.actions.view_all = true;
+                      if (mode !== 'deny') next.actions.view = true;
+                    }
+                  })
+                }
+              />
+            </div>
+          );
+        })()}
 
         <div className="perm-rights-scroll">
           {selected.kind === 'area' && (catalog?.[selected.tables[0]?.id] || []).length > 8 && (

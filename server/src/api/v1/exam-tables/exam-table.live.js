@@ -24,7 +24,18 @@ const canSeeExam = async (req) => {
   return rowVisible(req, 'exams', { ...(exam.values || {}), __id: exam.id });
 };
 
-setExamRoomAuthorizer(async (userId, examId) => canSeeExam(await accessReq(userId, examId)));
+setExamRoomAuthorizer(async (userId, examId) => {
+  const req = await accessReq(userId, examId);
+  if (!(await canSeeExam(req))) return null;
+  const me = req.me || {};
+  return {
+    id: String(me.id || userId),
+    name: String(me.name || '').trim() || me.email || 'User',
+    email: me.email || '',
+    role: '',
+    avatarUrl: '',
+  };
+});
 
 /**
  * Sends a saved row to this process's viewers with each user's column / row rules applied.
