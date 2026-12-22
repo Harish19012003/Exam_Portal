@@ -12,6 +12,12 @@ const handle = (fn, status = 200) => async (req, res, next) => {
 
 // Stop accidental floods: 10 reports per user per 10 minutes.
 const assertWithinRateLimit = createRateWindow(10, 10 * 60 * 1000, 'Too many reports in a short time. Please wait a few minutes.');
+const assertUploadRateLimit = createRateWindow(25, 60 * 60 * 1000, 'Too many file uploads. Please try again later.');
+
+export const uploadSignature = handle((req) => {
+  assertUploadRateLimit(String(req.user.id));
+  return feedbackService.getUploadSignature(req.user.id);
+});
 
 export const create = handle((req) => {
   assertWithinRateLimit(String(req.user.id));

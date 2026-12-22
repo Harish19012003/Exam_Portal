@@ -16,6 +16,8 @@ export interface TablePrefs {
   columnAggregations?: Record<string, AggregationType | null>;
   /** Rows-per-page footer control — part of personal/org layout (Save / Discard). */
   pageSize?: number;
+  /** Pinned columns: `{ [key]: 'left' | 'right' }`. Part of the saved layout. */
+  columnPinned?: Record<string, 'left' | 'right'>;
   /**
    * Browser draft only: signature of the SAVED layout this draft was made from. If the saved layout
    * has changed since (e.g. saved from another device), the draft is stale and ignored.
@@ -180,6 +182,7 @@ export function pickLayoutSlice(prefs: Partial<TablePrefs> | null | undefined): 
   if (Array.isArray(prefs.conditionalFormats)) slice.conditionalFormats = prefs.conditionalFormats;
   const pageSize = Number(prefs.pageSize);
   if (Number.isFinite(pageSize) && pageSize > 0) slice.pageSize = Math.round(pageSize);
+  if (prefs.columnPinned && typeof prefs.columnPinned === 'object') slice.columnPinned = prefs.columnPinned;
   return slice;
 }
 

@@ -286,6 +286,33 @@
   font-weight: 500;
 }
 
+.perm-tag-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.perm-tag-filter .perm-seg-btn {
+  min-height: 32px;
+}
+
+.perm-tag-filter .perm-hint {
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .perm-tag-filter .perm-seg {
+    display: flex;
+    width: 100%;
+  }
+
+  .perm-tag-filter .perm-seg-btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
 .perm-seg {
   display: inline-flex;
   flex-wrap: wrap;

@@ -46,6 +46,25 @@ export const createFlatTableAccess = (tableId, service) => {
     return row;
   };
 
+  /** False when no row rule could hide a row from this user, so per-row checks would always pass. */
+  const rowRulesApply = (req) => {
+    const t = req.access?.tables?.[tableId];
+    return !t?.actions?.view || Boolean(t.rowScopes) || (t.denyRowScopes?.length ?? 0) > 0;
+  };
+
+  const assertAllVisible = async (req, ids) => {
+    if (!rowRulesApply(req)) return;
+    if (ids.length <= 20) {
+      for (const id of ids) await loadVisible(req, id);
+      return;
+    }
+    const byId = new Map((await service.list()).map((row) => [String(row.id), row]));
+    for (const id of ids) {
+      const row = byId.get(String(id));
+      if (row) assertRowVisible(req, tableId, ruleValues(row));
+    }
+  };
+
   return {
     list: async (req) => {
       assertTable(req, tableId, 'view');
@@ -82,7 +101,7 @@ export const createFlatTableAccess = (tableId, service) => {
         return service.removeAll();
       }
       const ids = req.body?.ids ?? req.params.id;
-      for (const id of Array.isArray(ids) ? ids : [ids]) await loadVisible(req, id);
+      await assertAllVisible(req, Array.isArray(ids) ? ids : [ids]);
       return service.remove(ids);
     },
 

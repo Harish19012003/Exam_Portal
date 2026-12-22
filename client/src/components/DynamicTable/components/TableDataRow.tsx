@@ -68,6 +68,7 @@ interface TableDataRowProps {
   onRowDraftChange: (colKey: string, value: unknown) => void;
   onSaveBatch: (updates: Record<string, unknown>) => void;
   enableRowSelection?: boolean;
+  enableRowClickSelect?: boolean;
   enableActionsColumn?: boolean;
   /** Extra width before Actions so it docks to the far right when columns are few. */
   actionsSpacerWidth?: number;
@@ -135,6 +136,7 @@ function TableDataRowComponent({
   onRowDraftChange,
   onSaveBatch,
   enableRowSelection = true,
+  enableRowClickSelect = false,
   enableActionsColumn = true,
   actionsSpacerWidth = 0,
   enableAddColumn = false,
@@ -151,6 +153,8 @@ function TableDataRowComponent({
 }: TableDataRowProps) {
   const hasSelectionIcon = Boolean(selectionColumn?.iconName || selectionColumn?.renderIcon);
   const selectionMode = selectionColumn?.mode ?? (enableRowSelection ? (hasSelectionIcon ? 'checkbox-and-icon' : 'checkbox') : (hasSelectionIcon ? 'icon-only' : 'none'));
+  const canSelect = selectionMode === 'checkbox' || selectionMode === 'checkbox-and-icon';
+  const rowClickSelects = canSelect && Boolean(enableRowClickSelect);
   const leftPinnedKeys = visibleColumns.filter(c => c.pinned === 'left');
   const rightPinnedKeys = visibleColumns.filter(c => c.pinned === 'right');
   const lastLeftPinnedKey = leftPinnedKeys[leftPinnedKeys.length - 1]?.key;
@@ -172,10 +176,10 @@ function TableDataRowComponent({
       data-row-id={row.rowId}
       data-stripe={stripe ? '1' : '0'}
       style={{ height: rowHeight, maxHeight: rowHeight, ...stickyRowStyle, ...(!isSelected && rowFormatCss ? rowFormatCss : {}) }}
-      className={`group cursor-pointer transition-colors duration-150 animate-in fade-in slide-in-from-bottom-1
+      className={`group ${rowClickSelects ? 'cursor-pointer' : ''} transition-colors duration-150 animate-in fade-in slide-in-from-bottom-1
         ${isSelected ? theme.bgRowSelected : `${theme.bgRow} ${theme.bgRowHover}`}
         ${isStickyRowTop || isStickyRowBottom ? (isDarkMode ? '!bg-gray-900 border-b-2 border-teal-500/40 shadow-sm' : '!bg-white border-b-2 border-teal-500/40 shadow-sm') : ''}`}
-      onClick={selectionMode === 'checkbox' || selectionMode === 'checkbox-and-icon' ? onToggleSelect : undefined}
+      onClick={rowClickSelects ? onToggleSelect : undefined}
       onContextMenu={enableContextMenu ? onContextMenu : undefined}
       aria-selected={isSelected}
       role="row"
@@ -192,7 +196,8 @@ function TableDataRowComponent({
               ? String(rowFormatCss.backgroundColor)
               : getStickyCellBackground(isDarkMode, { isSelected }),
           }}
-          className={`px-2 border-b ${theme.borderRow} ${getStickyCellClassName('left', { isSelected })} dt-sticky-cell--checkbox`}
+          className={`px-2 border-b ${theme.borderRow} ${getStickyCellClassName('left', { isSelected })} dt-sticky-cell--checkbox ${canSelect ? 'cursor-pointer' : ''}`}
+          onClick={canSelect && !rowClickSelects ? onToggleSelect : undefined}
         >
           <div className="flex items-center justify-center gap-1.5">
             {(selectionColumn?.elementOrder ?? ['checkbox']).map(itemId => {
@@ -517,16 +522,6 @@ function TableDataRowComponent({
                 maxHeight: Math.max(24, rowHeight - 1),
                 color: formatCss.color || accentHex || undefined,
                 fontWeight: formatCss.fontWeight,
-              }}
-              onClick={() => {
-                // Assignees: one click opens the picker.
-                if (
-                  canEdit &&
-                  isFieldColumn(targetColConfig) &&
-                  targetColConfig.userTags
-                ) {
-                  onSetEditingCell({ rowId: row.rowId, colKey: col.key });
-                }
               }}
             >
               {isEditingThisCell ? (

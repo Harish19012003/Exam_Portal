@@ -1,12 +1,23 @@
+import { URL } from 'node:url';
+import { v2 as cloudinary } from 'cloudinary';
 import { ObjectId } from '@mikro-orm/mongodb';
 import { ERROR_CODES, ROLES } from '@exam-view/shared';
 import { getEm } from '../../../database/connection.js';
 import { Feedback, User } from '../../../database/entities/index.js';
 import { AppError } from '../../../core/errors.js';
+import { CLOUDINARY_PATHS } from '../../../integrations/cloudinary.js';
+import { getCloudinaryConfig, isCloudinaryConfigured } from '../../../services/cloudinary-config.service.js';
 import { notificationService } from '../notifications/notification.service.js';
 import { logger } from '../../../core/logger.js';
 
-export const FEEDBACK_KINDS = ['bug', 'feature'];
+export const FEEDBACK_KINDS = ['bug', 'feature', 'improvement'];
+
+const KIND_NOUN = { bug: 'bug report', feature: 'feature request', improvement: 'improvement suggestion' };
+const KIND_MISSING_DESC = {
+  bug: 'Describe what went wrong',
+  feature: 'Describe the feature you need',
+  improvement: 'Describe what could be better',
+};
 export const FEEDBACK_PRIORITIES = ['low', 'medium', 'high', 'critical'];
 export const FEEDBACK_STATUSES = ['new', 'in_review', 'planned', 'in_progress', 'resolved', 'wont_do'];
 const CLOSED = new Set(['resolved', 'wont_do']);
@@ -20,7 +31,72 @@ const STATUS_LABELS = {
   wont_do: "Won't do",
 };
 
-const LIMITS = { title: 120, description: 4000, steps: 2000, note: 2000, page: 500, ua: 400, viewport: 40 };
+const LIMITS = { title: 120, description: 4000, steps: 2000, note: 2000, page: 500, ua: 400, viewport: 40, attachments: 5 };
+const ALLOWED_RESOURCE_TYPES = new Set(['image', 'video', 'raw']);
+const folderForUser = (userId) => `${CLOUDINARY_PATHS.FEEDBACK}/${String(userId)}`;
+
+const isOwnAttachmentUrl = (rawUrl, userId, cloudName) => {
+  try {
+    const url = new URL(String(rawUrl));
+    if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com') return false;
+    const path = decodeURIComponent(url.pathname);
+    return (
+      (path.startsWith(`/${cloudName}/image/upload/`) ||
+        path.startsWith(`/${cloudName}/video/upload/`) ||
+        path.startsWith(`/${cloudName}/raw/upload/`)) &&
+      path.includes(`/${folderForUser(userId)}/`)
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const getUploadSignature = async (userId) => {
+  const config = await getCloudinaryConfig();
+  if (!isCloudinaryConfigured(config)) {
+    throw new AppError('File uploads are not configured', 503, ERROR_CODES.SERVICE_UNAVAILABLE);
+  }
+  const params = {
+    folder: folderForUser(userId),
+    timestamp: Math.round(Date.now() / 1000),
+  };
+  const signature = cloudinary.utils.api_sign_request(params, config.api_secret);
+  return {
+    cloud_name: config.cloud_name,
+    api_key: config.api_key,
+    signature,
+    ...params,
+  };
+};
+
+const sanitizeAttachments = async (rawList, userId) => {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  if (rawList.length > LIMITS.attachments) {
+    throw invalid(`You can attach up to ${LIMITS.attachments} files`);
+  }
+  const config = await getCloudinaryConfig();
+  const cloudName = isCloudinaryConfigured(config) ? config.cloud_name : null;
+  if (!cloudName) throw invalid('File uploads are not configured');
+  const out = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const url = str(item.url);
+    const publicId = str(item.public_id);
+    if (!url || !publicId || !isOwnAttachmentUrl(url, userId, cloudName)) {
+      throw invalid('Invalid attachment');
+    }
+    const resourceType = ALLOWED_RESOURCE_TYPES.has(item.resource_type) ? item.resource_type : 'raw';
+    out.push({
+      url,
+      public_id: publicId.slice(0, 300),
+      resource_type: resourceType,
+      name: (str(item.name) || 'attachment').slice(0, 160),
+      mime: str(item.mime).slice(0, 120),
+      size: Math.max(0, Math.min(Number(item.size) || 0, 60 * 1024 * 1024)),
+    });
+  }
+  return out;
+};
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const invalid = (message) => new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR);
@@ -33,6 +109,7 @@ const toApi = (row) => ({
   title: row.title,
   description: row.description,
   steps: row.steps || '',
+  attachments: Array.isArray(row.attachments) ? row.attachments : [],
   priority: row.priority || 'medium',
   status: row.status || 'new',
   admin_note: row.admin_note || '',
@@ -65,16 +142,17 @@ const safeNotify = async (userId, message) => {
 
 export const createFeedback = async (input, me) => {
   const kind = FEEDBACK_KINDS.includes(input?.kind) ? input.kind : null;
-  if (!kind) throw invalid('Choose bug or feature');
+  if (!kind) throw invalid('Choose bug, feature or improvement');
   const title = str(input.title);
   if (!title) throw invalid('Add a short title');
   if (title.length > LIMITS.title) throw invalid(`Title must be ${LIMITS.title} characters or fewer`);
   const description = str(input.description);
-  if (!description) throw invalid(kind === 'bug' ? 'Describe what went wrong' : 'Describe the feature you need');
+  if (!description) throw invalid(KIND_MISSING_DESC[kind]);
   if (description.length > LIMITS.description) throw invalid('Description is too long');
   const steps = kind === 'bug' ? str(input.steps) : '';
   if (steps.length > LIMITS.steps) throw invalid('Steps are too long');
   const priority = FEEDBACK_PRIORITIES.includes(input.priority) ? input.priority : 'medium';
+  const attachments = await sanitizeAttachments(input.attachments, me.id);
 
   const em = getEm();
   const row = em.create(Feedback, {
@@ -82,7 +160,8 @@ export const createFeedback = async (input, me) => {
     title,
     description,
     steps: steps || null,
-    priority: kind === 'feature' && priority === 'critical' ? 'high' : priority,
+    attachments: attachments.length ? attachments : null,
+    priority: kind !== 'bug' && priority === 'critical' ? 'high' : priority,
     status: 'new',
     page: str(input.page).slice(0, LIMITS.page) || null,
     user_agent: str(input.user_agent).slice(0, LIMITS.ua) || null,
@@ -101,7 +180,7 @@ export const createFeedback = async (input, me) => {
         admins
           .filter((u) => String(u._id) !== String(me.id))
           .map((u) =>
-            safeNotify(u._id, `New ${kind === 'bug' ? 'bug report' : 'feature request'}: “${title}” from ${me.name || me.email || 'a user'}`),
+            safeNotify(u._id, `New ${KIND_NOUN[kind]}: “${title}” from ${me.name || me.email || 'a user'}`),
           ),
       ),
     )
@@ -147,14 +226,36 @@ export const updateFeedback = async (id, input, me) => {
 
   if ((statusChanged || noteChanged) && row.reporter_id !== String(me.id)) {
     const what = statusChanged ? `is now ${STATUS_LABELS[row.status]}` : 'has a new reply';
-    await safeNotify(row.reporter_id, `Your ${row.kind === 'bug' ? 'bug report' : 'feature request'} “${row.title}” ${what}`);
+    await safeNotify(row.reporter_id, `Your ${KIND_NOUN[row.kind] || 'report'} “${row.title}” ${what}`);
   }
   return toApi(row);
 };
 
 export const deleteFeedback = async (id) => {
   const row = await findOne(id);
+  const attachments = Array.isArray(row.attachments) ? row.attachments : [];
   const em = getEm();
   await em.remove(row).flush();
+  if (attachments.length) {
+    getCloudinaryConfig()
+      .then((config) => {
+        if (!isCloudinaryConfigured(config)) return null;
+        return Promise.all(
+          attachments
+            .filter((a) => a?.public_id)
+            .map((a) =>
+              cloudinary.uploader
+                .destroy(a.public_id, {
+                  cloud_name: config.cloud_name,
+                  api_key: config.api_key,
+                  api_secret: config.api_secret,
+                  resource_type: ALLOWED_RESOURCE_TYPES.has(a.resource_type) ? a.resource_type : 'raw',
+                })
+                .catch(() => {}),
+            ),
+        );
+      })
+      .catch(() => {});
+  }
   return { success: true };
 };

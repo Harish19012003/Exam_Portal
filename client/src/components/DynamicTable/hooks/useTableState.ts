@@ -1,4 +1,7 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../../api/queryKeys';
+import { fetchUserTableViews, saveUserTableViews } from '../../../api/tableLayoutApi';
 import type { AggregationType, ColumnConfig, ConditionalFormatRule, DataRow, RowData, FilterValue, PendingDelete, SortConfig, PendingEdit, SavedView, Density } from '../types';
 import { genRowId } from '../utils';
 import {
@@ -18,7 +21,9 @@ import {
   applyAggregations,
   diffAggregations,
   DEFAULT_LAYOUT_PAGE_SIZE,
+  applyPins,
   layoutSignature,
+  pinsOf,
   summarizeLayoutChanges,
   type LayoutSlice,
 } from '../utils/layoutDraft';
@@ -151,7 +156,7 @@ export function useTableState(
   /** The page's own column definitions — footer totals are saved as differences from these. */
   const schemaColumnsRef = useRef<ColumnConfig[]>(seeds.schema);
   const [columns, setColumns] = useState<ColumnConfig[]>(() =>
-    applyAggregations(seeds.schema, seeds.current.columnAggregations),
+    applyPins(applyAggregations(seeds.schema, seeds.current.columnAggregations), seeds.current.columnPinned),
   );
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -189,8 +194,32 @@ export function useTableState(
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => initialSeed.columnWidths);
 
+  const queryClient = useQueryClient();
   const [savedViews, setSavedViews] = useState<SavedView[]>(() => loadSavedViews(tableId));
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
+
+  const viewsQuery = useQuery({
+    queryKey: queryKeys.tableViews(tableId),
+    queryFn: () => fetchUserTableViews(tableId),
+    enabled: Boolean(tableId),
+  });
+
+  useEffect(() => {
+    if (Array.isArray(viewsQuery.data)) {
+      setSavedViews(viewsQuery.data as SavedView[]);
+    }
+  }, [viewsQuery.data]);
+
+  const persistSavedViews = useCallback(
+    (next: SavedView[]) => {
+      if (!tableId) return;
+      queryClient.setQueryData(queryKeys.tableViews(tableId), next);
+      void saveUserTableViews(tableId, next).catch(() => {
+        /* keep local cache; next load will resync from server */
+      });
+    },
+    [queryClient, tableId],
+  );
 
   const [columnOrder, setColumnOrder] = useState<string[]>(() => initialSeed.columnOrder);
 
@@ -247,7 +276,9 @@ export function useTableState(
       if (!keySet.has(k)) delete sessionAggs[k];
     });
     schemaColumnsRef.current = cleanCols;
-    setColumns(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }));
+    setColumns(
+      applyPins(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }), seed.columnPinned),
+    );
     // The page's schema changed (e.g. a preset switch): re-measure "saved" against the new columns.
     savedSliceRef.current = seedToSlice(
       resolveLayoutSeed(
@@ -379,6 +410,7 @@ export function useTableState(
       columnAggregations: diffAggregations(columns, schemaColumnsRef.current),
       conditionalFormats,
       pageSize,
+      columnPinned: pinsOf(columns),
     }),
     [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats, pageSize],
   );
@@ -464,7 +496,7 @@ export function useTableState(
     setColumns((prev) => {
       const schemaTotals = new Map(schemaColumnsRef.current.map((c) => [c.key, c.aggregation]));
       const reset = prev.map((c) => ({ ...c, aggregation: schemaTotals.get(c.key) }));
-      return applyAggregations(reset, saved.columnAggregations);
+      return applyPins(applyAggregations(reset, saved.columnAggregations), saved.columnPinned);
     });
     setLayoutSaveError(null);
     return restoredPageSize;
@@ -859,6 +891,7 @@ export function useTableState(
     setFilters,
     setSort,
     tableId,
+    persistSavedViews,
   );
 
   const {

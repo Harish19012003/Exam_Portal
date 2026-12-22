@@ -30,8 +30,17 @@ export function createSavedViewHandlers(
   setFilters: SetState<Record<string, FilterValue>>,
   setSort: SetState<SortConfig[]>,
   tableId?: string,
+  onPersistViews?: (views: SavedView[]) => void,
 ) {
   const viewsKey = getStorageKey(tableId) + '_views';
+  const persist = (next: SavedView[]) => {
+    try {
+      localStorage.setItem(viewsKey, JSON.stringify(next));
+    } catch {
+      /* ignore storage quota */
+    }
+    onPersistViews?.(next);
+  };
   return {
     handleSaveView: (name: string) => {
       const id = genRowId();
@@ -46,7 +55,7 @@ export function createSavedViewHandlers(
       };
       setSavedViews(prev => {
         const next = [...prev, newView];
-        localStorage.setItem(viewsKey, JSON.stringify(next));
+        persist(next);
         return next;
       });
       setActiveViewId(id);
@@ -64,7 +73,7 @@ export function createSavedViewHandlers(
     handleDeleteView: (id: string) => {
       setSavedViews(prev => {
         const next = prev.filter(v => v.id !== id);
-        localStorage.setItem(viewsKey, JSON.stringify(next));
+        persist(next);
         return next;
       });
       if (activeViewId === id) setActiveViewId(null);

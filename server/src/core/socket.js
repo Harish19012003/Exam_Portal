@@ -303,6 +303,30 @@ export const fetchLocalExamRoomSockets = async (examId) => {
   return io.local.in(examTableRoom(examId)).fetchSockets();
 };
 
+/** Platform-wide active users & socket counts (works across instances via Redis adapter). */
+export const getSocketHealth = async () => {
+  if (!io) return { activeUsers: 0, connections: 0, examRooms: 0 };
+  const sockets = await io.fetchSockets();
+  const userIds = new Set();
+  const examRooms = new Set();
+  for (const s of sockets) {
+    const uid = s.data?.userId || s.data?.user?.id || s.user?.id;
+    if (uid) userIds.add(String(uid));
+    if (s.rooms) {
+      for (const room of s.rooms) {
+        if (typeof room === 'string' && room.startsWith('exam-table:')) {
+          examRooms.add(room);
+        }
+      }
+    }
+  }
+  return {
+    activeUsers: userIds.size,
+    connections: sockets.length,
+    examRooms: examRooms.size,
+  };
+};
+
 export const closeSocket = async () => {
   for (const timer of presenceTimers.values()) clearTimeout(timer);
   presenceTimers.clear();

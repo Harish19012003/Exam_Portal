@@ -12,7 +12,7 @@ import {
   writableValues,
 } from '../../../core/access.js';
 import { AppError } from '../../../core/errors.js';
-import { ERROR_CODES, assigneeFieldKeys } from '@exam-view/shared';
+import { ERROR_CODES, assigneeFieldKeys, seesAllTaggedRows } from '@exam-view/shared';
 
 const handle = (fn, status = 200) => async (req, res, next) => {
   try {
@@ -85,7 +85,7 @@ export const listRows = handle(async (req) => {
   const examId = examIdFromReq(req);
   const fields = await fieldsService.getCustomFields();
   const tableAccess = req.access?.tables?.[TABLE];
-  const hasAssigneeRestriction = !req.access?.superAdmin && assigneeFieldKeys(fields).length > 0;
+  const hasAssigneeRestriction = !seesAllTaggedRows(req.access, TABLE) && assigneeFieldKeys(fields).length > 0;
   const seesAllRows =
     !hasAssigneeRestriction &&
     !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&
@@ -115,7 +115,7 @@ export const listFacets = handle(async (req) => {
   assertTable(req, TABLE, 'view');
   const fields = await fieldsService.getCustomFields();
   const tableAccess = req.access?.tables?.[TABLE];
-  const hasAssigneeRestriction = !req.access?.superAdmin && assigneeFieldKeys(fields).length > 0;
+  const hasAssigneeRestriction = !seesAllTaggedRows(req.access, TABLE) && assigneeFieldKeys(fields).length > 0;
   const seesAllRows =
     !hasAssigneeRestriction &&
     !(tableAccess?.rowScopes && tableAccess.rowScopes.length) &&

@@ -4,6 +4,7 @@ import * as avatarController from './user-avatar.controller.js';
 import * as groupController from './user-group.controller.js';
 import * as tableConfigController from './user-table-config.controller.js';
 import * as tagController from './user-tag.controller.js';
+import * as signedInAccess from './signed-in-access.service.js';
 import { authenticate, authorize } from '../../../core/auth.middleware.js';
 import { requirePage, requireSuperAdmin, getAccessFor } from '../../../core/access.js';
 import { successResponse } from '../../../core/response.js';
@@ -56,6 +57,21 @@ router.put('/tags/:id', ...superAdminOnly, tagController.updateTag);
 router.patch('/tags/:id', ...superAdminOnly, tagController.updateTag);
 router.delete('/tags/:id', ...superAdminOnly, tagController.deleteTag);
 router.put('/:id/tags', ...superAdminOnly, tagController.setUserTags);
+// Pages every signed-in user can view (still requires sign-in; per-user Block wins).
+router.get('/signed-in-access', ...usersPage, async (_req, res, next) => {
+  try {
+    return successResponse(res, await signedInAccess.getSignedInAccess());
+  } catch (error) {
+    next(error);
+  }
+});
+router.put('/signed-in-access', ...superAdminOnly, async (req, res, next) => {
+  try {
+    return successResponse(res, await signedInAccess.saveSignedInAccess(req.body, req.user?.id));
+  } catch (error) {
+    next(error);
+  }
+});
 router.get('/groups', ...usersPage, groupController.listGroups);
 router.post('/groups', ...superAdminOnly, groupController.createGroup);
 router.put('/groups/:id', ...superAdminOnly, groupController.updateGroup);

@@ -4,6 +4,7 @@
  */
 import cluster from 'cluster';
 import { createServer } from 'http';
+import * as Sentry from '@sentry/node';
 import { setupWorker } from '@socket.io/sticky';
 import app from './app.js';
 import env from './config/env.js';
@@ -96,6 +97,11 @@ const shutdown = (signal) => {
     }
     try {
       await closeOrm();
+    } catch {
+      // ignore
+    }
+    try {
+      await Sentry.flush(2000);
     } catch {
       // ignore
     }

@@ -1,4 +1,4 @@
-import { DEFAULT_EXAM_VIEW, examViewTableId, supportsServerUniqueRollup } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, examViewTableId, seesAllTaggedRows, supportsServerUniqueRollup } from '@exam-view/shared';
 import { successResponse } from '../../../core/response.js';
 import { emitExamTableEvent } from '../../../core/socket.js';
 import { broadcastRowUpdated } from './exam-table.live.js';
@@ -26,6 +26,7 @@ const needsVisibilityFilter = (req, tableId, defs) => {
   if (req.access?.superAdmin) return false;
   const t = req.access?.tables?.[tableId];
   if (t?.rowScopes?.length || t?.denyRowScopes?.length) return true;
+  if (seesAllTaggedRows(req.access, tableId)) return false;
   return assigneeFieldKeys(defs).length > 0;
 };
 
@@ -317,17 +318,35 @@ export const bulkUpdateRows = handle(async (req) => {
 /** Batch update multiple rows with individual value patches (used by Bulk Import / paste). */
 export const bulkPatchRows = handle(async (req) => {
   await assertExamVisible(req);
-  assertTable(req, tableOf(req, true), 'edit');
+  const tableId = tableOf(req, true);
+  assertTable(req, tableId, 'edit');
   const view = viewOf(req, true);
-  const patches = Array.isArray(req.body?.patches) ? req.body.patches : [];
+  const patches = (Array.isArray(req.body?.patches) ? req.body.patches : []).filter((p) => p?.id);
+  if (!patches.length) return { updated: 0 };
+
+  // Same per-row checks as the single-row PATCH: row visible before and after, columns writable.
+  const { fields } = await service.getTable(req.params.examId, view);
+  const existingRows = await service.getRowsByIds(
+    req.params.examId,
+    patches.map((p) => String(p.id)),
+  );
+  const existingById = new Map((existingRows || []).map((row) => [String(row.id), row]));
+  patches.forEach((patch) => {
+    const existing = existingById.get(String(patch.id));
+    if (!existing) return;
+    assertRowVisible(req, tableId, ruleValues(req, existing), fields);
+    assertWritable(req, tableId, patch.values, existing.values);
+    assertRowVisible(req, tableId, { ...ruleValues(req, existing), ...(patch.values || {}) }, fields);
+  });
+
   const result = await service.bulkPatchRows(req.params.examId, patches, req.user?.id, { view });
-  if (patches.length) {
-    emitExamTableEvent(req.params.examId, {
-      kind: 'rows:changed',
-      view,
-      actorId: req.user?.id,
-    });
-  }
+  // Row ids only (no values): clients refetch just when one of these rows is on their page.
+  emitExamTableEvent(req.params.examId, {
+    kind: 'rows:changed',
+    view,
+    rowIds: patches.map((p) => String(p.id)),
+    actorId: req.user?.id,
+  });
   return result;
 });
 

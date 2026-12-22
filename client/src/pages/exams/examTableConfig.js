@@ -16,6 +16,7 @@ export const DEFAULT_EXAM_TABLE_FEATURES = {
   enableActionsColumn: true,
   enableRowSelection: true,
   enableBulkActions: true,
+  enableRowClickSelect: false,
   enableCellEditing: true,
   enableFooter: false,
   enableSavedViews: true,

@@ -3,6 +3,7 @@
  * Wires middleware, global routes, and error handler.
  */
 import express from 'express';
+import * as Sentry from '@sentry/node';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -50,23 +51,11 @@ if (env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
-// ── Health check ───────────────────────────────────────────────────────
-app.get('/health', async (_req, res) => {
-  const { getCacheHealth } = await import('./core/cache/index.js');
-  let cache = null;
-  try {
-    cache = await getCacheHealth();
-  } catch {
-    cache = { driver: env.CACHE_DRIVER, redis: 'unknown' };
-  }
-  const { getPlatformRelease } = await import('./api/v1/settings/platform-release.service.js');
-  const release = await getPlatformRelease();
+// ── Health check (public, minimal) ─────────────────────────────────────
+app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    stage: release.stage,
-    version: release.version,
-    cache,
   });
 });
 
@@ -75,13 +64,17 @@ import { setupSwagger } from './docs/swagger.js';
 setupSwagger(app);
 
 // ── API routes ─────────────────────────────────────────────────────────
+import { recordHttpMetrics } from './core/metrics.js';
 import apiRouter from './api/v1/index.js';
-app.use('/api/v1', apiRouter);
+app.use('/api/v1', recordHttpMetrics, apiRouter);
 
 // ── 404 handler ────────────────────────────────────────────────────────
 app.use((_req, _res, next) => {
   next(new AppError('Route not found', 404, ERROR_CODES.NOT_FOUND));
 });
+
+// ── Sentry Express error handler (must be before custom error middleware) ──
+Sentry.setupExpressErrorHandler(app);
 
 // ── Global error handler ───────────────────────────────────────────────
 // eslint-disable-next-line no-unused-vars

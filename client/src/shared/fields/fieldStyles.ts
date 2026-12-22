@@ -13,11 +13,10 @@ export function fieldInputClass(
   const { compact = false, variant = 'form' } = options;
 
   if (variant === 'editor') {
-    // Compact rows: stretch inside the cell (no outer ring / intrinsic min-height blowout).
-    const base = `block w-full h-full min-h-0 max-h-full flex-1 self-stretch box-border px-1.5 py-0 text-[13px] leading-tight font-medium outline-none rounded border appearance-none
-    border-[#13C296] shadow-[inset_0_0_0_1px_rgba(19,194,150,0.35)]
-    ${isDarkMode ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}`;
-    return state === 'error' ? `${base} border-red-500` : base;
+    // Compact rows: fill the cell cleanly — the focused <td> already renders the active blue cell border.
+    const base = `block w-full h-full min-h-0 max-h-full flex-1 self-stretch box-border px-1.5 py-0 text-[13px] leading-tight font-medium outline-none rounded-none border-0 shadow-none bg-transparent appearance-none
+    ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`;
+    return state === 'error' ? `${base} shadow-[inset_0_0_0_1.5px_#ef4444]` : base;
   }
 
   const size = compact ? 'px-2 py-1.5 text-[12px]' : 'px-3 py-2 text-[13px]';
