@@ -82,6 +82,7 @@ export const ACCESS_TABLES = Object.freeze([
 
 export const TABLE_ACTIONS = Object.freeze([
   { id: 'view', label: 'View' },
+  { id: 'view_all', label: 'See all exams' },
   { id: 'create', label: 'Create' },
   { id: 'edit', label: 'Edit' },
   { id: 'delete', label: 'Delete' },

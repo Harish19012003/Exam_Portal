@@ -84,6 +84,8 @@ export const ExamExploreTablePanel = ({
   setRowsFilters,
   filterFacets,
   onCenterInfoOpen = null,
+  activeUsers = [],
+  currentUserId = '',
 }) => {
   const params = useParams();
   const examId = examIdFromUrl(params.examId) || exam?.id || exam?.examId || '';
@@ -202,6 +204,8 @@ export const ExamExploreTablePanel = ({
           featuresDirty={featuresDirty}
           features={features}
           rowsFetching={rowsFetching}
+          activeUsers={activeUsers}
+          currentUserId={currentUserId}
           serverPagination={{
             totalRowCount: displayTotal,
             page: rowsPage,

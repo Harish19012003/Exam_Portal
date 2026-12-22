@@ -684,6 +684,14 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
 
 
 
+export interface ActiveTableUser {
+  id: string;
+  name: string;
+  email?: string;
+  role?: string;
+  avatarUrl?: string;
+}
+
 /** CSS colour for a grid line: its hex (or the theme default) at the chosen opacity. */
 /** Soft dark-mode stroke — visible without the shiny light-gray glare. */
 export const DEFAULT_GRID_LINE_COLOR_DARK = 'rgba(255, 255, 255, 0.14)';

@@ -186,8 +186,12 @@ export const autoFillKeys = (fields = []) =>
 export const rowVisible = (req, tableId, values, fields) => {
   if (!canSeeRow(req.access, tableId, values, req.me)) return false;
   if (!fields) return true;
+  const bypassAssignee =
+    Boolean(req.access?.superAdmin) ||
+    ((tableId === 'exams' || String(tableId || '').startsWith('exam_')) &&
+      canAction(req.access, 'exams', 'view_all'));
   return passesAssigneeVisibility(req.me, values, assigneeFieldKeys(fields), {
-    superAdmin: Boolean(req.access?.superAdmin),
+    superAdmin: bypassAssignee,
   });
 };
 
