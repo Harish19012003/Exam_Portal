@@ -267,6 +267,7 @@ export function DynamicTableGrid(props: DynamicTableGridProps) {
                         state.handleCellsSave(row.rowId, updates);
                       }}
                       enableRowSelection={activeFeatures.enableRowSelection}
+                      enableRowClickSelect={activeFeatures.enableRowClickSelect}
                       enableActionsColumn={activeFeatures.enableActionsColumn}
                       enableAddColumn={activeFeatures.enableAddColumn}
                       enableSubRows={activeFeatures.enableSubRows}

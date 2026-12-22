@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Pencil, Search, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, Globe, Pencil, Search, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { InfoTip } from '../../components/PageHeading';
+import { useAccess } from '../../hooks/useAccess';
+import { useSignedInAccess } from '../../hooks/useUsersQuery';
 import { PermissionSetEditor, cleanPermissionSet } from './PermissionSetEditor';
+import { SignedInPagesModal } from './SignedInPagesModal';
 import { UserGroupMemberList } from './UserGroupMemberList';
 import { ROLE_LABELS } from './usersPageHelpers';
 import './UserGroups.css';
@@ -51,6 +54,10 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
   const [view, setView] = useState('members');
   const [permReady, setPermReady] = useState(false);
   const [permissions, setPermissions] = useState(() => group?.permissions || { pages: {}, tables: {} });
+  const [signedInOpen, setSignedInOpen] = useState(false);
+  const { isSuperAdmin } = useAccess();
+  const signedInQuery = useSignedInAccess({ enabled: permReady });
+  const signedInIds = useMemo(() => new Set(signedInQuery.data?.ids || []), [signedInQuery.data]);
 
   const tagById = useMemo(() => new Map(tags.map((tag) => [String(tag.id), tag])), [tags]);
 
@@ -218,13 +225,24 @@ export const UserGroupPanel = ({ group, users, tags = [], saving, error, onSave,
             />
           </label>
         )}
+        <button
+          type="button"
+          className="user-group-signed-in-btn"
+          onClick={() => setSignedInOpen(true)}
+          title="Pages every signed-in user can view"
+          aria-label="Pages for all signed-in users"
+        >
+          <Globe size={15} aria-hidden="true" />
+          <span className="label">All signed-in</span>
+        </button>
         {tabs}
       </div>
+      <SignedInPagesModal open={signedInOpen} onClose={() => setSignedInOpen(false)} canEdit={isSuperAdmin} />
 
       <div className={`user-group-panel-body${view === 'members' ? ' is-members' : view === 'permissions' ? ' is-permissions' : ''}`}>
         <div className="user-group-panel-view" hidden={view !== 'permissions'}>
           {permReady ? (
-            <PermissionSetEditor value={permissions} onChange={setPermissions} mode="group" disabled={saving} />
+            <PermissionSetEditor value={permissions} onChange={setPermissions} mode="group" disabled={saving} signedInIds={signedInIds} />
           ) : null}
         </div>
 

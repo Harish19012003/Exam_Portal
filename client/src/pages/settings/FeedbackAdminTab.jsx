@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bug, ExternalLink, Inbox, Lightbulb, Monitor, Save, Search, Trash2, User } from 'lucide-react';
+import { ArrowLeft, Bug, ExternalLink, Inbox, Lightbulb, Monitor, Save, Search, Sparkles, Trash2, User } from 'lucide-react';
 import { useConfirm } from '../../feedback';
 import { useToast } from '../../components/ui/Toast';
 import { queryKeys } from '../../api/queryKeys';
@@ -12,7 +12,7 @@ import {
   priorityLabel,
   updateFeedback,
 } from '../../api/feedbackApi';
-import { KindTag, StatusPill } from '../../components/Feedback/FeedbackModal';
+import { AttachmentList, KindTag, StatusPill } from '../../components/Feedback/FeedbackModal';
 import { useUrlState } from '../../hooks/useUrlState';
 import { SearchableSelect } from '../exams/SearchableSelect';
 import '../../components/Feedback/Feedback.css';
@@ -34,15 +34,15 @@ export const FeedbackAdminTab = () => {
   const listQuery = useQuery({ queryKey: queryKeys.feedback.list(), queryFn: listAllFeedback });
   const rows = listQuery.data || NO_ROWS;
 
-  const [kind, setKind] = useUrlState('fbk', 'all', ['all', 'bug', 'feature']);
+  const [kind, setKind] = useUrlState('fbk', 'all', ['all', 'bug', 'feature', 'improvement']);
   const [status, setStatus] = useUrlState('fbs', 'open', ['open', 'all', ...FEEDBACK_STATUS.map((s) => s.value)]);
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useUrlState('fbid', '');
 
   const counts = useMemo(() => {
-    const c = { all: rows.length, bug: 0, feature: 0, open: 0 };
+    const c = { all: rows.length, bug: 0, feature: 0, improvement: 0, open: 0 };
     rows.forEach((r) => {
-      c[r.kind] += 1;
+      c[r.kind] = (c[r.kind] || 0) + 1;
       if (OPEN.has(r.status)) c.open += 1;
       c[r.status] = (c[r.status] || 0) + 1;
     });
@@ -119,6 +119,7 @@ export const FeedbackAdminTab = () => {
             { id: 'all', label: 'All', n: counts.all },
             { id: 'bug', label: 'Bugs', n: counts.bug, icon: Bug },
             { id: 'feature', label: 'Features', n: counts.feature, icon: Lightbulb },
+            { id: 'improvement', label: 'Improvements', n: counts.improvement, icon: Sparkles },
           ].map((c) => {
             const Icon = c.icon;
             return (
@@ -230,13 +231,19 @@ export const FeedbackAdminTab = () => {
               </div>
 
               <section className="fba-block">
-                <h4>{selected.kind === 'bug' ? 'What happened' : 'Request'}</h4>
+                <h4>{{ bug: 'What happened', improvement: 'Suggestion' }[selected.kind] || 'Request'}</h4>
                 <p>{selected.description}</p>
               </section>
               {selected.steps && (
                 <section className="fba-block">
                   <h4>Steps to reproduce</h4>
                   <p>{selected.steps}</p>
+                </section>
+              )}
+              {selected.attachments?.length > 0 && (
+                <section className="fba-block">
+                  <h4>Attachments ({selected.attachments.length})</h4>
+                  <AttachmentList items={selected.attachments} />
                 </section>
               )}
 

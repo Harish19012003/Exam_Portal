@@ -12,6 +12,7 @@
 import { URL } from 'node:url';
 import { v2 as cloudinary } from 'cloudinary';
 import { ERROR_CODES } from '@exam-view/shared';
+import { invalidateAccessCache } from '../../../core/access.js';
 import { CLOUDINARY_PATHS } from '../../../integrations/cloudinary.js';
 import { successResponse } from '../../../core/response.js';
 import { AppError } from '../../../core/errors.js';
@@ -88,6 +89,7 @@ export const saveAvatar = async (req, res, next) => {
     }
 
     await userRepository.update(userId, { avatar_url: secureUrl, avatar_public_id: publicId });
+    invalidateAccessCache();
     return successResponse(res, { avatar_url: secureUrl }, 200);
   } catch (error) {
     next(error);
@@ -118,6 +120,7 @@ export const removeAvatar = async (req, res, next) => {
     }
 
     await userRepository.update(userId, { avatar_url: null, avatar_public_id: null });
+    invalidateAccessCache();
     return successResponse(res, { avatar_url: null }, 200);
   } catch (error) {
     next(error);

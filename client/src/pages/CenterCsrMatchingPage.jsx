@@ -9,6 +9,7 @@ import { Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { queryKeys } from '../api/queryKeys';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
+import { createRowPatchBatcher } from '../hooks/useRowPatchBatcher';
 import { useResetOnKeyChange, useUrlListState } from '../hooks/useUrlListState';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
@@ -495,13 +496,34 @@ export const CenterCsrMatchingPage = () => {
     await invalidateList();
   };
 
+  const rowPatchBatcherRef = useRef(null);
+  const bioExamIdRef = useRef(bioExamId);
+  bioExamIdRef.current = bioExamId;
+  if (!rowPatchBatcherRef.current) {
+    rowPatchBatcherRef.current = createRowPatchBatcher({
+      updateSingle: async ({ rowId, values, version }) => {
+        const res = await apiClient.patch(`/center-csr-matching/${encodeURIComponent(rowId)}`, {
+          values,
+          version,
+        });
+        return { batched: false, saved: res.data?.data || res.data || {} };
+      },
+      updateBulk: async (patches) => {
+        await apiClient.post('/center-csr-matching/bulk-patch', {
+          examId: bioExamIdRef.current,
+          patches: patches.map(({ id, values }) => ({ id, values })),
+        });
+        return { batched: true };
+      },
+    });
+  }
+
   const handleRowUpdate = async (rowId, updatedValues, updatedRow) => {
     try {
-      const res = await apiClient.patch(`/center-csr-matching/${encodeURIComponent(rowId)}`, {
-        values: updatedValues,
+      const outcome = await rowPatchBatcherRef.current.update(rowId, updatedValues, {
         version: updatedRow?.version,
       });
-      const saved = res.data?.data || res.data || {};
+      const saved = outcome?.saved || {};
 
       setList((prev) =>
         prev.map((r) =>
@@ -511,13 +533,15 @@ export const CenterCsrMatchingPage = () => {
                 version: saved.version || (r.version || 1) + 1,
                 values: {
                   ...r.values,
-                  ...Object.fromEntries(Object.entries(saved).filter(([k]) => !SYSTEM_VALUE_KEYS.has(k))),
+                  ...(outcome?.batched
+                    ? updatedValues
+                    : Object.fromEntries(Object.entries(saved).filter(([k]) => !SYSTEM_VALUE_KEYS.has(k)))),
                 },
               }
             : r,
         ),
       );
-      setSuccessMsg('Row updated successfully.');
+      if (!outcome?.batched) setSuccessMsg('Row updated successfully.');
       setErrorMsg('');
     } catch (err) {
       setErrorMsg(err.response?.data?.message || err.message || 'Failed to update row.');

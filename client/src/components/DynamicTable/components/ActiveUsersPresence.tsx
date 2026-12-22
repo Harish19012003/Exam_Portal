@@ -49,7 +49,29 @@ export function ActiveUsersPresence({
   maxVisible = 4,
 }: ActiveUsersPresenceProps) {
   const [open, setOpen] = useState(false);
+  const [tooltip, setTooltip] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const tipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTip = () => {
+    if (tipTimerRef.current) {
+      clearTimeout(tipTimerRef.current);
+      tipTimerRef.current = null;
+    }
+    setTooltip(null);
+  };
+
+  const scheduleTip = (text: string) => {
+    if (open) return;
+    if (tipTimerRef.current) clearTimeout(tipTimerRef.current);
+    tipTimerRef.current = setTimeout(() => {
+      setTooltip(text);
+    }, 450);
+  };
+
+  useEffect(() => () => {
+    if (tipTimerRef.current) clearTimeout(tipTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -86,13 +108,16 @@ export function ActiveUsersPresence({
     <div className="relative flex items-center" ref={containerRef}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          clearTip();
+          setOpen((prev) => !prev);
+        }}
+        onMouseLeave={clearTip}
         className={`group flex items-center gap-1.5 rounded-full px-1.5 py-1 transition-colors ${
           isDarkMode
             ? 'hover:bg-gray-800/90 text-gray-300'
             : 'hover:bg-gray-100 text-gray-700'
         }`}
-        title={`${sorted.length} ${sorted.length === 1 ? 'user' : 'users'} viewing this table`}
         aria-label={`${sorted.length} active ${sorted.length === 1 ? 'user' : 'users'} on this table`}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -100,10 +125,11 @@ export function ActiveUsersPresence({
         <div className="flex items-center -space-x-2">
           {visible.map((u) => {
             const isMe = Boolean(currentUserId && u.id === currentUserId);
+            const tipLabel = isMe ? `${u.name} (You)` : u.name;
             return (
               <span
                 key={u.id}
-                title={isMe ? `${u.name} (You)` : u.name}
+                onMouseEnter={() => scheduleTip(tipLabel)}
                 className={`relative inline-flex items-center justify-center w-7 h-7 rounded-full text-[11px] font-bold text-white ring-2 ${ringCls} ${colorForUser(u.id)} overflow-hidden flex-shrink-0 transition-transform group-hover:scale-[1.03]`}
               >
                 {u.avatarUrl ? (
@@ -116,16 +142,13 @@ export function ActiveUsersPresence({
                 ) : (
                   <span>{getInitials(u.name)}</span>
                 )}
-                <span
-                  className={`absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 ring-1 ${ringCls}`}
-                  aria-hidden="true"
-                />
               </span>
             );
           })}
           {overflow > 0 && (
             <span
-              className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-[11px] font-bold ring-2 ${ringCls} flex-shrink-0 ${
+              onMouseEnter={() => scheduleTip(`+${overflow} more viewing this table`)}
+              className={`relative inline-flex items-center justify-center w-7 h-7 rounded-full text-[11px] font-bold ring-2 ${ringCls} flex-shrink-0 ${
                 isDarkMode
                   ? 'bg-gray-800 text-gray-200'
                   : 'bg-gray-200 text-gray-700'
@@ -136,6 +159,19 @@ export function ActiveUsersPresence({
           )}
         </div>
       </button>
+
+      {!open && tooltip && (
+        <div
+          role="tooltip"
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium whitespace-nowrap shadow-md z-50 ${
+            isDarkMode
+              ? 'bg-gray-800 text-gray-100 border border-gray-700'
+              : 'bg-gray-800 text-white'
+          }`}
+        >
+          {tooltip}
+        </div>
+      )}
 
       {open && (
         <div

@@ -39,6 +39,7 @@ const DEFAULT_CUSTOM_FEATURES: TableFeaturesConfig = {
   enableFullScreen: true,
   enableSettings: true,
   enableBulkActions: true,
+  enableRowClickSelect: false,
   enableFooter: false,
   enableSummaryChips: false,
   enableQuickFilters: false,

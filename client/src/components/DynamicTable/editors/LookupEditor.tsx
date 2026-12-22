@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
+import { queryKeys } from '../../../api/queryKeys';
 import type { CellEditorProps } from '../types';
 import { isFieldColumn } from '../types';
-import { setLookupDisplayOverrides } from './lookupDisplayOverrides';
+import { getLookupDisplayOverride, setLookupDisplayOverrides } from './lookupDisplayOverrides';
 import { setLookupPick } from './lookupPicks';
-import { seedLookupRow } from './lookupSeeds';
+import { getLookupSeed, seedLookupRow } from './lookupSeeds';
+
+const isLikelyId = (v: unknown) => {
+  const s = String(v ?? '').trim();
+  return /^[a-f0-9]{24}$/i.test(s) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+};
 
 interface Item {
   id: string;
@@ -15,7 +22,13 @@ interface Item {
   values?: Record<string, string>;
 }
 
+interface LookupPage {
+  items: Item[];
+  hasMore: boolean;
+}
+
 const PAGE = 20;
+const LOOKUP_STALE_MS = 5 * 60 * 1000;
 /** Cell value = mapped column only. Detail stays in the dropdown secondary line. */
 const cellTextOf = (it: Item) => it.label || '';
 
@@ -45,11 +58,11 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
   const extraColsKey = extraCols.join(',');
   const syncFields = lookup?.syncFields || [];
 
+  const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const inFlightKeyRef = useRef<string | null>(null);
-  const cacheRef = useRef<Map<string, { items: Item[]; hasMore: boolean }>>(new Map());
   const loadedQueryRef = useRef<string | null>(null);
   const itemsRef = useRef<Item[]>([]);
   const hasMoreRef = useRef(false);
@@ -98,19 +111,28 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
   hasMoreRef.current = hasMore;
   loadingRef.current = loading;
 
-  const cacheKey = useCallback(
-    (q: string, skip: number) => `${table}|${colKey}|${detailKey}|${extraColsKey}|${q}|${skip}`,
+  const lookupKey = useCallback(
+    (q: string, skip: number) => queryKeys.lookupRows(table, colKey, detailKey, extraColsKey, q, skip),
     [table, colKey, detailKey, extraColsKey],
+  );
+
+  const isFresh = useCallback(
+    (key: readonly unknown[]) => {
+      const state = queryClient.getQueryState(key);
+      return Boolean(state?.data) && Date.now() - (state?.dataUpdatedAt || 0) < LOOKUP_STALE_MS;
+    },
+    [queryClient],
   );
 
   const load = useCallback(
     async (q: string, skip: number) => {
       if (!table || !colKey) return;
-      const key = cacheKey(q, skip);
+      const key = lookupKey(q, skip);
+      const keySig = JSON.stringify(key);
 
-      // First page: reuse cache so re-focus / parent re-renders don't hit the network again.
       if (skip === 0) {
-        const cached = cacheRef.current.get(key);
+        // Shared React Query cache: other cells / rows / remounts reuse the same page.
+        const cached = queryClient.getQueryData<LookupPage>(key);
         if (cached) {
           setItems(cached.items);
           setHasMore(cached.hasMore);
@@ -118,9 +140,9 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
           setError('');
           setLoading(false);
           loadingMoreRef.current = false;
-          return;
+          if (isFresh(key)) return;
         }
-        if (inFlightKeyRef.current === key) return;
+        if (inFlightKeyRef.current === keySig) return;
         abortRef.current?.abort();
       } else if (loadingMoreRef.current || loadingRef.current) {
         return;
@@ -128,43 +150,50 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
 
       const ac = new AbortController();
       abortRef.current = ac;
-      if (skip === 0) inFlightKeyRef.current = key;
+      if (skip === 0) inFlightKeyRef.current = keySig;
       else loadingMoreRef.current = true;
 
-      setLoading(true);
+      if (skip > 0 || !queryClient.getQueryData(key)) setLoading(true);
       setError('');
       try {
-        const { data } = await apiClient.get(`/table-lookup/${table}/rows`, {
-          params: {
-            column: colKey,
-            detailColumn: detailKey || undefined,
-            columns: extraColsKey || undefined,
-            q,
-            skip,
-            limit: PAGE,
+        const page = await queryClient.fetchQuery<LookupPage>({
+          queryKey: key,
+          staleTime: LOOKUP_STALE_MS,
+          retry: false,
+          queryFn: async () => {
+            const { data } = await apiClient.get(`/table-lookup/${table}/rows`, {
+              params: {
+                column: colKey,
+                detailColumn: detailKey || undefined,
+                columns: extraColsKey || undefined,
+                q,
+                skip,
+                limit: PAGE,
+              },
+              signal: ac.signal,
+            });
+            const res = data?.data ?? data;
+            return {
+              items: Array.isArray(res?.items) ? res.items : [],
+              hasMore: Boolean(res?.hasMore),
+            };
           },
-          signal: ac.signal,
         });
-        const res = data?.data ?? data;
-        const page: Item[] = Array.isArray(res?.items) ? res.items : [];
-        const more = Boolean(res?.hasMore);
-        setItems((prev) => (skip === 0 ? page : [...prev, ...page]));
-        setHasMore(more);
-        if (skip === 0) {
-          cacheRef.current.set(key, { items: page, hasMore: more });
-          loadedQueryRef.current = q;
-        }
+        if (abortRef.current !== ac) return;
+        setItems((prev) => (skip === 0 ? page.items : [...prev, ...page.items]));
+        setHasMore(page.hasMore);
+        if (skip === 0) loadedQueryRef.current = q;
       } catch (err) {
         if (isAbort(err)) return;
         const e = err as { response?: { data?: { message?: string } } };
         setError(e?.response?.data?.message || 'Could not load options');
       } finally {
-        if (inFlightKeyRef.current === key) inFlightKeyRef.current = null;
+        if (inFlightKeyRef.current === keySig) inFlightKeyRef.current = null;
         loadingMoreRef.current = false;
         if (abortRef.current === ac) setLoading(false);
       }
     },
-    [table, colKey, detailKey, extraColsKey, cacheKey],
+    [table, colKey, detailKey, extraColsKey, lookupKey, isFresh, queryClient],
   );
 
   const onMenuScroll = (e: UIEvent<HTMLDivElement>) => {
@@ -177,13 +206,13 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
   useEffect(() => {
     if (!active) return undefined;
     const q = query.trim();
-    // Already showing results for this query — don't refetch on focus flicker / re-render.
-    if (loadedQueryRef.current === q && cacheRef.current.has(cacheKey(q, 0))) {
+    // Already showing fresh results for this query — don't refetch on focus flicker / re-render.
+    if (loadedQueryRef.current === q && isFresh(lookupKey(q, 0))) {
       return undefined;
     }
     const timer = setTimeout(() => void load(q, 0), q ? 250 : 0);
     return () => clearTimeout(timer);
-  }, [active, query, load, cacheKey]);
+  }, [active, query, load, lookupKey, isFresh]);
 
   useEffect(
     () => () => {
@@ -276,6 +305,16 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
 
   if (!lookup) return null;
 
+  const rawId = String(value ?? '').trim();
+  const displayCandidate =
+    getLookupDisplayOverride(String(row.rowId), column.key) ??
+    row.values?.[column.key] ??
+    (rawId ? getLookupSeed(table, rawId)?.[colKey] : undefined) ??
+    (rawId ? items.find((it) => it.id === rawId)?.label : undefined) ??
+    value;
+  const displayText = String(displayCandidate ?? '').trim();
+  const placeholderText = displayText && !isLikelyId(displayText) ? displayText : 'Search…';
+
   return (
     <>
       <input
@@ -283,7 +322,7 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
         type="text"
         autoComplete="off"
         value={query}
-        placeholder={String(value ?? '') || 'Search…'}
+        placeholder={placeholderText}
         onFocus={openMenu}
         onChange={(e) => {
           openMenu();
@@ -316,12 +355,11 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
           fontSize: 13,
           lineHeight: 1.2,
           color: fg,
-          background: bg,
-          border: `1px solid ${border}`,
-          borderRadius: 6,
-          // Inset ring — outer outline overflows compact rows and gets clipped.
+          background: 'transparent',
+          border: 'none',
+          borderRadius: 0,
           outline: 'none',
-          boxShadow: 'inset 0 0 0 2px #5c43fa',
+          boxShadow: 'none',
           WebkitAppearance: 'none',
           appearance: 'none',
         }}
@@ -333,6 +371,10 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
             ref={menuRef}
             role="listbox"
             onScroll={onMenuScroll}
+            onMouseDown={(e) => {
+              // Keep focus on the cell input and prevent table outside-click from closing before pick().
+              e.stopPropagation();
+            }}
             style={{
               position: 'fixed',
               zIndex: 1400,
@@ -354,7 +396,9 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
             {String(value ?? '') && (
               <button
                 type="button"
-                onClick={() => {
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
                   setLookupPick(String(row.rowId), column.key, '');
                   closeMenu();
                   onSave('');
@@ -365,7 +409,19 @@ export function LookupEditor({ value, row, column, onSave, onSaveBatch, onCancel
               </button>
             )}
             {items.map((it) => (
-              <button key={it.id} type="button" role="option" aria-selected={false} onClick={() => pick(it)} style={optionStyle(fg)}>
+              <button
+                key={it.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                onMouseDown={(e) => {
+                  // Commit on mousedown before document outside-click / blur unmounts the editor.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  pick(it);
+                }}
+                style={optionStyle(fg)}
+              >
                 <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{it.label || '—'}</span>
                 {it.detail && (
                   <span style={{ display: 'block', fontSize: 12, color: muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

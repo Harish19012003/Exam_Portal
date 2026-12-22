@@ -73,3 +73,25 @@ export const putOrgTableLayoutDefault = async (req, res, next) => {
     next(error);
   }
 };
+
+export const getUserTableViews = async (req, res, next) => {
+  try {
+    const views = await settingsService.getUserTableViews(req.params.tableId, req.user?.id);
+    return successResponse(res, { views }, 200);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const putUserTableViews = async (req, res, next) => {
+  try {
+    const views = await settingsService.saveUserTableViews(
+      req.params.tableId,
+      req.user?.id,
+      req.body,
+    );
+    return successResponse(res, { views }, 200);
+  } catch (error) {
+    next(error);
+  }
+};

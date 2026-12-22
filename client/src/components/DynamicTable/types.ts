@@ -585,6 +585,8 @@ export interface TableFeaturesConfig {
   enableFullScreen?: boolean;
   enableSettings?: boolean;
   enableBulkActions?: boolean;
+  /** Click anywhere on a row to toggle its selection. Off = checkbox only. Default on. */
+  enableRowClickSelect?: boolean;
   enableColumnPinning?: boolean;
   enableColumnSorting?: boolean;
   enableColumnFiltering?: boolean;
@@ -665,6 +667,7 @@ export const DEFAULT_FEATURES: Required<Omit<TableFeaturesConfig, 'rowActions' |
   enableFullScreen: true,
   enableSettings: true,
   enableBulkActions: true,
+  enableRowClickSelect: false,
   enableColumnPinning: true,
   enableColumnSorting: true,
   enableColumnFiltering: true,

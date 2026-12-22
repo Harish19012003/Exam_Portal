@@ -83,6 +83,7 @@ export const ACCESS_TABLES = Object.freeze([
 export const TABLE_ACTIONS = Object.freeze([
   { id: 'view', label: 'View' },
   { id: 'view_all', label: 'See all exams' },
+  { id: 'all_rows', label: 'Show all rows' },
   { id: 'create', label: 'Create' },
   { id: 'edit', label: 'Edit' },
   { id: 'delete', label: 'Delete' },
@@ -193,13 +194,40 @@ export const ROLE_FALLBACK_PERMISSIONS = Object.freeze({
   },
 });
 
+/** Pages that can never be opened to every signed-in user. */
+export const SIGNED_IN_BLOCKED_PAGES = Object.freeze(['settings', 'users']);
+
+/** Clean list of page / table ids that every signed-in user may view. */
+export const normalizeSignedInIds = (input) => {
+  const list = Array.isArray(input) ? input : [];
+  const allowed = new Set([...PAGE_IDS.filter((id) => !SIGNED_IN_BLOCKED_PAGES.includes(id)), ...TABLE_IDS]);
+  return [...new Set(list.map((id) => String(id || '').trim()).filter((id) => allowed.has(id)))].sort();
+};
+
+/** View-only permission set from the signed-in page list. A table also opens its page. */
+export const signedInPermissionSet = (ids) => {
+  const pages = {};
+  const tables = {};
+  normalizeSignedInIds(ids).forEach((id) => {
+    const table = ACCESS_TABLES.find((t) => t.id === id);
+    if (table) {
+      tables[id] = { actions: { view: true } };
+      pages[table.page] = true;
+    } else {
+      pages[id] = true;
+    }
+  });
+  return { pages, tables };
+};
+
 const defaultLevelFor = (actions) => (actions?.edit ? 'edit' : actions?.view ? 'view' : 'hidden');
 
 /**
- * @param {{ role?: string, sets: object[], grant?: object, deny?: object }} input
+ * @param {{ role?: string, sets: object[], grant?: object, deny?: object, signedIn?: string[] }} input
  *   `sets` are the permission sets of every group the user belongs to.
+ *   `signedIn` are page / table ids every signed-in user may view (deny still wins).
  */
-export const resolveAccess = ({ role, sets = [], grant = null, deny = null }) => {
+export const resolveAccess = ({ role, sets = [], grant = null, deny = null, signedIn = [] }) => {
   if (role === ROLES.SUPER_ADMIN) {
     return {
       superAdmin: true,
@@ -225,7 +253,7 @@ export const resolveAccess = ({ role, sets = [], grant = null, deny = null }) =>
     : [normalizePermissionSet(ROLE_FALLBACK_PERMISSIONS[role] || {})];
   const grantSet = normalizePermissionSet(grant);
   const denySet = normalizePermissionSet(deny);
-  const all = [...sources, grantSet];
+  const all = [...sources, grantSet, normalizePermissionSet(signedInPermissionSet(signedIn))];
 
   const pages = {};
   PAGE_IDS.forEach((id) => {
@@ -335,6 +363,19 @@ export const assigneeFieldKeys = (fields = []) =>
     .filter((f) => f?.optionsSource === 'userTags')
     .map((f) => f.key)
     .filter(Boolean);
+
+/** Rights that widen what a user sees; never granted by "allow everything" shortcuts. */
+export const SCOPE_ACTION_IDS = Object.freeze(['view_all', 'all_rows']);
+
+/** Tables whose rows can be filtered by assignee tags (exam tabs + Center-CSR-Matching). */
+export const supportsTagRowFilter = (tableId) => {
+  const id = String(tableId || '');
+  return id === 'center_csr_matching' || (id.startsWith('exam_') && id !== 'exams');
+};
+
+/** True when this user skips the assignee-tag row filter on `tableId`. */
+export const seesAllTaggedRows = (access, tableId) =>
+  Boolean(access?.superAdmin) || canAction(access, tableId, 'all_rows');
 
 /**
  * Tag-scoped assignee fields: when any of those cells has user id(s), only those

@@ -7,6 +7,7 @@ import { DynamicTable, TableSkeleton } from '../components/DynamicTable';
 import { CloudDownload, GraduationCap, ListPlus, Plus, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { useTableLayoutPrefs } from '../hooks/useTableLayoutPrefs';
+import { createRowPatchBatcher } from '../hooks/useRowPatchBatcher';
 import { useAccess, applyColumnAccess, tablePermissions } from '../hooks/useAccess';
 import { usePortalTableFeatures, withPortalFeatureLocks } from '../hooks/usePortalTableFeatures';
 import {
@@ -391,14 +392,35 @@ export const DeviceMasterPage = () => {
     await invalidateList();
   };
 
-  // ── Persistent row update ───────────────────────────────────────────────────
+  // ── Persistent row update (single PATCH or coalesced /devices/bulk-patch) ───
+  const rowPatchBatcherRef = useRef(null);
+  const bioExamIdRef = useRef(bioExamId);
+  bioExamIdRef.current = bioExamId;
+  if (!rowPatchBatcherRef.current) {
+    rowPatchBatcherRef.current = createRowPatchBatcher({
+      updateSingle: async ({ rowId, values, version }) => {
+        const res = await apiClient.patch(`/devices/${encodeURIComponent(rowId)}`, {
+          values,
+          version,
+        });
+        return { batched: false, saved: res.data?.data || res.data || {} };
+      },
+      updateBulk: async (patches) => {
+        await apiClient.post('/devices/bulk-patch', {
+          examId: bioExamIdRef.current,
+          patches: patches.map(({ id, values }) => ({ id, values })),
+        });
+        return { batched: true };
+      },
+    });
+  }
+
   const handleRowUpdate = async (rowId, updatedValues, updatedRow) => {
     try {
-      const res = await apiClient.patch(`/devices/${encodeURIComponent(rowId)}`, {
-        values: updatedValues,
+      const outcome = await rowPatchBatcherRef.current.update(rowId, updatedValues, {
         version: updatedRow?.version,
       });
-      const saved = res.data?.data || res.data || {};
+      const saved = outcome?.saved || {};
 
       setList((prev) =>
         prev.map((r) =>
@@ -408,13 +430,15 @@ export const DeviceMasterPage = () => {
                 version: saved.version || (r.version || 1) + 1,
                 values: {
                   ...r.values,
-                  ...Object.fromEntries(Object.entries(saved).filter(([k]) => !SYSTEM_VALUE_KEYS.has(k))),
+                  ...(outcome?.batched
+                    ? updatedValues
+                    : Object.fromEntries(Object.entries(saved).filter(([k]) => !SYSTEM_VALUE_KEYS.has(k)))),
                 },
               }
             : r,
         ),
       );
-      setSuccessMsg('Device updated successfully.');
+      if (!outcome?.batched) setSuccessMsg('Device updated successfully.');
       setErrorMsg('');
     } catch (err) {
       setErrorMsg(err.response?.data?.message || err.message || 'Failed to update device in database.');

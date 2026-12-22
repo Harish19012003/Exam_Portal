@@ -17,6 +17,29 @@ export interface LayoutSlice {
   conditionalFormats?: ConditionalFormatRule[];
   /** Rows per page (footer). */
   pageSize?: number;
+  /** Pinned columns `{ [key]: 'left' | 'right' }`. Only pinned columns are listed. */
+  columnPinned?: Record<string, 'left' | 'right'>;
+}
+
+/** Pinned columns as a map, keeping only real pins. */
+export function pinsOf(columns: { key: string; pinned?: string | null }[]): Record<string, 'left' | 'right'> {
+  const out: Record<string, 'left' | 'right'> = {};
+  columns.forEach((c) => {
+    if (c.pinned === 'left' || c.pinned === 'right') out[c.key] = c.pinned;
+  });
+  return out;
+}
+
+/** Apply a pin map to columns. Columns not in the map are unpinned. */
+export function applyPins<T extends { key: string; pinned?: string | null }>(
+  columns: T[],
+  pins: Record<string, 'left' | 'right'> | null | undefined,
+): T[] {
+  if (!pins) return columns;
+  return columns.map((c) => {
+    const wanted = pins[c.key] ?? null;
+    return (c.pinned ?? null) === wanted ? c : { ...c, pinned: wanted };
+  });
 }
 
 export const DEFAULT_LAYOUT_PAGE_SIZE = 20;
@@ -74,6 +97,9 @@ export function normalizeLayoutSlice(slice: LayoutSlice | null | undefined): Lay
     density: s.density || '',
     columnAggregations: { ...(s.columnAggregations || {}) },
     conditionalFormats: Array.isArray(s.conditionalFormats) ? s.conditionalFormats : [],
+    columnPinned: pinsOf(
+      Object.entries(s.columnPinned || {}).map(([key, pinned]) => ({ key, pinned })),
+    ),
     pageSize:
       Number.isFinite(pageSizeRaw) && pageSizeRaw > 0
         ? Math.round(pageSizeRaw)
@@ -166,6 +192,9 @@ export function summarizeLayoutChanges(current: LayoutSlice, baseline: LayoutSli
   }
   if (stableStringify(a.conditionalFormats) !== stableStringify(b.conditionalFormats)) {
     labels.push('highlight rules');
+  }
+  if (stableStringify(a.columnPinned) !== stableStringify(b.columnPinned)) {
+    labels.push('pinned columns');
   }
   return labels;
 }

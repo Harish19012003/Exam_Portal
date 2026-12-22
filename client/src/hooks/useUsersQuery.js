@@ -44,6 +44,19 @@ export const useUserGroups = (options = {}) =>
     ...options,
   });
 
+const fetchSignedInAccess = async () => {
+  const response = await apiClient.get('/users/signed-in-access');
+  return response.data?.data || { ids: [] };
+};
+
+/** Page / table ids every signed-in user can view. */
+export const useSignedInAccess = (options = {}) =>
+  useQuery({
+    queryKey: queryKeys.users.signedInAccess(),
+    queryFn: fetchSignedInAccess,
+    ...options,
+  });
+
 export const useUserTableConfig = (options = {}) =>
   useQuery({
     queryKey: queryKeys.users.tableConfig(),

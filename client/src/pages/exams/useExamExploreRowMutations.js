@@ -33,7 +33,6 @@ import {
   createExamRow,
   deleteExamRows,
   listExamRows,
-  updateExamRow,
 } from './examTableApi';
 import {
   expandCenterRowsToExamDay,
@@ -53,6 +52,7 @@ import { clearLookupDisplayOverrides } from '../../components/DynamicTable/edito
 import { clearLookupPicksForRow } from '../../components/DynamicTable/editors/lookupPicks';
 import { defaultValueForType } from './examFieldTypes';
 import { SKIP_DUPLICATE_KEYS } from './examExploreFeatures';
+import { createExamRowPatchBatcher } from './examRowPatchBatcher';
 
 /**
  * @param {object} deps
@@ -100,6 +100,10 @@ export function useExamExploreRowMutations({
 
   /* ── internal refs ────────────────────────────────────────────────── */
   const examDayPersistRef = useRef(null);
+  const patchBatcherRef = useRef(null);
+  if (!patchBatcherRef.current) patchBatcherRef.current = createExamRowPatchBatcher();
+  const patchRow = (rowId, values, rowView) =>
+    patchBatcherRef.current.update(examId, rowId, values, rowView);
   const examDayTargetsRef = useRef({ page: [] });
   const examDayExpandRef = useRef({ dateShifts: null, dateFilterId: '', fields: [] });
 
@@ -168,12 +172,7 @@ export function useExamExploreRowMutations({
           ),
         rowsPageKey,
       );
-      const next = await updateExamRow(
-        examId,
-        parsed.sourceRowId,
-        centerPatch,
-        DEFAULT_EXAM_VIEW,
-      );
+      const next = await patchRow(parsed.sourceRowId, centerPatch, DEFAULT_EXAM_VIEW);
       setRowsCache(
         examId,
         (prev) =>
@@ -292,7 +291,9 @@ export function useExamExploreRowMutations({
         await bulkUpdateExamRows(examId, { ids: targetIds, values: localPatch, view });
         next = { ...original, values: { ...(original?.values || {}), ...localPatch } };
       } else {
-        next = await updateExamRow(examId, rowId, localPatch, view);
+        next =
+          (await patchRow(rowId, localPatch, view)) ||
+          { ...original, values: { ...(original?.values || {}), ...localPatch } };
       }
     }
     for (const [homeView, patch] of sharedByView) {
@@ -301,7 +302,7 @@ export function useExamExploreRowMutations({
       if (targetIds.length > 1) {
         await bulkUpdateExamRows(examId, { ids: targetIds, values: patch, view: homeView });
       } else {
-        await updateExamRow(examId, rowId, patch, homeView);
+        await patchRow(rowId, patch, homeView);
       }
       next = {
         ...(next || original),

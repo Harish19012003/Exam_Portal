@@ -8,6 +8,7 @@ import { ConfigTab } from './settings/ConfigTab';
 import { PlatformSettingsTab } from './settings/PlatformSettingsTab';
 import { SupportSettingsTab } from './settings/SupportSettingsTab';
 import { FeedbackAdminTab } from './settings/FeedbackAdminTab';
+import { SystemHealthTab } from './settings/SystemHealthTab';
 import { useAccess } from '../hooks/useAccess';
 import {
   Users,
@@ -16,6 +17,7 @@ import {
   Building2,
   LifeBuoy,
   Bug,
+  Activity,
   Search,
   Check,
   ChevronDown,
@@ -77,6 +79,16 @@ const TABS_CONFIG = [
     page: 'settings',
     description: 'Bug reports and feature requests sent from the app. Set a status, priority and reply — the reporter is notified.',
   },
+  {
+    id: 'health',
+    title: 'System Health',
+    icon: Activity,
+    badge: 'Admin',
+    badgeType: 'admin',
+    page: 'settings',
+    superAdminOnly: true,
+    description: 'Live active users, API load, 5xx error rate, slow requests, cache stats, and server health.',
+  },
 ];
 
 export const SettingsPage = () => {
@@ -91,11 +103,11 @@ export const SettingsPage = () => {
   }, []);
 
   // Tabs follow the page rights from the user's groups.
-  const { canPage, access } = useAccess();
+  const { canPage, isSuperAdmin, access } = useAccess();
   const availableTabs = useMemo(
-    () => TABS_CONFIG.filter((t) => !t.page || canPage(t.page)),
+    () => TABS_CONFIG.filter((t) => (!t.page || canPage(t.page)) && (!t.superAdminOnly || isSuperAdmin)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access],
+    [access, isSuperAdmin],
   );
   const showTab = (id) => availableTabs.some((t) => t.id === id);
 
@@ -379,6 +391,13 @@ export const SettingsPage = () => {
         {activeTab === 'support' && showTab('support') && (
           <div className="settings-panel-view">
             <SupportSettingsTab />
+          </div>
+        )}
+
+        {/* 7. SYSTEM HEALTH (super-admin only) */}
+        {activeTab === 'health' && showTab('health') && (
+          <div className="settings-panel-view">
+            <SystemHealthTab />
           </div>
         )}
       </div>

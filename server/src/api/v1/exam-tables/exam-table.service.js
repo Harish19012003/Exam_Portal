@@ -461,6 +461,55 @@ const assertUniqueCenterDate = async (tableId, fields, values, excludeRowId = nu
   }
 };
 
+const hasOwnKey = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
+
+/**
+ * Batch form of assertUniqueCenterCode / assertUniqueCenterDate: loads the existing keys once,
+ * then checks every patch against the table and against the other patches in the same batch.
+ */
+const assertUniqueCenterKeysForPatches = async (tableId, fields, allFields, patches, view) => {
+  if (!allFields.some((f) => f.key === CENTER_CODE_KEY)) return;
+  const ownRowSet = isOwnRowSetView(view);
+  const dateField = fields.find((f) => f.key === EXAM_DATE_KEY) || fields.find((f) => f.dataType === 'date');
+  const dateKey = dateField?.key || EXAM_DATE_KEY;
+  const keyOf = (values) => {
+    const code = values?.[CENTER_CODE_KEY];
+    if (isEmpty(code)) return null;
+    if (!ownRowSet) return String(code).trim().toLowerCase();
+    if (!hasOwnKey(values, dateKey) || isEmpty(values[dateKey])) return null;
+    return pairKey(code, values[dateKey]);
+  };
+  const touching = patches.filter(
+    (p) => hasOwnKey(p.values, CENTER_CODE_KEY) && (!ownRowSet || hasOwnKey(p.values, dateKey)),
+  );
+  if (!touching.length) return;
+
+  const existing = ownRowSet
+    ? (await repo.listCenterDatePairs(tableId, { centerKey: CENTER_CODE_KEY, dateKey, view: EXAM_DAY_VIEW }))
+      .map((row) => ({ id: row.id, key: pairKey(row.code, row.examDate) }))
+    : (await repo.listCenterCodes(tableId, CENTER_CODE_KEY, { view: DEFAULT_EXAM_VIEW }))
+      .map((row) => ({ id: row.id, key: String(row.code ?? '').trim().toLowerCase() }));
+  const touchedIds = new Set(touching.map((p) => String(p.id)));
+  const owner = new Map();
+  existing.forEach(({ id, key }) => {
+    if (key && !touchedIds.has(String(id))) owner.set(key, String(id));
+  });
+  for (const patch of touching) {
+    const key = keyOf(patch.values);
+    if (!key) continue;
+    const holder = owner.get(key);
+    if (holder && holder !== String(patch.id)) {
+      const code = patch.values[CENTER_CODE_KEY];
+      throw validationError(
+        ownRowSet
+          ? `Center code "${code}" already has an Exam Day row for ${String(patch.values[dateKey]).trim()}`
+          : `Center code "${code}" is already used on this exam`,
+      );
+    }
+    owner.set(key, String(patch.id));
+  }
+};
+
 const loadListRows = async (examId, options = {}) => {
   const viewKey = normalizeView(options.view);
   const { table, fields } = await tableAndAllFields(examId);
@@ -1070,7 +1119,7 @@ export const bulkUpdateRows = (examId, body, userId) =>
 export const bulkPatchRows = (examId, patches, userId, options = {}) =>
   withMeta(async () => {
     const viewKey = normalizeView(options?.view);
-    const { table, fields } = await tableAndViewFields(examId, viewKey);
+    const { table, fields, allFields } = await tableAndViewFields(examId, viewKey);
     const writableFields = writableViewFields(fields, viewKey);
     if (!writableFields.length) throw validationError('No editable columns on this tab');
     const list = Array.isArray(patches) ? patches.filter((p) => p?.id) : [];
@@ -1105,6 +1154,8 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
       });
       if (isOperatorGuardCallingView(viewKey)) {
         await assertCallingPhonePatches(examId, fields, byId, cleanedPatches);
+      } else {
+        await assertUniqueCenterKeysForPatches(table.id, fields, allFields || fields, cleanedPatches, viewKey);
       }
     }
 

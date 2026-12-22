@@ -6,6 +6,7 @@ export const CLOUDINARY_PATHS = {
   PROFILE: 'Exam portal/System/user-profile',
   DYNAMIC: 'Exam portal/Dynamic Data',
   BRANDING: 'Exam portal/System/branding',
+  FEEDBACK: 'Exam portal/System/feedback',
 };
 
 // Config comes from env (Zod validated theoretically)
