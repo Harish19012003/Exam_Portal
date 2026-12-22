@@ -21,7 +21,9 @@ import {
   applyAggregations,
   diffAggregations,
   DEFAULT_LAYOUT_PAGE_SIZE,
+  applyPins,
   layoutSignature,
+  pinsOf,
   summarizeLayoutChanges,
   type LayoutSlice,
 } from '../utils/layoutDraft';
@@ -154,7 +156,7 @@ export function useTableState(
   /** The page's own column definitions — footer totals are saved as differences from these. */
   const schemaColumnsRef = useRef<ColumnConfig[]>(seeds.schema);
   const [columns, setColumns] = useState<ColumnConfig[]>(() =>
-    applyAggregations(seeds.schema, seeds.current.columnAggregations),
+    applyPins(applyAggregations(seeds.schema, seeds.current.columnAggregations), seeds.current.columnPinned),
   );
   const columnsRef = useRef(columns);
   columnsRef.current = columns;
@@ -274,7 +276,9 @@ export function useTableState(
       if (!keySet.has(k)) delete sessionAggs[k];
     });
     schemaColumnsRef.current = cleanCols;
-    setColumns(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }));
+    setColumns(
+      applyPins(applyAggregations(cleanCols, { ...seed.columnAggregations, ...sessionAggs }), seed.columnPinned),
+    );
     // The page's schema changed (e.g. a preset switch): re-measure "saved" against the new columns.
     savedSliceRef.current = seedToSlice(
       resolveLayoutSeed(
@@ -406,6 +410,7 @@ export function useTableState(
       columnAggregations: diffAggregations(columns, schemaColumnsRef.current),
       conditionalFormats,
       pageSize,
+      columnPinned: pinsOf(columns),
     }),
     [columnOrder, columnVisibility, columnWidths, density, columns, conditionalFormats, pageSize],
   );
@@ -491,7 +496,7 @@ export function useTableState(
     setColumns((prev) => {
       const schemaTotals = new Map(schemaColumnsRef.current.map((c) => [c.key, c.aggregation]));
       const reset = prev.map((c) => ({ ...c, aggregation: schemaTotals.get(c.key) }));
-      return applyAggregations(reset, saved.columnAggregations);
+      return applyPins(applyAggregations(reset, saved.columnAggregations), saved.columnPinned);
     });
     setLayoutSaveError(null);
     return restoredPageSize;

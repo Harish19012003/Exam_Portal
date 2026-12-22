@@ -82,6 +82,15 @@ const normalizeTableLayout = (input) => {
       .slice(0, MAX_FORMAT_RULES)
       .map((rule) => JSON.parse(JSON.stringify(rule)));
   }
+  // Pinned columns: `{ key: 'left' | 'right' }`. An empty object is kept — it means "no pins".
+  if (input.columnPinned && typeof input.columnPinned === 'object' && !Array.isArray(input.columnPinned)) {
+    const pins = {};
+    Object.entries(input.columnPinned).forEach(([key, value]) => {
+      if (!key || key.length > MAX_KEY_LENGTH) return;
+      if (value === 'left' || value === 'right') pins[key] = value;
+    });
+    layout.columnPinned = pins;
+  }
   return Object.keys(layout).length ? layout : null;
 };
 

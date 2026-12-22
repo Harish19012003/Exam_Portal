@@ -13,6 +13,7 @@ import {
   applyAggregations,
   diffAggregations,
   DEFAULT_LAYOUT_PAGE_SIZE,
+  pinsOf,
   type LayoutSlice,
 } from '../../utils/layoutDraft';
 
@@ -75,6 +76,8 @@ type LayoutSeed = {
   columnAggregations: Record<string, AggregationType | null>;
   conditionalFormats: ConditionalFormatRule[];
   pageSize: number;
+  /** Pinned columns: saved layout if one exists, otherwise the page's own pins. */
+  columnPinned: Record<string, 'left' | 'right'>;
 };
 
 /**
@@ -148,6 +151,7 @@ export const resolveLayoutSeed = (
     columnAggregations,
     conditionalFormats,
     pageSize,
+    columnPinned: layout.columnPinned ?? pinsOf(cols),
   };
 };
 
@@ -161,6 +165,7 @@ export const seedToSlice = (seed: LayoutSeed, schema: ColumnConfig[]): LayoutSli
   columnAggregations: diffAggregations(applyAggregations(schema, seed.columnAggregations), schema),
   conditionalFormats: seed.conditionalFormats,
   pageSize: seed.pageSize || DEFAULT_LAYOUT_PAGE_SIZE,
+  columnPinned: seed.columnPinned,
 });
 
 export const sanitizeRows = (rws: (DataRow | RowData)[]): DataRow[] => {
