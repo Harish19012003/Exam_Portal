@@ -303,10 +303,26 @@ export const fetchLocalExamRoomSockets = async (examId) => {
   return io.local.in(examTableRoom(examId)).fetchSockets();
 };
 
-/** Platform-wide active users & socket counts (works across instances via Redis adapter). */
+/** Health must never stall on other instances: socket.io's cross-node lookup waits 5s by default. */
+const HEALTH_SOCKET_LOOKUP_TIMEOUT_MS = 800;
+
+const withTimeout = (promise, ms) => {
+  let timer = null;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+};
+
+/**
+ * Platform-wide active users & socket counts. Tries all instances via the Redis adapter, but
+ * falls back to this instance's sockets if other nodes are slow or silent.
+ */
 export const getSocketHealth = async () => {
   if (!io) return { activeUsers: 0, connections: 0, examRooms: 0 };
-  const sockets = await io.fetchSockets();
+  const sockets =
+    (await withTimeout(io.fetchSockets(), HEALTH_SOCKET_LOOKUP_TIMEOUT_MS)) ??
+    (await io.local.fetchSockets());
   const userIds = new Set();
   const examRooms = new Set();
   for (const s of sockets) {
