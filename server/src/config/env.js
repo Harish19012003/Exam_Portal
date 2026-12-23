@@ -69,6 +69,11 @@ const envSchema = z.object({
   /** Exam Explore table cache: memory (default) or redis. */
   CACHE_DRIVER: z.enum(['memory', 'redis']).default('memory'),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  /**
+   * Optional: storage quota of the MongoDB plan in GB (e.g. Atlas tier). Atlas does not expose
+   * free disk through the driver, so System Health uses this to show remaining storage.
+   */
+  MONGO_STORAGE_LIMIT_GB: z.coerce.number().positive().optional(),
   CACHE_KEY_PREFIX: z.string().default('examview:'),
   CACHE_WARM_ON_BOOT: z
     .string()
