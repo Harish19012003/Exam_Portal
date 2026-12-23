@@ -55,6 +55,41 @@ export const pingRedis = async (env) => {
   }
 };
 
+/**
+ * Redis memory from INFO memory. maxmemory 0 means "no limit": Redis may then use
+ * all system RAM, so free space is reported against total_system_memory instead.
+ */
+export const getRedisMemory = async (env) => {
+  const redis = await getRedis(env);
+  if (!redis) return null;
+  const raw = String(await redis.info('memory'));
+  const read = (key) => {
+    const m = raw.match(new RegExp(`^${key}:(\\d+)`, 'm'));
+    return m ? Number(m[1]) : null;
+  };
+  const usedBytes = read('used_memory') || 0;
+  const maxBytes = read('maxmemory');
+  const systemBytes = read('total_system_memory') || 0;
+  // Managed Redis (e.g. Redis Cloud) can hide both fields; then the plan limit is unknown.
+  let limitType = 'unknown';
+  let capacityBytes = 0;
+  if (maxBytes > 0) {
+    limitType = 'maxmemory';
+    capacityBytes = maxBytes;
+  } else if (maxBytes === 0 && systemBytes > 0) {
+    limitType = 'system-ram';
+    capacityBytes = systemBytes;
+  }
+  const freeBytes = capacityBytes > 0 ? Math.max(0, capacityBytes - usedBytes) : null;
+  return {
+    usedBytes,
+    capacityBytes,
+    freeBytes,
+    usedPct: capacityBytes > 0 ? Number(((usedBytes / capacityBytes) * 100).toFixed(1)) : null,
+    limitType,
+  };
+};
+
 export const closeRedis = async () => {
   if (!client) return;
   try {
