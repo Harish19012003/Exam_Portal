@@ -56,6 +56,7 @@ import {
   Plus,
   CalendarClock,
   PhoneCall,
+  Bot,
   UsersRound,
   Smartphone,
   Monitor,
@@ -98,6 +99,7 @@ const EXAM_SUB_ITEMS = [
   { tab: 'operator-guard-calling', label: 'Op/Guard Calling', icon: PhoneCall },
   { tab: 'exam-day', label: 'Exam Day', icon: CalendarClock },
   { tab: 'map-view', label: 'Map view', icon: Map },
+  { tab: 'ai-calling', label: 'AI Calling', icon: Bot },
 ];
 /** Param + Center-CSR stay pinned; remaining tabs sit under collapsible Reports. */
 const DM_PINNED_TABS = ['devices', 'center-csr-matching'];
@@ -428,25 +430,6 @@ const DashboardLayoutInner = () => {
   const examPageId = /^\/exams\/[^/]+(\/[^/]+)?$/.test(location.pathname.replace(/\/$/, ''))
     ? examIdFromUrl(decodeURIComponent(location.pathname.replace(/\/$/, '').split('/')[2]))
     : null;
-  // Remember the last opened exam so the sidebar sections stay usable from other pages.
-  const [lastExamId, setLastExamId] = useState(() => {
-    try {
-      return localStorage.getItem('lastExamId') || '';
-    } catch {
-      return '';
-    }
-  });
-  useEffect(() => {
-    if (!examPageId) return;
-    setLastExamId(examPageId);
-    try {
-      localStorage.setItem('lastExamId', examPageId);
-    } catch {
-      // ignore storage errors
-    }
-  }, [examPageId]);
-  // Nothing opened yet in this browser: fall back to the first exam in the (cached) list so the
-  // sections are still clickable. Shares the exams-list query key, so no extra request.
   // Platform-wide settings (portal name, maintenance banner). Cached, so no refetch per page.
   const { settings: platform } = usePlatformSettings();
   const localBranding = useLocalBranding(platform.logo_url, platform.favicon_url);
@@ -462,37 +445,34 @@ const DashboardLayoutInner = () => {
   const [reportKind, setReportKind] = useState(null); // 'bug' | 'feature' | null
   // Tab title + favicon come from DocumentBranding (works on login too).
   const { data: examsForSidebar } = useExamsList();
-  const fallbackExamId = examsForSidebar?.[0]?.id ? String(examsForSidebar[0].id) : '';
-  const targetExamIdForSubnav = examPageId || lastExamId || fallbackExamId;
-  const targetExamForSubnav = (examsForSidebar || []).find(
-    (e) => String(e?.id || '') === String(targetExamIdForSubnav || ''),
-  );
-  const targetExamIsBio = isBioMetricService(
-    pick(targetExamForSubnav?.values || {}, ['service']),
-  );
-  const targetExamIsVerification = isVerificationService(
-    pick(targetExamForSubnav?.values || {}, ['service']),
-  );
   const {
     examId: deviceMasterBioExamId,
     selectedExamId: deviceMasterSelectedExamId,
     label: deviceMasterBioExamLabel,
     setExamId: rememberDeviceMasterBioExam,
   } = useDeviceMasterBioExam();
-  // Device Master used to keep its own last exam. Opening it from Exam Day must
-  // follow the exam in context, and must not jump to a different bio exam.
-  const deviceMasterRoute = location.pathname.replace(/\/$/, '').startsWith('/device-master');
-  const wasOnDeviceMasterRef = useRef(false);
+  // One "current exam" for the whole sidebar: set by opening an exam or picking one in
+  // Device Master, cleared by returning to the exam list.
+  const onExamListPage = location.pathname.replace(/\/$/, '') === '/exams';
+  const currentExamId = examPageId || (onExamListPage ? '' : deviceMasterSelectedExamId) || '';
   useLayoutEffect(() => {
-    if (!deviceMasterRoute) {
-      wasOnDeviceMasterRef.current = false;
-      return;
+    if (examPageId && examPageId !== deviceMasterSelectedExamId) {
+      rememberDeviceMasterBioExam(examPageId);
+    } else if (onExamListPage && deviceMasterSelectedExamId) {
+      rememberDeviceMasterBioExam('');
     }
-    if (wasOnDeviceMasterRef.current) return;
-    wasOnDeviceMasterRef.current = true;
-    if (!lastExamId) return;
-    rememberDeviceMasterBioExam(lastExamId);
-  }, [deviceMasterRoute, lastExamId, rememberDeviceMasterBioExam]);
+  }, [examPageId, onExamListPage, deviceMasterSelectedExamId, rememberDeviceMasterBioExam]);
+  const currentExam = (examsForSidebar || []).find(
+    (e) => String(e?.id || '') === String(currentExamId),
+  );
+  const currentExamService = pick(currentExam?.values || {}, ['service']);
+  const targetExamIsBio = isBioMetricService(currentExamService);
+  const targetExamIsVerification = isVerificationService(currentExamService);
+  const showDeviceMaster = Boolean(currentExamId) && targetExamIsBio;
+  const dmLink = (tab) =>
+    currentExamId
+      ? `${deviceMasterPath(tab)}?examId=${encodeURIComponent(currentExamId)}`
+      : deviceMasterPath(tab);
 
   return (
     <div className="layout">
@@ -539,26 +519,30 @@ const DashboardLayoutInner = () => {
         </div>
 
         <nav className="xs-nav" aria-label="Main Navigation">
-          {navItems.map((item) => {
+          {navItems
+            .filter((item) => item.page !== 'device_master' || showDeviceMaster)
+            .map((item) => {
             const Icon = item.icon;
             const deviceMasterOpen = item.page === 'device_master'
               && location.pathname.replace(/\/$/, '').startsWith('/device-master');
             const deviceMasterLink = item.page === 'device_master'
-              ? (lastUrls['/device-master'] || DEFAULT_DEVICE_MASTER_PATH)
+              ? dmLink(DEFAULT_DEVICE_MASTER_VIEW)
               : (lastUrls[item.to] || item.to);
             return (
               <React.Fragment key={item.to}>
                 <NavLink
                   to={deviceMasterLink}
                   end={item.end}
-                  onClick={
-                    item.page === 'exams' || item.page === 'device_master'
-                      ? expandForSubnav
-                      : closeMobile
-                  }
+                  onClick={() => {
+                    if (item.page === 'device_master' || item.page === 'exams') {
+                      expandForSubnav();
+                    } else {
+                      closeMobile();
+                    }
+                  }}
                   className={({ isActive }) =>
                     `xs-nav-item ${isActive || deviceMasterOpen ? 'active' : ''}${
-                      item.page === 'exams' && examPageId ? ' xs-parent-open' : ''
+                      item.page === 'exams' && currentExamId ? ' xs-parent-open' : ''
                     }${deviceMasterOpen ? ' xs-parent-open' : ''}`
                   }
                   title={item.label}
@@ -566,22 +550,18 @@ const DashboardLayoutInner = () => {
                   <Icon className="xs-nav-icon" size={18} strokeWidth={2} />
                   <span className="xs-label">{item.label}</span>
                 </NavLink>
-                {item.page === 'exams' && (
+                {item.page === 'exams' && Boolean(currentExamId) && (
                   <div className="xs-subnav" role="group" aria-label="Exam sections">
                     {EXAM_SUB_ITEMS.filter((sub) => (!sub.bioOnly || targetExamIsBio) && (!sub.hideForVerification || !targetExamIsVerification) && (!accessReady || can(examViewTableId(sub.tab), 'view'))).map((sub) => {
                       const SubIcon = sub.icon;
-                      // Without an open exam, use the last one opened; with none, send to the exam list.
-                      const targetExam = targetExamIdForSubnav;
                       const isActive = Boolean(examPageId) && location.pathname.replace(/\/$/, '').endsWith(`/${sub.tab}`);
                       return (
                         <NavLink
                           key={sub.tab}
-                          to={targetExam ? examPath(targetExam, sub.tab) : '/exams'}
+                          to={examPath(currentExamId, sub.tab)}
                           onClick={closeMobile}
-                          // Function form stops NavLink adding its own "active" when `to` matches the URL
-                          // (all items point at /exams while no exam is open).
-                          className={() => `xs-nav-item xs-subnav-item${isActive ? ' active' : ''}${targetExam ? '' : ' xs-subnav-item--idle'}`}
-                          title={targetExam ? sub.label : `${sub.label} — pick an exam first`}
+                          className={() => `xs-nav-item xs-subnav-item${isActive ? ' active' : ''}`}
+                          title={sub.label}
                         >
                           <SubIcon className="xs-nav-icon" size={16} strokeWidth={2} />
                           <span className="xs-label">{sub.label}</span>
@@ -590,7 +570,7 @@ const DashboardLayoutInner = () => {
                     })}
                   </div>
                 )}
-                {item.page === 'device_master' && (
+                {item.page === 'device_master' && showDeviceMaster && (
                   <div className="xs-subnav" role="group" aria-label="Device Master sections">
                     {DM_PINNED_VIEWS.filter((sub) => !accessReady || canSeeDeviceTab(can, sub.tab)).map((sub) => {
                       const SubIcon = sub.icon;
@@ -598,7 +578,7 @@ const DashboardLayoutInner = () => {
                       return (
                         <NavLink
                           key={sub.tab}
-                          to={deviceMasterPath(sub.tab)}
+                          to={dmLink(sub.tab)}
                           onClick={closeMobile}
                           className={() => `xs-nav-item xs-subnav-item${isActive ? ' active' : ''}`}
                           title={sub.label}
@@ -649,7 +629,7 @@ const DashboardLayoutInner = () => {
                               return (
                                 <NavLink
                                   key={sub.tab}
-                                  to={deviceMasterPath(sub.tab)}
+                                  to={dmLink(sub.tab)}
                                   onClick={closeMobile}
                                   className={() =>
                                     `xs-nav-item xs-subnav-item xs-subnav-nested-item${isActive ? ' active' : ''}`

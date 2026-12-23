@@ -1,5 +1,6 @@
 import React from 'react';
-import { DEFAULT_EXAM_VIEW } from '@exam-view/shared';
+import { DEFAULT_EXAM_VIEW, isAiCallingView } from '@exam-view/shared';
+import { AiCallingPortalModal } from './AiCallingPortalModal';
 import { ExamExploreCreateDrawer } from './ExamExploreCreateDrawer';
 import { ExamExploreReloadPresetDialog } from './ExamExploreReloadPresetDialog';
 import { ExamFieldBuilder } from './ExamFieldBuilder';
@@ -37,6 +38,8 @@ export function ExamExploreAuxiliaryModals({
   handleReloadFromPreset,
   isBuilderOpen,
   setIsBuilderOpen,
+  isAiPortalOpen,
+  setIsAiPortalOpen,
   fields,
   examSourceFields,
   examId,
@@ -153,6 +156,13 @@ export function ExamExploreAuxiliaryModals({
             callingStatusCounts: Array.isArray(next) ? next : [],
           });
         }}
+      />
+
+      <AiCallingPortalModal
+        open={Boolean(isAiPortalOpen) && isAiCallingView(view)}
+        examId={examId}
+        fields={fields}
+        onClose={() => setIsAiPortalOpen?.(false)}
       />
 
       {view === DEFAULT_EXAM_VIEW && isDateShiftsOpen && (

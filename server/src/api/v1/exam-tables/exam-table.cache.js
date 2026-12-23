@@ -5,7 +5,7 @@
 import {
   OPERATOR_GUARD_CALLING_VIEW,
   DEFAULT_EXAM_VIEW,
-  isOperatorGuardCallingView,
+  isCallingRowsView,
 } from '@exam-view/shared';
 import env from '../../../config/env.js';
 import { logger } from '../../../core/logger.js';
@@ -97,7 +97,7 @@ export const rowsCacheKey = async (examId, options = {}) => {
   const hidden = options.includeHidden ? '1' : '0';
   const rollup = options.uniqueRollup ? 'ur1' : 'ur0';
   const focus = String(options.focusDateId || '').trim() || '-';
-  const ns = isOperatorGuardCallingView(view) ? 'calling' : 'rows';
+  const ns = isCallingRowsView(view) ? 'calling' : 'rows';
   return cacheKey(
     'exam',
     ns,

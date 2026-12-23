@@ -4,17 +4,7 @@ import { buildExamLabel, pick } from '../pages/exams/examLabel';
 import { useExamsList } from './useExamsQuery';
 import { isBioMetricService } from '../utils/bioService';
 
-export const DEVICE_MASTER_BIO_EXAM_KEY = 'deviceMasterBioExamId';
-
 const DeviceMasterBioExamContext = createContext(null);
-
-const readStoredExamId = () => {
-  try {
-    return localStorage.getItem(DEVICE_MASTER_BIO_EXAM_KEY) || localStorage.getItem('lastExamId') || '';
-  } catch {
-    return '';
-  }
-};
 
 /** Provider for the Bio Exams (Device Master) selected exam. Mount once in DashboardLayout. */
 export const DeviceMasterBioExamProvider = ({ children }) => {
@@ -24,19 +14,13 @@ export const DeviceMasterBioExamProvider = ({ children }) => {
   const isDeviceMasterRoute = location.pathname.startsWith('/device-master');
   const urlExamId = isDeviceMasterRoute ? String(searchParams.get('examId') || '').trim() : '';
 
-  const [examId, setExamIdState] = useState(() => urlExamId || readStoredExamId());
+  const [examId, setExamIdState] = useState(() => urlExamId);
 
   // Sync from URL `?examId=...` when navigating or refreshing a Device Master route.
   useEffect(() => {
     if (!isDeviceMasterRoute) return;
     if (urlExamId) {
       if (urlExamId !== examId) setExamIdState(urlExamId);
-      try {
-        localStorage.setItem(DEVICE_MASTER_BIO_EXAM_KEY, urlExamId);
-        localStorage.setItem('lastExamId', urlExamId);
-      } catch {
-        // ignore storage errors
-      }
     } else if (examId) {
       setSearchParams(
         (prev) => {
@@ -52,16 +36,6 @@ export const DeviceMasterBioExamProvider = ({ children }) => {
   const setExamId = useCallback((id) => {
     const next = String(id || '').trim();
     setExamIdState(next);
-    try {
-      if (next) {
-        localStorage.setItem(DEVICE_MASTER_BIO_EXAM_KEY, next);
-        localStorage.setItem('lastExamId', next);
-      } else {
-        localStorage.removeItem(DEVICE_MASTER_BIO_EXAM_KEY);
-      }
-    } catch {
-      // ignore storage errors
-    }
     if (location.pathname.startsWith('/device-master')) {
       setSearchParams(
         (prev) => {

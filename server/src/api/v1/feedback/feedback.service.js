@@ -124,9 +124,9 @@ const toApi = (row) => ({
   updated_at: row.updated_at,
 });
 
-const findOne = async (id) => {
+const findOne = async (em, id) => {
   if (!OBJECT_ID.test(String(id || ''))) throw notFound();
-  const row = await getEm().findOne(Feedback, { _id: new ObjectId(String(id)) });
+  const row = await em.findOne(Feedback, { _id: new ObjectId(String(id)) });
   if (!row) throw notFound();
   return row;
 };
@@ -200,7 +200,8 @@ export const listAll = async () => {
 };
 
 export const updateFeedback = async (id, input, me) => {
-  const row = await findOne(id);
+  const em = getEm();
+  const row = await findOne(em, id);
   const patch = {};
   if (input.status !== undefined) {
     if (!FEEDBACK_STATUSES.includes(input.status)) throw invalid('Unknown status');
@@ -220,7 +221,6 @@ export const updateFeedback = async (id, input, me) => {
 
   const statusChanged = patch.status !== undefined && patch.status !== row.status;
   const noteChanged = patch.admin_note !== undefined && (patch.admin_note || '') !== (row.admin_note || '');
-  const em = getEm();
   em.assign(row, { ...patch, handled_by: String(me.id) });
   await em.flush();
 
@@ -231,10 +231,43 @@ export const updateFeedback = async (id, input, me) => {
   return toApi(row);
 };
 
-export const deleteFeedback = async (id) => {
-  const row = await findOne(id);
-  const attachments = Array.isArray(row.attachments) ? row.attachments : [];
+export const bulkUpdateFeedback = async (ids, status, me) => {
+  if (!FEEDBACK_STATUSES.includes(status)) throw invalid('Unknown status');
+  const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || '')).filter((id) => OBJECT_ID.test(id)))];
+  if (!uniqueIds.length) throw invalid('Select at least one report');
+  if (uniqueIds.length > 200) throw invalid('Select 200 reports or fewer at once');
+
   const em = getEm();
+  const rows = await em.find(Feedback, { _id: { $in: uniqueIds.map((id) => new ObjectId(id)) } });
+  if (!rows.length) return [];
+
+  const now = new Date();
+  const notifyRows = [];
+  for (const row of rows) {
+    const statusChanged = row.status !== status;
+    em.assign(row, {
+      status,
+      resolved_at: CLOSED.has(status) ? row.resolved_at || now : null,
+      handled_by: String(me.id),
+    });
+    if (statusChanged && row.reporter_id !== String(me.id)) notifyRows.push(row);
+  }
+  await em.flush();
+
+  if (notifyRows.length) {
+    await Promise.all(
+      notifyRows.map((row) =>
+        safeNotify(row.reporter_id, `Your ${KIND_NOUN[row.kind] || 'report'} “${row.title}” is now ${STATUS_LABELS[status]}`),
+      ),
+    );
+  }
+  return rows.map(toApi);
+};
+
+export const deleteFeedback = async (id) => {
+  const em = getEm();
+  const row = await findOne(em, id);
+  const attachments = Array.isArray(row.attachments) ? row.attachments : [];
   await em.remove(row).flush();
   if (attachments.length) {
     getCloudinaryConfig()

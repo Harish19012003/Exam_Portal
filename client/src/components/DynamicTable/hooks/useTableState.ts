@@ -556,11 +556,12 @@ export function useTableState(
         });
         if (!map.size) inFlightRef.current.delete(rowId);
       };
+      // Snapshot before the parent's optimistic cache write, which would otherwise be the "previous" value.
+      const src = (initialRowsRef.current || []).find(
+        (r) => String(r.rowId) === String(rowId) || String(r.id) === String(rowId),
+      );
       /** Rejected save must not leave the typed value on screen (e.g. Calling phone conflict). */
       const revertLocalPaint = () => {
-        const src = (initialRowsRef.current || []).find(
-          (r) => String(r.rowId) === String(rowId) || String(r.id) === String(rowId),
-        );
         setRows((prev) =>
           prev.map((r) => {
             if (String(r.rowId) !== String(rowId) && String(r.id) !== String(rowId)) return r;
@@ -582,20 +583,20 @@ export function useTableState(
           }),
         );
       };
+      // Callers fire-and-forget; the parent reports the error, so a rejection only rolls back.
       let result: Promise<void> | void;
       try {
         result = onRowUpdate(rowId, updatedValues, row);
-      } catch (err) {
+      } catch {
         release();
         revertLocalPaint();
-        throw err;
+        return Promise.resolve();
       }
       return Promise.resolve(result).then(
         () => release(),
-        (err) => {
+        () => {
           release();
           revertLocalPaint();
-          throw err;
         },
       );
     },

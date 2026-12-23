@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookUser,
+  Bot,
   CalendarDays,
   ClipboardList,
   CloudDownload,
@@ -35,6 +36,7 @@ const EXAM_TAB_META = {
   'operator-guard-calling': { icon: PhoneCall, hint: 'Calling rows expanded from Center list.' },
   'exam-day': { icon: CalendarDays, hint: 'Exam Day view of each center and date.' },
   'map-view': { icon: Map, hint: 'Map of centers for the open exam.' },
+  'ai-calling': { icon: Bot, hint: 'AI Calling view for the open exam.' },
 };
 
 const DEVICE_TAB_ICONS = {
@@ -94,6 +96,7 @@ const examTabs = Object.keys(EXAM_VIEW_TABLES).map((view) => {
     'operator-guard-calling': 'Op/Guard Calling',
     'exam-day': 'Exam Day',
     'map-view': 'Map view',
+    'ai-calling': 'AI Calling',
   }[view];
   return tableItem({
     id: examViewTableId(view),

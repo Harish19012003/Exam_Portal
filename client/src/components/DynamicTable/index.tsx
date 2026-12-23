@@ -400,14 +400,18 @@ export function DynamicTable({
   useEffect(() => {
     if (!onFeaturesChange || !enableFeatureBuilder) return undefined;
     const timer = window.setTimeout(() => {
+      const enabled = Boolean(quickFiltersStore.enabled);
+      const prevEnabled = Boolean(baseFeatures.enableQuickFilters);
       const keys = quickFiltersStore.fieldKeys;
       const prev = Array.isArray(baseFeatures.quickFilterFieldKeys)
         ? baseFeatures.quickFilterFieldKeys
         : [];
+      const keysSame = prev.length === keys.length && prev.every((k, i) => k === keys[i]);
       // Skip no-op syncs so load/prune does not flash a false "Publish for everyone" bar.
-      if (prev.length === keys.length && prev.every((k, i) => k === keys[i])) return;
+      if (enabled === prevEnabled && keysSame) return;
       onFeaturesChange({
         ...baseFeatures,
+        enableQuickFilters: enabled,
         quickFilterFieldKeys: keys,
       } as TableFeaturesConfig);
     }, 450);
@@ -416,6 +420,7 @@ export function DynamicTable({
     enableFeatureBuilder,
     onFeaturesChange,
     baseFeatures,
+    quickFiltersStore.enabled,
     quickFiltersStore.fieldKeys,
   ]);
 

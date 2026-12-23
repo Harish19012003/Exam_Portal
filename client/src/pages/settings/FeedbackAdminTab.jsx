@@ -7,9 +7,11 @@ import { queryKeys } from '../../api/queryKeys';
 import {
   FEEDBACK_PRIORITY,
   FEEDBACK_STATUS,
+  bulkUpdateFeedbackStatus,
   deleteFeedback,
   listAllFeedback,
   priorityLabel,
+  statusMeta,
   updateFeedback,
 } from '../../api/feedbackApi';
 import { AttachmentList, KindTag, StatusPill } from '../../components/Feedback/FeedbackModal';
@@ -49,9 +51,9 @@ export const FeedbackAdminTab = () => {
     return c;
   }, [rows]);
 
-  const visible = useMemo(() => {
+  const matchesFilters = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
+    return (r) => {
       if (kind !== 'all' && r.kind !== kind) return false;
       if (status === 'open' && !OPEN.has(r.status)) return false;
       if (status !== 'open' && status !== 'all' && r.status !== status) return false;
@@ -59,14 +61,84 @@ export const FeedbackAdminTab = () => {
       return [r.title, r.description, r.reporter_name, r.reporter_email, r.page].some((t) =>
         String(t || '').toLowerCase().includes(q),
       );
-    });
-  }, [rows, kind, status, query]);
+    };
+  }, [kind, status, query]);
+
+  const visible = useMemo(() => rows.filter(matchesFilters), [rows, matchesFilters]);
 
   const selected = rows.find((r) => r.id === selectedId) || null;
 
   // Draft for the selected report.
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [checkedIds, setCheckedIds] = useState(() => new Set());
+  const [bulkStatus, setBulkStatus] = useState('resolved');
+  const [bulkSaving, setBulkSaving] = useState(false);
+
+  const visibleCheckedIds = useMemo(
+    () => visible.filter((r) => checkedIds.has(r.id)).map((r) => r.id),
+    [visible, checkedIds],
+  );
+  const allVisibleChecked = visible.length > 0 && visibleCheckedIds.length === visible.length;
+
+  const toggleChecked = (id) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllVisible = () => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleChecked) {
+        visible.forEach((r) => next.delete(r.id));
+      } else {
+        visible.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  };
+
+  const applyBulkStatus = async () => {
+    if (!visibleCheckedIds.length || bulkSaving) return;
+    setBulkSaving(true);
+    const targetIds = visibleCheckedIds;
+    const targetSet = new Set(targetIds);
+    try {
+      const updated = await bulkUpdateFeedbackStatus(targetIds, bulkStatus);
+      const byId = new Map(updated.map((r) => [r.id, r]));
+      queryClient.setQueryData(queryKeys.feedback.list(), (prev) =>
+        (prev || []).map((r) => {
+          if (!targetSet.has(r.id)) return r;
+          const saved = byId.get(r.id);
+          return saved ? { ...r, ...saved, id: r.id } : { ...r, status: bulkStatus };
+        }),
+      );
+      setCheckedIds((prev) => {
+        const next = new Set(prev);
+        targetIds.forEach((id) => next.delete(id));
+        return next;
+      });
+      if (selected && targetSet.has(selected.id)) {
+        const updatedSelected = byId.get(selected.id) || { ...selected, status: bulkStatus };
+        if (!matchesFilters(updatedSelected)) {
+          const rest = visible.filter((r) => !targetSet.has(r.id));
+          setSelectedId(rest[0] ? rest[0].id : '');
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.feedback.mine() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+      const label = statusMeta(bulkStatus).label;
+      addToast(`Updated ${targetIds.length} ${targetIds.length === 1 ? 'report' : 'reports'} to ${label}`, 'success');
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Could not update selected reports', 'error');
+    } finally {
+      setBulkSaving(false);
+    }
+  };
   useEffect(() => {
     setDraft(selected ? { status: selected.status, priority: selected.priority, admin_note: selected.admin_note || '' } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,14 +147,28 @@ export const FeedbackAdminTab = () => {
     selected && draft &&
     (draft.status !== selected.status || draft.priority !== selected.priority || draft.admin_note !== (selected.admin_note || ''));
 
-  const putRow = (saved) =>
-    queryClient.setQueryData(queryKeys.feedback.list(), (prev) => (prev || []).map((r) => (r.id === saved.id ? saved : r)));
+  const putRow = (id, saved) =>
+    queryClient.setQueryData(queryKeys.feedback.list(), (prev) =>
+      (prev || []).map((r) => (r.id === id ? { ...r, ...(saved || {}), id } : r)),
+    );
 
   const save = async () => {
     if (!selected || !dirty) return;
     setSaving(true);
+    const id = selected.id;
+    const idx = visible.findIndex((r) => r.id === id);
     try {
-      putRow(await updateFeedback(selected.id, draft));
+      const saved = await updateFeedback(id, draft);
+      const next = { ...selected, ...draft, ...(saved || {}), id };
+      putRow(id, next);
+      // A resolved / closed report leaves the current list — move on instead of showing it stale.
+      if (!matchesFilters(next)) {
+        const rest = visible.filter((r) => r.id !== id);
+        const follow = rest[Math.min(Math.max(idx, 0), rest.length - 1)];
+        setSelectedId(follow ? follow.id : '');
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.feedback.mine() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
       addToast('Report updated — the reporter is notified', 'success');
     } catch (err) {
       addToast(err.response?.data?.message || 'Could not update the report', 'error');
@@ -162,6 +248,39 @@ export const FeedbackAdminTab = () => {
         </label>
       </div>
 
+      {visibleCheckedIds.length > 0 && (
+        <div className="fba-bulk" role="region" aria-label="Bulk status update">
+          <span className="fba-bulk-count">
+            {visibleCheckedIds.length} selected
+          </span>
+          <SearchableSelect
+            className="fba-dd fba-dd--bulk"
+            ariaLabel="New status for selected reports"
+            portal
+            searchThreshold={99}
+            value={bulkStatus}
+            onChange={setBulkStatus}
+            options={FEEDBACK_STATUS.map((s) => ({ value: s.value, label: s.label }))}
+          />
+          <button
+            type="button"
+            className="fb-btn fb-btn--primary fba-bulk-btn"
+            onClick={applyBulkStatus}
+            disabled={bulkSaving}
+          >
+            <Save size={15} aria-hidden="true" /> {bulkSaving ? 'Updating…' : 'Update status'}
+          </button>
+          <button
+            type="button"
+            className="fb-btn fba-bulk-clear"
+            onClick={() => setCheckedIds(new Set())}
+            disabled={bulkSaving}
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       <div className="fba-split">
         <div className="fba-list" aria-label="Reports">
           {listQuery.isLoading ? (
@@ -174,28 +293,52 @@ export const FeedbackAdminTab = () => {
               <p>{rows.length ? 'No reports match these filters.' : 'No bug reports or feature requests yet.'}</p>
             </div>
           ) : (
-            <ul>
-              {visible.map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    className={`fba-row${r.id === selectedId ? ' is-active' : ''}`}
-                    onClick={() => setSelectedId(r.id)}
-                  >
-                    <span className="fba-row-top">
-                      <KindTag kind={r.kind} />
-                      <span className="fba-row-title">{r.title}</span>
-                    </span>
-                    <span className="fba-row-meta">
-                      <StatusPill status={r.status} />
-                      <span className={`fba-prio fba-prio--${r.priority}`}>{priorityLabel(r.priority)}</span>
-                      <span className="fba-row-who">{r.reporter_name || r.reporter_email || 'Unknown'}</span>
-                      <span className="fba-row-when">{fmt(r.created_at)}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className="fba-list-head">
+                <label className="fba-check-all">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleChecked}
+                    onChange={toggleAllVisible}
+                    aria-label="Select all visible reports"
+                  />
+                  <span>Select all ({visible.length})</span>
+                </label>
+              </div>
+              <ul>
+                {visible.map((r) => {
+                  const isChecked = checkedIds.has(r.id);
+                  return (
+                    <li key={r.id} className={`fba-item${r.id === selectedId ? ' is-active' : ''}${isChecked ? ' is-checked' : ''}`}>
+                      <label className="fba-item-check" title="Select report">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleChecked(r.id)}
+                          aria-label={`Select ${r.title}`}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="fba-row"
+                        onClick={() => setSelectedId(r.id)}
+                      >
+                        <span className="fba-row-top">
+                          <KindTag kind={r.kind} />
+                          <span className="fba-row-title">{r.title}</span>
+                        </span>
+                        <span className="fba-row-meta">
+                          <StatusPill status={r.status} />
+                          <span className={`fba-prio fba-prio--${r.priority}`}>{priorityLabel(r.priority)}</span>
+                          <span className="fba-row-who">{r.reporter_name || r.reporter_email || 'Unknown'}</span>
+                          <span className="fba-row-when">{fmt(r.created_at)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
         </div>
 
