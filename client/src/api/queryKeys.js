@@ -146,6 +146,8 @@ export const queryKeys = {
   /** Public deploy stage + version + What’s new. */
   platformRelease: ['platform-release'],
   supportSettings: ['support-settings'],
+  /** AI Calling → other portal push settings (global). */
+  aiCallingPortal: ['ai-calling-portal'],
   feedback: {
     all: ['feedback'],
     mine: () => [...queryKeys.feedback.all, 'mine'],

@@ -6,8 +6,12 @@ import { updateExamRow, updateExamRowsBulkIndividual } from './examTableApi';
  * PATCH so other users get the in-place `row:updated` socket event.
  *
  * `update()` resolves with the saved row for single edits and `null` for batched ones
- * (callers fall back to their optimistic values). A failed batch rejects every row in it.
+ * (callers fall back to their optimistic values). When the batch fails validation (e.g. a
+ * Calling phone already on another center), rows are retried one at a time so only the
+ * offending rows reject; any other batch failure rejects every row in it.
  */
+const isValidationError = (err) => Number(err?.response?.status) === 400;
+
 export const createExamRowPatchBatcher = () => {
   const queues = new Map();
 
@@ -41,7 +45,20 @@ export const createExamRowPatchBatcher = () => {
       );
       items.forEach((item) => item.resolve(null));
     } catch (err) {
-      items.forEach((item) => item.reject(err));
+      if (!isValidationError(err)) {
+        items.forEach((item) => item.reject(err));
+        return;
+      }
+      // Sequential so within-paste duplicates resolve in order: the first row wins, later ones reject.
+      for (const [id, values] of merged) {
+        const owners = items.filter((item) => String(item.rowId) === id);
+        try {
+          const saved = await updateExamRow(examId, id, values, view);
+          owners.forEach((item) => item.resolve(saved));
+        } catch (rowErr) {
+          owners.forEach((item) => item.reject(rowErr));
+        }
+      }
     }
   };
 

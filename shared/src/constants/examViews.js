@@ -25,6 +25,9 @@ export const EXAM_DAY_VIEW = 'exam-day';
 /** Map view tab — geographic / map surface for the open exam. */
 export const MAP_VIEW = 'map-view';
 
+/** AI Calling tab — AI-assisted calling surface for the open exam. */
+export const AI_CALLING_VIEW = 'ai-calling';
+
 /** Op/Guard Calling tab — own row bag expanded from Center list. */
 export const OPERATOR_GUARD_CALLING_VIEW = 'operator-guard-calling';
 
@@ -79,6 +82,7 @@ export const EXAM_VIEWS = [
   { key: OPERATOR_GUARD_CALLING_VIEW, label: 'Op/Guard Calling' },
   { key: EXAM_DAY_VIEW, label: 'Exam Day' },
   { key: MAP_VIEW, label: 'Map view' },
+  { key: AI_CALLING_VIEW, label: 'AI Calling' },
 ];
 
 export const EXAM_VIEW_KEYS = EXAM_VIEWS.map((v) => v.key);
@@ -90,6 +94,12 @@ export const isBioAddressView = (view) => String(view || '').trim() === BIO_ADDR
 
 export const isOperatorGuardCallingView = (view) =>
   String(view || '').trim() === OPERATOR_GUARD_CALLING_VIEW;
+
+export const isAiCallingView = (view) => String(view || '').trim() === AI_CALLING_VIEW;
+
+/** Views backed by the `exam_calling_rows` collection (Op/Guard Calling + AI Calling). */
+export const isCallingRowsView = (view) =>
+  isOperatorGuardCallingView(view) || isAiCallingView(view);
 
 export const isTvDataView = (view) => String(view || '').trim() === TV_DATA_VIEW;
 
@@ -106,7 +116,7 @@ export const supportsServerUniqueRollup = (view) => {
  * Tabs that persist their own Mongo row bag (not the shared Center list spreadsheet).
  * Exam Day is live-expanded from Center list — not an own row set.
  */
-export const isOwnRowSetView = (view) => isOperatorGuardCallingView(view);
+export const isOwnRowSetView = (view) => isCallingRowsView(view);
 
 /** System value keys allowed on Calling rows outside configured fields. */
 export const CALLING_SYSTEM_KEYS = Object.freeze([

@@ -6,7 +6,7 @@
 import {
   CALLING_CENTER_ROW_ID_KEY,
   CENTER_CODE_KEY,
-  OPERATOR_GUARD_CALLING_VIEW,
+  isCallingRowsView,
   isSharedImportedField,
 } from '@exam-view/shared';
 import { collectDisplayDependencyKeys } from './exam-table.display-deps.js';
@@ -20,7 +20,7 @@ export const collectCallingLiveKeys = (callingFields = []) => {
     const home = String(f.sharedFromView || '').trim();
     const labeled = Boolean(String(f.sharedFromLabel || '').trim());
     // Imported from another tab (BCL / BOL / …), including label-only badges.
-    if (home === OPERATOR_GUARD_CALLING_VIEW) return;
+    if (isCallingRowsView(home)) return;
     if (isSharedImportedField(f) || labeled) keys.add(String(f.key).trim());
   });
   collectDisplayDependencyKeys(callingFields).forEach((k) => keys.add(k));

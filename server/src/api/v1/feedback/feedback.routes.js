@@ -14,6 +14,7 @@ router.get('/mine', feedbackController.listMine);
 
 // Triage: people with the Settings page right (Settings → Bugs & Features).
 router.get('/', requirePage('settings'), feedbackController.listAll);
+router.patch('/bulk', requirePage('settings'), feedbackController.bulkUpdate);
 router.patch('/:id', requirePage('settings'), feedbackController.update);
 router.delete('/:id', requirePage('settings'), feedbackController.remove);
 

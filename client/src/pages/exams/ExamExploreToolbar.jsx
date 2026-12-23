@@ -1,8 +1,8 @@
 import React from 'react';
-import { CalendarDays, Loader2, Plus, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, Loader2, Plus, RefreshCw, RotateCcw, Settings, SlidersHorizontal } from 'lucide-react';
 import { IconButton } from '../../components/Button';
 import { SearchableSelect } from './SearchableSelect';
-import { CALLING_EXPAND_MODES, DEFAULT_EXAM_VIEW } from '@exam-view/shared';
+import { CALLING_EXPAND_MODES, DEFAULT_EXAM_VIEW, isAiCallingView } from '@exam-view/shared';
 import { hasDateShiftTemplate } from './dateShiftsConfig';
 
 /**
@@ -39,6 +39,7 @@ export const ExamExploreToolbar = ({
   canCreateRow,
   openCreate,
   createFields,
+  onOpenAiCallingPortal,
 }) => (
   <>
     {canFocusExamDate && (
@@ -98,6 +99,14 @@ export const ExamExploreToolbar = ({
         <IconButton label="Field builder (admin)" onClick={() => setIsBuilderOpen(true)}>
           <SlidersHorizontal size={16} strokeWidth={2} />
         </IconButton>
+        {isAiCallingView(view) && onOpenAiCallingPortal && (
+          <IconButton
+            label="AI Calling: other portal settings (endpoint, API key, send trigger)"
+            onClick={onOpenAiCallingPortal}
+          >
+            <Settings size={16} strokeWidth={2} />
+          </IconButton>
+        )}
         {examDayLive && (
           <IconButton
             label="Refresh Exam Day from Center list (live view)"

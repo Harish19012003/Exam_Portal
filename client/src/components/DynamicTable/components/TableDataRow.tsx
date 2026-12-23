@@ -514,13 +514,13 @@ function TableDataRowComponent({
           >
             <div
               className={`flex items-center outline-none relative min-h-0 overflow-hidden ${
-                formatCss.color || accentHex ? '' : isDarkMode ? 'text-[var(--text-table,#8b939e)]' : ''
+                formatCss.color ? '' : isDarkMode ? 'text-[var(--text-table,#8b939e)]' : ''
               }`}
               style={{
                 height: Math.max(24, rowHeight - 1),
                 minHeight: Math.max(24, rowHeight - 1),
                 maxHeight: Math.max(24, rowHeight - 1),
-                color: formatCss.color || accentHex || undefined,
+                color: formatCss.color || undefined,
                 fontWeight: formatCss.fontWeight,
               }}
             >

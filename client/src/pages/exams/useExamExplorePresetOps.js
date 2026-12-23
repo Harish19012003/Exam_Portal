@@ -15,7 +15,7 @@ import {
   fieldsFromPreset,
   mergePresetIntoFields,
 } from './examPresetApi';
-import { resolveDateShiftsConfig } from './dateShiftsConfig';
+import { mergeDateShiftFields, resolveDateShiftsConfig } from './dateShiftsConfig';
 
 export function useExamExplorePresetOps({
   confirm,
@@ -105,8 +105,13 @@ export function useExamExplorePresetOps({
             preset.features?.dateShifts,
           ),
         };
+        const mergedFields = mergePresetIntoFields(preset.fields, fields);
+        const nextFields =
+          nextFeatures.dateShifts?.dates?.length && view === DEFAULT_EXAM_VIEW
+            ? mergeDateShiftFields(mergedFields, nextFeatures.dateShifts)
+            : mergedFields;
         const snap = await saveExamTableConfig(examId, {
-          fields: mergePresetIntoFields(preset.fields, fields),
+          fields: nextFields,
           features: nextFeatures,
           view,
         });
@@ -211,8 +216,13 @@ export function useExamExplorePresetOps({
             preset.features?.dateShifts,
           );
         }
+        const presetFields = fieldsFromPreset(preset.fields);
+        const nextFields =
+          nextFeatures.dateShifts?.dates?.length && view === DEFAULT_EXAM_VIEW
+            ? mergeDateShiftFields(presetFields, nextFeatures.dateShifts)
+            : presetFields;
         const snap = await saveExamTableConfig(examId, {
-          fields: fieldsFromPreset(preset.fields),
+          fields: nextFields,
           features: nextFeatures,
           confirmDrops: true,
           view,
