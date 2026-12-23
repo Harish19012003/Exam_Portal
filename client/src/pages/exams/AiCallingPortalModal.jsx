@@ -6,6 +6,7 @@ import {
   ArrowUpFromLine,
   Clock3,
   Fingerprint,
+  Info,
   KeyRound,
   Link2,
   Loader2,
@@ -57,6 +58,23 @@ const isValidOptionalUrl = (v) => {
   return !t || /^https?:\/\/\S+$/i.test(t);
 };
 
+const InfoTip = ({ text }) => {
+  if (!text) return null;
+  return (
+    <span
+      className="ai-portal-info"
+      tabIndex={0}
+      aria-label={text}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Info size={13} aria-hidden="true" />
+      <span className="ai-portal-tooltip" role="tooltip">
+        {text}
+      </span>
+    </span>
+  );
+};
+
 const Switch = ({ checked, onChange, label }) => (
   <button
     type="button"
@@ -102,10 +120,11 @@ const MethodCard = ({
   return (
     <section className={`ai-portal-method ai-portal-method--${lower}${enabled ? '' : ' is-off'}`}>
       <div className="ai-portal-method-head">
-        <span className="ai-portal-method-pill">{method}</span>
         <div className="ai-portal-method-text">
-          <strong>{title}</strong>
-          <small>{subtitle}</small>
+          <strong className="ai-portal-title-inline">
+            <span>{title}</span>
+            <InfoTip text={footnote ? `${subtitle} ${footnote}` : subtitle} />
+          </strong>
         </div>
         <Switch checked={enabled} onChange={onToggle} label={`Enable ${method}`} />
       </div>
@@ -130,6 +149,7 @@ const MethodCard = ({
             <span className="ai-portal-trigger-label">
               <Clock3 size={14} aria-hidden="true" />
               Trigger
+              <InfoTip text={TRIGGER_HINTS[trigger]} />
             </span>
             <div className="ai-portal-trigger-select">
               <SearchableSelect
@@ -156,10 +176,6 @@ const MethodCard = ({
               </label>
             )}
           </div>
-          <p className="ai-portal-method-note">
-            {TRIGGER_HINTS[trigger]}
-            {footnote ? ` ${footnote}` : ''}
-          </p>
         </div>
       )}
     </section>
@@ -326,8 +342,10 @@ export const AiCallingPortalModal = ({ open, examId, fields = [], onClose }) => 
               <Settings size={18} />
             </span>
             <div className="ai-portal-title-text">
-              <h2 id="ai-portal-title">AI Calling ↔ other portal</h2>
-              <p>Send rows out with POST, bring results back with GET. Both can run together.</p>
+              <h2 id="ai-portal-title" className="ai-portal-title-inline">
+                <span>AI Calling ↔ other portal</span>
+                <InfoTip text="Send rows out with POST, bring results back with GET. Both can run together." />
+              </h2>
             </div>
           </div>
           <button type="button" className="ai-portal-icon-btn" onClick={onClose} aria-label="Close">
@@ -404,8 +422,10 @@ export const AiCallingPortalModal = ({ open, examId, fields = [], onClose }) => 
                   <div className="ai-portal-card-title">
                     <Fingerprint size={15} aria-hidden="true" />
                     <span>Row identity</span>
+                    <InfoTip
+                      text={`Used by POST and GET. In column mode, pick up to ${MAX_MATCH_FIELDS} columns in order; phone numbers match by their last 10 digits.`}
+                    />
                   </div>
-                  <span className="ai-portal-card-note">Used by POST and GET</span>
                 </div>
                 <div className="ai-portal-segment" role="radiogroup" aria-label="Row identity">
                   {[
@@ -420,17 +440,16 @@ export const AiCallingPortalModal = ({ open, examId, fields = [], onClose }) => 
                       className={`ai-portal-segment-btn${draft.match_mode === opt.value ? ' is-active' : ''}`}
                       onClick={() => patch({ match_mode: opt.value })}
                     >
-                      <strong>{opt.title}</strong>
-                      <small>{opt.hint}</small>
+                      <strong className="ai-portal-title-inline">
+                        <span>{opt.title}</span>
+                        <InfoTip text={opt.hint} />
+                      </strong>
                     </button>
                   ))}
                 </div>
 
                 {draft.match_mode === 'fields' && (
                   <div className="ai-portal-chips-wrap">
-                    <p className="ai-portal-hint">
-                      Pick up to {MAX_MATCH_FIELDS} columns, in order. Phone numbers are compared by their last 10 digits.
-                    </p>
                     {columnOptions.length ? (
                       <div className="ai-portal-chips">
                         {columnOptions.map((c) => {
