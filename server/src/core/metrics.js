@@ -12,11 +12,33 @@ const SLOW_MS = 1000;
 const WINDOW_MINUTES = 60;
 const REDIS_BUCKET_TTL_SEC = 90 * 60;
 const MAX_RECENT_EVENTS = 25;
+const MAX_LATENCY_SAMPLES = 500;
 
 /** Local per-minute buckets: minuteEpoch -> { total, err5xx, err4xx, slow, durationSum } */
 const localBuckets = new Map();
 /** Recent 5xx or slow (>1s) API requests on this process. */
 const recentEvents = [];
+/** Rolling ring buffer of recent request durations (ms) for percentile calculation. */
+const latencySamples = [];
+
+const percentile = (sorted, p) => {
+  if (!sorted.length) return 0;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return Math.round(sorted[idx]);
+};
+
+const computeLatencyStats = () => {
+  if (!latencySamples.length) {
+    return { p50Ms: 0, p95Ms: 0, p99Ms: 0, sampleCount: 0 };
+  }
+  const sorted = [...latencySamples].sort((a, b) => a - b);
+  return {
+    p50Ms: percentile(sorted, 50),
+    p95Ms: percentile(sorted, 95),
+    p99Ms: percentile(sorted, 99),
+    sampleCount: sorted.length,
+  };
+};
 
 let eventLoopLagMs = 0;
 let lastTick = Date.now();
@@ -88,6 +110,8 @@ export const recordHttpMetrics = (req, res, next) => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
     const status = res.statusCode || 200;
     const min = currentMinute();
+    latencySamples.push(ms);
+    if (latencySamples.length > MAX_LATENCY_SAMPLES) latencySamples.shift();
     bumpLocal(min, status, ms);
     bumpRedis(min, status, ms);
     recordRecentEvent(req, status, ms);
@@ -176,6 +200,7 @@ export const getHttpMetricsSnapshot = async () => {
     source,
     slowThresholdMs: SLOW_MS,
     eventLoopLagMs: Math.round(eventLoopLagMs),
+    latency: computeLatencyStats(),
     last1m: summarize(buckets.slice(-1), 1),
     last5m: summarize(buckets.slice(-5), 5),
     last60m: summarize(buckets, WINDOW_MINUTES),
