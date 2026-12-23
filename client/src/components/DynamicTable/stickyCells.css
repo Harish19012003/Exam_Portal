@@ -299,11 +299,6 @@ html.dark .dt-status-badge[data-status='pending'] {
 .dt-grid > tbody > tr > td[data-col-accent],
 .dt-themed[data-dt-stripe] .dt-grid > tbody > tr[data-stripe='1'][aria-selected='false']:not(:hover) > td[data-col-accent] {
   background-color: var(--dt-col-accent-bg) !important;
-  color: var(--dt-col-accent) !important;
-}
-
-.dt-grid > tbody > tr > td[data-col-accent] {
-  color: var(--dt-col-accent) !important;
 }
 
 /* Pinned accent columns: opaque curtain must match accent fill (not white). */

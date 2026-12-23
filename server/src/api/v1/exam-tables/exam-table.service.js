@@ -14,7 +14,7 @@ import {
   OPERATOR_GUARD_CALLING_VIEW,
   callingNaturalKeyFromValues,
   isExamViewKey,
-  isOperatorGuardCallingView,
+  isCallingRowsView,
   isOwnRowSetView,
   isSharedImportedField,
   supportsServerUniqueRollup,
@@ -522,11 +522,11 @@ const loadListRows = async (examId, options = {}) => {
   const slimForRaw = String(options.slimForView || '').trim();
   const slimFor = slimForRaw && isExamViewKey(slimForRaw) ? slimForRaw : '';
 
-  if (isOperatorGuardCallingView(viewKey)) {
+  if (isCallingRowsView(viewKey)) {
     let callingFields = fields;
     let valueKeepKeys = null;
-    if (slimFor === OPERATOR_GUARD_CALLING_VIEW || isOperatorGuardCallingView(slimFor)) {
-      callingFields = await repo.listFields(table.id, OPERATOR_GUARD_CALLING_VIEW);
+    if (slimFor && isCallingRowsView(slimFor)) {
+      callingFields = await repo.listFields(table.id, slimFor);
       valueKeepKeys = new Set([
         CENTER_CODE_KEY,
         ...CALLING_SYSTEM_KEYS,
@@ -715,7 +715,7 @@ export const createRow = (examId, body, userId) =>
     const writable = writableViewFields(fields, viewKey);
     if (!writable.length) throw validationError('Add at least one editable column before adding rows');
     const cleaned = withAadhaarStatusValues(fields, cleanRowValues(writable, body?.values));
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       await assertCallingPhoneNotOnOtherCenter(examId, fields, cleaned);
       const naturalKey =
         callingNaturalKeyFromValues(cleaned, 'max_day_n') ||
@@ -748,7 +748,7 @@ export const createRows = (examId, body, userId) =>
     if (!writable.length) throw validationError('Add at least one editable column before adding rows');
     const input = Array.isArray(body?.rows) ? body.rows : [];
     const ownRows = isOwnRowSetView(viewKey);
-    const callingRows = isOperatorGuardCallingView(viewKey);
+    const callingRows = isCallingRowsView(viewKey);
 
     // Calling allows many rows per center×date — skip center uniqueness.
     const checkCode =
@@ -851,7 +851,7 @@ export const listMatchKeyIndex = (examId, fieldKey, view) =>
   withMeta(async () => {
     const viewKey = normalizeView(view);
     const table = await requireTable(examId);
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       const key = String(fieldKey || '').trim();
       if (!key) return [];
       const em = getEm();
@@ -869,7 +869,7 @@ export const listRowFacets = (examId, options = {}) =>
   withMeta(async () => {
     const viewKey = normalizeView(options.view);
     const table = await requireTable(examId);
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       return { facets: {} };
     }
     const keys = Array.isArray(options.keys) ? options.keys : [];
@@ -888,7 +888,7 @@ export const updateRow = (examId, rowId, body, userId) =>
     const { table, fields, allFields } = await tableAndViewFields(examId, viewKey);
     const writableFields = writableViewFields(fields, viewKey);
     const cleanedRaw = cleanRowValues(writableFields, body?.values);
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       const existing = await callingRepo.findRow(examId, allFields, rowId);
       if (!existing) throw notFound('Row not found');
       const cleaned = withAadhaarStatusPatch(fields, existing.values, cleanedRaw);
@@ -966,7 +966,7 @@ export const bulkUpdateRows = (examId, body, userId) =>
     }
 
     let targetIds = all ? null : ids;
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       if (useFilter) {
         const q = {
           ...filterQuery,
@@ -1134,7 +1134,7 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
     }
 
     if (cleanedPatches.length) {
-      const existing = isOperatorGuardCallingView(viewKey)
+      const existing = isCallingRowsView(viewKey)
         ? await callingRepo.findRowsByIds(
             examId,
             fields,
@@ -1152,14 +1152,14 @@ export const bulkPatchRows = (examId, patches, userId, options = {}) =>
           values: withAadhaarStatusPatch(fields, byId.get(String(patch.id))?.values, patch.values),
         };
       });
-      if (isOperatorGuardCallingView(viewKey)) {
+      if (isCallingRowsView(viewKey)) {
         await assertCallingPhonePatches(examId, fields, byId, cleanedPatches);
       } else {
         await assertUniqueCenterKeysForPatches(table.id, fields, allFields || fields, cleanedPatches, viewKey);
       }
     }
 
-    if (isOperatorGuardCallingView(viewKey)) {
+    if (isCallingRowsView(viewKey)) {
       const updated = await callingRepo.updateRowsIndividual(
         examId,
         writableFields,
@@ -1219,7 +1219,7 @@ export const deleteRowsByScope = (examId, { all = false, view } = {}) =>
   withMeta(async () => {
     const table = await requireTable(examId);
     if (!all) throw validationError('Specify all: true to delete the full table');
-    if (isOperatorGuardCallingView(view)) {
+    if (isCallingRowsView(view)) {
       const deleted = deletedCount(await callingRepo.deleteAllForExam(examId));
       await invalidateExamTableCache(examId);
       return { success: true, deleted, view: OPERATOR_GUARD_CALLING_VIEW };

@@ -7,6 +7,7 @@ import * as messageTemplatesController from './message-templates.controller.js';
 import * as emailIntegrationController from './integration-email.controller.js';
 import * as storageIntegrationController from './integration-storage.controller.js';
 import * as pushIntegrationController from './integration-push.controller.js';
+import * as aiCallingPortalController from '../ai-calling-portal/ai-calling-portal.controller.js';
 import * as systemHealthController from './system-health.controller.js';
 import { authenticate, authorize } from '../../../core/auth.middleware.js';
 import { requireTable, requirePage, requireSuperAdmin } from '../../../core/access.js';
@@ -71,6 +72,12 @@ router.post('/integrations/storage/test', requireSuperAdmin, storageIntegrationC
 router.get('/integrations/push', requireSuperAdmin, pushIntegrationController.getPush);
 router.put('/integrations/push', requireSuperAdmin, pushIntegrationController.putPush);
 router.post('/integrations/push/test', requireSuperAdmin, pushIntegrationController.testPush);
+
+/** AI Calling → other portal: anyone signed in reads (no secret returned); Super Admin changes / pushes. */
+router.get('/ai-calling-portal', aiCallingPortalController.getSettings);
+router.put('/ai-calling-portal', requireSuperAdmin, aiCallingPortalController.putSettings);
+router.post('/ai-calling-portal/push', requireSuperAdmin, aiCallingPortalController.pushNow);
+router.post('/ai-calling-portal/pull', requireSuperAdmin, aiCallingPortalController.pullNow);
 
 /** Table layout: shared org default for every user (admins publish). */
 router.get('/table-layout/:tableId', settingsController.getTableLayout);

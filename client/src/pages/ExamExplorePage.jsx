@@ -14,6 +14,7 @@ import {
   examViewTableId,
   isExamDayView,
   isExamViewKey,
+  isCallingRowsView,
   isOperatorGuardCallingView,
   resolveCallingExpandForLabel,
   resolveCallingLabelConfig,
@@ -135,6 +136,7 @@ export const ExamExplorePage = () => {
   const [presets, setPresets] = useState([]);
   const [message, setMessage] = useState('');
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  const [isAiPortalOpen, setIsAiPortalOpen] = useState(false);
   /** Center Code popover: row + cell anchor for positioning. */
   const [centerInfo, setCenterInfo] = useState(null);
   const [isDateShiftsOpen, setIsDateShiftsOpen] = useState(false);
@@ -463,7 +465,7 @@ export const ExamExplorePage = () => {
       rowsQueryEnabled &&
       Boolean(rowsQuery.data) &&
       facetKeys.length > 0 &&
-      !callingLive,
+      !isCallingRowsView(view),
   });
   const filterFacets = facetsQuery.data?.facets || {};
 
@@ -1055,6 +1057,7 @@ export const ExamExplorePage = () => {
               openReloadPreset={openReloadPreset}
               creating={creating}
               setIsBuilderOpen={setIsBuilderOpen}
+              onOpenAiCallingPortal={() => setIsAiPortalOpen(true)}
               examDayLive={examDayLive}
               handleRefreshExamDayView={handleRefreshExamDayView}
               importingExamDay={importingExamDay}
@@ -1216,6 +1219,8 @@ export const ExamExplorePage = () => {
         handleReloadFromPreset={handleReloadFromPreset}
         isBuilderOpen={isBuilderOpen}
         setIsBuilderOpen={setIsBuilderOpen}
+        isAiPortalOpen={isAiPortalOpen}
+        setIsAiPortalOpen={setIsAiPortalOpen}
         fields={fields}
         examSourceFields={examSourceFields}
         examId={examId}

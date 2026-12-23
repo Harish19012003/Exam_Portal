@@ -367,6 +367,8 @@ export function useExamExploreRowMutations({
             : 'Could not update the center',
         ),
       );
+      // DynamicTable rolls back its locally painted cells only when the save rejects.
+      throw err;
     }
   };
 

@@ -26,4 +26,7 @@ export const create = handle((req) => {
 export const listMine = handle((req) => feedbackService.listMine(req.user.id));
 export const listAll = handle(() => feedbackService.listAll());
 export const update = handle((req) => feedbackService.updateFeedback(req.params.id, req.body || {}, req.me || { id: req.user.id }));
+export const bulkUpdate = handle((req) =>
+  feedbackService.bulkUpdateFeedback(req.body?.ids, req.body?.status, req.me || { id: req.user.id }),
+);
 export const remove = handle((req) => feedbackService.deleteFeedback(req.params.id));

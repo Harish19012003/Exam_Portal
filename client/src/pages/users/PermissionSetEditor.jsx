@@ -145,6 +145,7 @@ const loadCatalog = () => {
         exam_calling: columnsForView('operator-guard-calling'),
         exam_exam_day: columnsForView('exam-day'),
         exam_map_view: columnsForView('map-view'),
+        exam_ai_calling: columnsForView('ai-calling'),
         vendors: toColumns(vendors?.fields),
         consignees: toColumns(consignees?.fields),
         seq_views: toColumns(seqViews?.fields),
@@ -196,6 +197,10 @@ const SYSTEM_RULE_FIELDS = {
     { key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Center ID', options: [] },
   ],
   exam_map_view: [
+    { key: ROW_RULE_SYSTEM_FIELDS.EXAM_ID, label: 'Exam ID', options: [] },
+    { key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Center ID', options: [] },
+  ],
+  exam_ai_calling: [
     { key: ROW_RULE_SYSTEM_FIELDS.EXAM_ID, label: 'Exam ID', options: [] },
     { key: ROW_RULE_SYSTEM_FIELDS.ROW_ID, label: 'Center ID', options: [] },
   ],

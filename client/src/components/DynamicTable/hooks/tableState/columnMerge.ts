@@ -36,6 +36,7 @@ export function mergeSavedColumns(saved: ColumnConfig[], initialColumns: ColumnC
         // Prefs never store live sources — always take from builder columns.
         lookup: initCol.lookup,
         userTags: initCol.userTags,
+        filterAsList: initCol.filterAsList,
       };
     }
 
@@ -95,10 +96,12 @@ export function syncColumnsWithInitial(
     const initAgg = isFieldColumn(initCol) ? initCol.aggregation : undefined;
     const initLookup = isFieldColumn(initCol) ? initCol.lookup : undefined;
     const initUserTags = isFieldColumn(initCol) ? initCol.userTags : undefined;
+    const initFilterAsList = isFieldColumn(initCol) ? Boolean(initCol.filterAsList) : undefined;
     const colOptions = isFieldColumn(col) ? col.options : undefined;
     const colAgg = isFieldColumn(col) ? col.aggregation : undefined;
     const colLookup = isFieldColumn(col) ? col.lookup : undefined;
     const colUserTags = isFieldColumn(col) ? col.userTags : undefined;
+    const colFilterAsList = isFieldColumn(col) ? Boolean(col.filterAsList) : undefined;
 
     if (
       JSON.stringify(colOptions) !== JSON.stringify(initOptions) ||
@@ -106,7 +109,8 @@ export function syncColumnsWithInitial(
       col.dataType !== initCol.dataType ||
       colAgg !== initAgg ||
       JSON.stringify(colLookup) !== JSON.stringify(initLookup) ||
-      JSON.stringify(colUserTags) !== JSON.stringify(initUserTags)
+      JSON.stringify(colUserTags) !== JSON.stringify(initUserTags) ||
+      colFilterAsList !== initFilterAsList
     ) {
       hasChanges = true;
       if (isFieldColumn(col) && isFieldColumn(initCol)) {
@@ -118,6 +122,7 @@ export function syncColumnsWithInitial(
           aggregation: initAgg,
           lookup: initLookup,
           userTags: initUserTags,
+          filterAsList: initFilterAsList,
         };
       }
       return { ...col, label: initCol.label };

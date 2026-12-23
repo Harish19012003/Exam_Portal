@@ -90,4 +90,6 @@ export const listMyFeedback = async () => unwrap(await apiClient.get('/feedback/
 export const listAllFeedback = async () => unwrap(await apiClient.get('/feedback')) || [];
 export const updateFeedback = async (id, patch) =>
   unwrap(await apiClient.patch(`/feedback/${encodeURIComponent(id)}`, patch));
+export const bulkUpdateFeedbackStatus = async (ids, status) =>
+  unwrap(await apiClient.patch('/feedback/bulk', { ids, status })) || [];
 export const deleteFeedback = async (id) => unwrap(await apiClient.delete(`/feedback/${encodeURIComponent(id)}`));

@@ -27,6 +27,7 @@ import {
   safeSearchKeysFromFields,
 } from './rowFilterMatch.js';
 import { effectiveType, nativeRowIdFilter } from './exam-table.repository.js';
+import { notifyCallingChanged } from './calling-change.bus.js';
 
 const DEFAULT_PAGE_SIZE = 100;
 const MAX_PAGE_SIZE = 500;
@@ -594,6 +595,7 @@ export const insertRow = async (examId, fields, values, userId, { naturalKey } =
     sys_updated_by: userId || null,
   });
   await em.persist(entity).flush();
+  notifyCallingChanged(examId);
   return String(entity.id ?? entity._id);
 };
 
@@ -630,6 +632,7 @@ export const insertRowsChunked = async (
     await em.insertMany(ExamCallingRow, docs);
     total += docs.length;
   }
+  if (total) notifyCallingChanged(examId);
   return total;
 };
 
@@ -650,6 +653,7 @@ export const updateRow = async (examId, fields, rowId, values, userId, { natural
     sys_updated_at: new Date(),
   });
   await em.flush();
+  notifyCallingChanged(examId);
   return true;
 };
 
@@ -716,6 +720,7 @@ export const updateRowsIndividual = async (
     const res = await col.bulkWrite(ops, { ordered: false });
     touched += Number(res?.matchedCount ?? res?.modifiedCount ?? 0) || 0;
   }
+  if (touched) notifyCallingChanged(eid);
   return touched;
 };
 
@@ -723,15 +728,19 @@ export const deleteRows = async (examId, rowIds) => {
   const em = getEm();
   const ids = (rowIds || []).map(String).filter(Boolean);
   if (!ids.length) return 0;
-  return em.nativeDelete(ExamCallingRow, {
+  const count = await em.nativeDelete(ExamCallingRow, {
     exam_id: String(examId),
     id: { $in: ids },
   });
+  if (count) notifyCallingChanged(examId);
+  return count;
 };
 
 export const deleteAllForExam = async (examId) => {
   const em = getEm();
-  return em.nativeDelete(ExamCallingRow, { exam_id: String(examId) });
+  const count = await em.nativeDelete(ExamCallingRow, { exam_id: String(examId) });
+  if (count) notifyCallingChanged(examId);
+  return count;
 };
 
 /**

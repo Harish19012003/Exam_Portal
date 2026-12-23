@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnConfig, DataRow } from '../types';
+import { peekLookupPick, setLookupPick } from '../editors/lookupPicks';
+
+/**
+ * Stored row id behind a lookup cell: the id picked this session, else the id saved on the row.
+ * The grid shows labels in `values`; the id is what the save path needs (see restoreLookupIds).
+ */
+const storedLookupId = (row: DataRow, colKey: string): string => {
+  const picked = peekLookupPick(String(row.rowId), colKey);
+  if (picked) return picked;
+  const raw = row.rawValues?.[colKey];
+  if (Array.isArray(raw)) return String(raw[0] ?? '');
+  return raw == null ? '' : String(raw);
+};
 import {
   clipboardLooksLikeHeader,
   isTableCellWritable,
@@ -71,6 +84,14 @@ export function useKeyboardNav({
   const [clipMark, setClipMark] = useState<{ mode: 'copy' | 'cut'; range: TableCellRange } | null>(null);
   const clipMarkRef = useRef(clipMark);
   clipMarkRef.current = clipMark;
+  /** Lookup row ids captured on Ctrl+C/Ctrl+X so Ctrl+V can carry them into target rows. */
+  const copiedLookupRef = useRef<{
+    grid: string[][];
+    ids: string[][];
+    tables: string[];
+    columns: string[];
+    colKeys: string[];
+  } | null>(null);
   const dragRef = useRef(false);
   const undoRef = useRef<HistoryEntry[]>([]);
   const redoRef = useRef<HistoryEntry[]>([]);
@@ -190,7 +211,28 @@ export function useKeyboardNav({
   const copySelection = useCallback(async () => {
     const text = selectionToTsv(paginatedRows, visibleColumns, range);
     if (!text) return '';
-    if (range) setClipMark({ mode: 'copy', range: { ...range } });
+    if (range) {
+      setClipMark({ mode: 'copy', range: { ...range } });
+      const ids: string[][] = [];
+      const tables: string[] = [];
+      const columns: string[] = [];
+      const colKeys: string[] = [];
+      for (let c = range.c1; c <= range.c2; c += 1) {
+        tables.push(visibleColumns[c]?.lookup?.table || '');
+        columns.push(visibleColumns[c]?.lookup?.column || '');
+        colKeys.push(visibleColumns[c]?.key || '');
+      }
+      for (let r = range.r1; r <= range.r2; r += 1) {
+        const row = paginatedRows[r];
+        const line: string[] = [];
+        for (let c = range.c1; c <= range.c2; c += 1) {
+          const col = visibleColumns[c];
+          line.push(col?.lookup && row ? storedLookupId(row, col.key) : '');
+        }
+        ids.push(line);
+      }
+      copiedLookupRef.current = { grid: parseClipboardGrid(text), ids, tables, columns, colKeys };
+    }
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -208,6 +250,7 @@ export function useKeyboardNav({
       for (let c = range.c1; c <= range.c2; c += 1) {
         const col = visibleColumns[c];
         if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+        if (col.lookup) setLookupPick(String(row.rowId), col.key, '');
         const prev = patches.get(row.rowId) || {};
         prev[col.key] = '';
         patches.set(row.rowId, prev);
@@ -228,10 +271,16 @@ export function useKeyboardNav({
       for (let c = range.c1; c <= range.c2; c += 1) {
         const col = visibleColumns[c];
         if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
-        const source = paginatedRows[range.r1]?.values?.[col.key] ?? '';
+        const sourceRow = paginatedRows[range.r1];
+        const source = sourceRow?.values?.[col.key] ?? '';
+        // Lookup cells save the row id, not the label: carry the source's id to every target row.
+        const isLookup = Boolean(col.lookup) && Boolean(sourceRow);
+        const sourceId = isLookup && sourceRow ? storedLookupId(sourceRow, col.key) : '';
+        const canPickFill = isLookup && (sourceId !== '' || source === '');
         for (let r = range.r1 + 1; r <= range.r2; r += 1) {
           const row = paginatedRows[r];
           if (!row) continue;
+          if (canPickFill) setLookupPick(String(row.rowId), col.key, sourceId);
           const prev = patches.get(row.rowId) || {};
           prev[col.key] = source;
           patches.set(row.rowId, prev);
@@ -264,20 +313,87 @@ export function useKeyboardNav({
     const startR = range ? range.r1 : paginatedRows.findIndex((r) => r.rowId === focusedCell?.rowId);
     const startC = range ? range.c1 : visibleColumns.findIndex((c) => c.key === focusedCell?.colKey);
     if (startR < 0 || startC < 0) return;
+
+    // Match pasted text against the last in-table Ctrl+C so lookup row ids travel with the paste.
+    const copied = copiedLookupRef.current;
+    const copiedMatches =
+      Boolean(copied) &&
+      copied!.grid.length === nextGrid.length &&
+      copied!.grid.every(
+        (line, ri) =>
+          line.length === nextGrid[ri].length &&
+          line.every((cell, ci) => cell === nextGrid[ri][ci]),
+      );
+
+    // Single copied cell pasted onto a multi-cell selection repeats across the selection (Excel-style).
+    const isSingleCell = nextGrid.length === 1 && nextGrid[0].length === 1;
+    const repeatAcrossRange =
+      isSingleCell && Boolean(range) && (range!.r2 > range!.r1 || range!.c2 > range!.c1);
+    const destRows = repeatAcrossRange ? range!.r2 - range!.r1 + 1 : nextGrid.length;
+    const destCols = repeatAcrossRange ? range!.c2 - range!.c1 + 1 : Math.max(1, nextGrid[0]?.length || 1);
+
     const patches = new Map<string, Record<string, unknown>>();
-    nextGrid.forEach((line, ri) => {
+    for (let ri = 0; ri < destRows; ri += 1) {
       const row = paginatedRows[startR + ri];
-      if (!row) return;
-      line.forEach((raw, ci) => {
+      if (!row) continue;
+      const srcRi = repeatAcrossRange ? 0 : ri;
+      const line = nextGrid[srcRi] || [];
+      for (let ci = 0; ci < (repeatAcrossRange ? destCols : line.length); ci += 1) {
         const col = visibleColumns[startC + ci];
-        if (!isTableCellWritable(col, canEdit, enableCellEditing)) return;
+        if (!isTableCellWritable(col, canEdit, enableCellEditing)) continue;
+        const srcCi = repeatAcrossRange ? 0 : ci;
+        const raw = line[srcCi] ?? '';
+        const trimmed = String(raw).trim();
+
+        // Constrained columns: reject invalid paste values (do nothing for that cell).
+        if (col.lookup) {
+          const sameLookupCol =
+            copiedMatches &&
+            copied!.tables[srcCi] === col.lookup.table &&
+            copied!.columns[srcCi] === col.lookup.column;
+          const copiedId = sameLookupCol ? copied!.ids[srcRi]?.[srcCi] || '' : '';
+          if (trimmed === '') {
+            setLookupPick(String(row.rowId), col.key, '');
+          } else if (copiedId) {
+            setLookupPick(String(row.rowId), col.key, copiedId);
+          } else {
+            continue;
+          }
+        } else if (col.userTags) {
+          // Assignee columns store user ids — only allow clearing or pasting from the same column.
+          if (trimmed !== '' && !(copiedMatches && copied!.colKeys[srcCi] === col.key)) {
+            continue;
+          }
+        } else {
+          const dt = col.dataType;
+          const opts = (col.options || col.selectOptions || []).map((o) => String(o));
+          if (
+            (dt === 'dropdown' || dt === 'status' || dt === 'multiselect') &&
+            opts.length > 0 &&
+            !col.allowCustom &&
+            trimmed !== ''
+          ) {
+            const byLower = new Map(opts.map((o) => [o.toLowerCase(), o]));
+            if (dt === 'multiselect') {
+              const parts = trimmed.split(',').map((p) => p.trim()).filter(Boolean);
+              if (!parts.length || parts.some((p) => !byLower.has(p.toLowerCase()))) continue;
+            } else if (!byLower.has(trimmed.toLowerCase())) {
+              continue;
+            }
+          } else if ((dt === 'number' || dt === 'currency' || dt === 'percentage') && trimmed !== '') {
+            if (Number.isNaN(Number(trimmed.replace(/,/g, '')))) continue;
+          } else if (dt === 'boolean' && trimmed !== '') {
+            if (!['true', 'false', 'yes', 'no', '1', '0'].includes(trimmed.toLowerCase())) continue;
+          }
+        }
+
         const prev = patches.get(row.rowId) || {};
         prev[col.key] = raw;
         patches.set(row.rowId, prev);
-      });
-    });
-    const lastR = Math.min(paginatedRows.length - 1, startR + nextGrid.length - 1);
-    const lastC = Math.min(visibleColumns.length - 1, startC + Math.max(0, (nextGrid[0]?.length || 1) - 1));
+      }
+    }
+    const lastR = Math.min(paginatedRows.length - 1, startR + destRows - 1);
+    const lastC = Math.min(visibleColumns.length - 1, startC + Math.max(0, destCols - 1));
     const mark = clipMarkRef.current;
     if (mark?.mode === 'cut') {
       for (let r = mark.range.r1; r <= mark.range.r2; r += 1) {

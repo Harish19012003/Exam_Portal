@@ -52,6 +52,12 @@ if (env.NODE_ENV !== 'production') {
 }
 
 // ── Health check (public, minimal) ─────────────────────────────────────
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.get('/favicon.ico', (_req, res) => res.status(204).end());
+
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -78,9 +84,13 @@ Sentry.setupExpressErrorHandler(app);
 
 // ── Global error handler ───────────────────────────────────────────────
 // eslint-disable-next-line no-unused-vars
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   if (err.isOperational) {
-    logger.warn(`[Operational Error] ${err.message}`, { code: err.code });
+    logger.warn(`[Operational Error] ${err.message}`, {
+      code: err.code,
+      method: req.method,
+      path: req.originalUrl,
+    });
   } else {
     logger.error(`[Unhandled Error] ${err.message}`, err);
   }
